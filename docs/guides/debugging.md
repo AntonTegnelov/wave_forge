@@ -97,9 +97,10 @@ How to read them:
   generating. A repair dispatch lasts as long as the seeds below its winner, so a rising average per
   repair means repairs are finding their chunk later in the portfolio.
 - **`repaired` above zero** means the rule set is not streaming-clean. Repairs keep the world a
-  function of its configuration, but a chunk evicted and generated again comes back as its first
-  attempt, without the repairs of neighbours that had rewritten it ([world.md](../architecture/world.md)).
-  `rewritten_by_repair` counts the neighbours those repairs touched.
+  function of its configuration, and a chunk evicted and generated again gets back what the repairs
+  beside it had rewritten, from replays that `replayed` counts
+  ([world.md](../architecture/world.md#regenerating-exactly)). `rewritten_by_repair` counts the
+  neighbours the repairs touched.
 
 ### 4. Debug a pack's stages
 
