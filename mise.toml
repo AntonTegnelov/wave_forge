@@ -3,8 +3,10 @@ rust = { version = "1.98.1", components = "clippy,rustfmt,rust-analyzer" }
 gh = "latest"
 
 [env]
-# The old container had no EGL; NVIDIA's EGL in the LXC makes wgpu's GL probe panic (BadAccess).
+# NVIDIA's EGL in the container makes wgpu's GL probe panic (BadAccess); no vendor, no probe.
 __EGL_VENDOR_LIBRARY_DIRS = "/nonexistent"
+# Godot warns when it runs as root, and the checks that fail on a printed warning then fail.
+GODOT_SILENCE_ROOT_WARNING = "1"
 WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER = "1"
 # Bevy at 8 parallel rustc jobs thrashes the dev host's 4 GB container; 4 fits.
 CARGO_BUILD_JOBS = "4"
