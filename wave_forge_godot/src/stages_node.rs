@@ -624,8 +624,10 @@ const GROUNDS_BUDGET_MS: f64 = 2.0;
 /// frame that builds bodies leaves room for the rest of its work.
 const BODIES_BUDGET_MS: f64 = 1.0;
 
-/// How many coarse chunks get their far ground built per frame at most.
-const FAR_GROUNDS_PER_FRAME: usize = 4;
+/// How long building coarse chunks' far ground may take Godot's thread in a frame, after the
+/// first: a time and not a count, so that a faster machine catches up sooner when thousands are
+/// due at once, after a parameter changes (measurements.md, E82).
+const FAR_GROUNDS_BUILD_BUDGET_MS: f64 = 1.0;
 
 /// How long drawing groups of far ground again may take Godot's thread in a frame, after the
 /// first: a group is one mesh of up to 16 coarse chunks, rebuilt whole when one of them changes,
@@ -4445,13 +4447,14 @@ impl WaveForgeStages {
     }
 
     /// Draws the far ground of the coarse chunks that are due, nearest the followed position first
-    /// and at most [`FAR_GROUNDS_PER_FRAME`] a frame: one mesh each, leaving out the chunks whose
+    /// and within [`FAR_GROUNDS_BUILD_BUDGET_MS`] a frame: one mesh each, leaving out the chunks whose
     /// near ground is drawn and walled off where it meets them ([`far_ground`]). A coarse chunk is
     /// due when a field around it arrives, when its own chunk of `far_ground_material_stage`
     /// arrives, and when near ground comes or goes on or beside a lattice chunk it covers; one
-    /// whose field is dropped is freed. Each chunk built or freed draws its group again, and the
-    /// groups waiting are drawn nearest first within [`FAR_GROUNDS_BUDGET_MS`], at least one a
-    /// frame.
+    /// whose field is dropped is freed. Each chunk built or freed draws its group again, once
+    /// none of the group's chunks is still due, so that a group whose chunks are all due is drawn
+    /// once and not once for each; the groups waiting are drawn nearest first within
+    /// [`FAR_GROUNDS_BUDGET_MS`], at least one a frame.
     fn update_far_ground(
         &mut self,
         arrived: &[ChunkCoord],
@@ -4505,8 +4508,9 @@ impl WaveForgeStages {
         });
         let cell = self.cell_size.to_array();
         let mut built = Vec::new();
+        let building = std::time::Instant::now();
         for chunk in due {
-            if built.len() == FAR_GROUNDS_PER_FRAME {
+            if !built.is_empty() && elapsed_ms(building) >= FAR_GROUNDS_BUILD_BUDGET_MS {
                 break;
             }
             // Looked at now: built, or waiting for a field around it, whose arrival makes it due
@@ -4583,7 +4587,14 @@ impl WaveForgeStages {
                 self.far_built.insert(far.far.chunk, far);
             }
         }
-        let mut waiting: Vec<ChunkCoord> = self.far_redraw.iter().copied().collect();
+        let still_due: BTreeSet<ChunkCoord> =
+            self.far_due.iter().copied().map(far_group_of).collect();
+        let mut waiting: Vec<ChunkCoord> = self
+            .far_redraw
+            .iter()
+            .copied()
+            .filter(|group| !still_due.contains(group))
+            .collect();
         waiting.sort_by_key(|group| {
             let first =
                 ChunkCoord::new(group.x * FAR_GROUP * scale, group.y * FAR_GROUP * scale, 0);
