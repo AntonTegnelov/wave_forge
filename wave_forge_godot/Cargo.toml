@@ -19,7 +19,9 @@ crate-type = ["cdylib"]
 # all of navigation (NavigationServer3D, NavigationMesh and its source geometry): the node bakes each
 # chunk's navigation mesh through them. It changes no behaviour; it is how godot-rust labels API that
 # Godot may still change between versions.
-godot = { version = "0.5.5", features = ["register-docs", "experimental-godot-api"] }
+# api-4-7 builds against the API of the oldest Godot the extension loads in
+# (`compatibility_minimum` in wave_forge.gdextension); godot-rust's default is an older one.
+godot = { version = "0.5.6", features = ["register-docs", "experimental-godot-api", "api-4-7"] }
 wave_forge = { path = ".." }
 # A pack as plain data for GDScript goes through serde_json's values between Godot's Variants and
 # the library's serde types; the version the library already tests with.
