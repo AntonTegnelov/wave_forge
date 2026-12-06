@@ -146,13 +146,16 @@ const fn yes() -> bool {
 /// ([`crate::kit_check`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModuleFaces {
+    /// The module's name in the file.
     pub name: String,
     /// Faces along `+x`, `-x`, `+y` and `-y` of the lattice, which a Y-up model's `+X`, `-X`, `+Z`
     /// and `-Z` sides are.
     pub sides: [String; 4],
     /// Whether walkers cross each side, as its face says.
     pub walkable: [bool; 4],
+    /// The face on the module's top, along `+z`.
     pub up: String,
+    /// The face on the module's bottom, along `-z`.
     pub down: String,
 }
 
@@ -195,6 +198,10 @@ pub fn module_faces(content: &str) -> Result<Vec<ModuleFaces>, LoadError> {
 /// If the text is not valid RON of this form, or a module names a face, a connector pairing or an
 /// axis that does not exist, or uses a top face as a side or the other way round.
 pub fn parse_module_set(content: &str) -> Result<ModuleSet, LoadError> {
+    enum Built {
+        Side(HorizontalFace),
+        Top(VerticalFace),
+    }
     // An optional field such as `surface: "stone"` reads without `Some(...)`, which still works.
     let file: ModuleFile = ron::Options::default()
         .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
@@ -215,10 +222,6 @@ pub fn parse_module_set(content: &str) -> Result<ModuleSet, LoadError> {
         u32::try_from(index).expect("fewer than 2^32 connectors")
     };
 
-    enum Built {
-        Side(HorizontalFace),
-        Top(VerticalFace),
-    }
     let mut faces: BTreeMap<&str, Built> = BTreeMap::new();
     for (name, face) in &file.faces {
         let built = match face {
