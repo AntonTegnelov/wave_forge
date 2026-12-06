@@ -28,6 +28,7 @@ use wfc_core::ChunkCoord;
 /// height-field collider.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GroundMesh {
+    /// The chunk the ground belongs to.
     pub chunk: ChunkCoord,
     /// Vertices along the engine's x and z: one more than the chunk's columns each way.
     pub size: [u32; 2],
@@ -128,7 +129,7 @@ pub fn ground<'a>(
         }
     }
     let heights: Vec<f32> = positions.iter().map(|position| position[1]).collect();
-    let steps: Vec<u32> = (0..)
+    let steps: Vec<u32> = (0..u32::BITS)
         .map(|power| 1_u32 << power)
         .take_while(|&step| {
             step <= sx.min(sy) && sx.is_multiple_of(step) && sy.is_multiple_of(step)
@@ -372,9 +373,13 @@ pub fn ground_channels(channels: [Option<Vec<f32>>; GROUND_CHANNELS]) -> Option<
 /// sand settles between pebbles and rock plates stand out of their cracks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GroundRelief {
+    /// How much of the micro-height is pebbles, round stones in cells.
     pub pebbles: f32,
+    /// How much of the micro-height is cracks, plates parted by narrow cracks.
     pub cracks: f32,
+    /// How much of the micro-height is tufts, fine bumps.
     pub tufts: f32,
+    /// How wide one feature is, in world units.
     pub size: f32,
 }
 
@@ -391,7 +396,7 @@ impl GroundRelief {
     /// a material in the order of the fields: `reliefs` by index, [`GroundRelief::DEFAULT`] for a
     /// material past its end.
     #[must_use]
-    pub fn texels(reliefs: &[GroundRelief], count: usize) -> Vec<f32> {
+    pub fn texels(reliefs: &[Self], count: usize) -> Vec<f32> {
         (0..count)
             .flat_map(|index| {
                 let relief = reliefs.get(index).copied().unwrap_or(Self::DEFAULT);

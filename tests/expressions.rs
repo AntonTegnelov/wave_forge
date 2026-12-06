@@ -68,10 +68,18 @@ fn value(runtime: &Runtime, stage: &str, (x, y): (i64, i64)) -> f32 {
         .get(x.rem_euclid(s) as u32, y.rem_euclid(s) as u32)
 }
 
+#[expect(
+    clippy::unnecessary_box_returns,
+    reason = "an expression's operands are boxed"
+)]
 fn b(expr: Expr) -> Box<Expr> {
     Box::new(expr)
 }
 
+#[expect(
+    clippy::unnecessary_box_returns,
+    reason = "an expression's operands are boxed"
+)]
 fn constant(value: f32) -> Box<Expr> {
     b(Expr::Constant(value))
 }
@@ -258,6 +266,7 @@ fn loading_refuses_parameters_an_expression_cannot_use_and_names_the_stage() {
         Expr::Pow(constant(0.5), -2.0),
         Expr::Pow(constant(0.5), f32::INFINITY),
         Expr::Distance((f32::NAN, 0.0)),
+        Expr::Is("biome".to_owned(), Vec::new()),
         Expr::Select {
             when: Condition::Less(constant(0.0), b(Expr::Clamp(constant(0.0), 1.0, 0.0))),
             then: constant(0.0),

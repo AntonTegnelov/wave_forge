@@ -18,6 +18,7 @@ pub const PACK_VERSION: u32 = 1;
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackFile {
+    /// The pack format the file is written in, which has to be [`PACK_VERSION`].
     pub version: u32,
     /// The stages in the order a stack shows them; a stage may read any other, earlier or later.
     pub stages: Vec<StageDef>,
@@ -49,22 +50,35 @@ pub struct PackFile {
 
 /// A sound the terrain makes ([`PackFile::ambience`]): the key a game maps to a sound, and where
 /// it plays.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct AmbienceDef {
+    /// The key a game maps to a sound: not empty, and no other ambient sound's.
     pub key: String,
+    /// Where it plays.
     pub kind: AmbienceKind,
 }
 
 /// Where an ambient sound plays.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub enum AmbienceKind {
     /// Along the curves of a Rivers, Region or TableCurves stage over the `height` field, spaced by
     /// the curves' radius, louder where a river runs wider and falls faster.
-    River { curves: String, height: String },
+    River {
+        /// The Rivers, Region or TableCurves stage whose curves it plays along, at scale 1.
+        curves: String,
+        /// The field of the ground's height, at scale 1, whose fall along a river makes it louder.
+        height: String,
+    },
     /// At the shores of a Lakes stage's lakes over the `height` field.
-    Lake { lakes: String, height: String },
+    Lake {
+        /// The Lakes stage whose shores it plays at, at scale 1.
+        lakes: String,
+        /// The field of the ground's height, at scale 1: a shore is where the lakes' surface
+        /// stands above it with dry ground beside it.
+        height: String,
+    },
 }
 
 impl PackFile {
@@ -144,7 +158,9 @@ fn check_ambience(file: &PackFile) -> Result<(), PackError> {
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ParamDef {
+    /// Its value when the runtime is given none, which lies in the range.
     pub default: f32,
+    /// The lowest and the highest value it may take, both included.
     pub range: (f32, f32),
 }
 
@@ -153,7 +169,9 @@ pub struct ParamDef {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackWater {
+    /// The sea's level, in cells of height: below it the ground is under water.
     pub level: f32,
+    /// The Lakes stage whose surface raises the water inland, if any.
     #[serde(default)]
     pub lakes: Option<String>,
 }
@@ -163,9 +181,19 @@ pub struct PackWater {
 #[serde(deny_unknown_fields)]
 pub enum Bound {
     /// Within `radius` of `centre`.
-    Disk { centre: (f32, f32), radius: f32 },
+    Disk {
+        /// The disk's centre.
+        centre: (f32, f32),
+        /// The disk's radius, above zero.
+        radius: f32,
+    },
     /// From `min` to `max`.
-    Rect { min: (f32, f32), max: (f32, f32) },
+    Rect {
+        /// The corner with the lowest x and y.
+        min: (f32, f32),
+        /// The corner with the highest x and y, above `min` along both.
+        max: (f32, f32),
+    },
 }
 
 impl Bound {
@@ -231,7 +259,9 @@ impl Bound {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableDef {
+    /// The name stages and child tables read the table by, which no other table has.
     pub name: String,
+    /// Where its rows come from.
     pub kind: TableKind,
 }
 
@@ -240,7 +270,10 @@ pub struct TableDef {
 pub enum TableKind {
     /// Rows the game gives at run time ([`crate::stages::Facts::give`]), each with the game's own
     /// id and a value for every column: a history's villages, say.
-    Given { columns: Vec<(String, Column)> },
+    Given {
+        /// Each column's name and what it holds.
+        columns: Vec<(String, Column)>,
+    },
     /// Rows computed from the seed: for each row of `parent`, or once without a parent, `count`
     /// rows, each column's value from its expression. The expressions read the parent row
     /// ([`Expr::Parent`]), the row's own hash stream ([`Expr::Random`]), its place among its
@@ -249,10 +282,15 @@ pub enum TableKind {
     /// other parents' children change. `authored` rows join the generated ones, each under its
     /// parent with an id of its own, so adding one moves no generated row.
     Generated {
+        /// The table for each of whose rows it generates rows, or none to generate them once.
         #[serde(default)]
         parent: Option<String>,
+        /// How many rows it generates for each parent row, or in all without a parent: rounded
+        /// down, from 0 to [`MAX_CHILDREN`].
         count: Expr,
+        /// Each column's name and the expression its value is computed from.
         columns: Vec<(String, Expr)>,
+        /// The rows an author gives it beside the generated ones.
         #[serde(default)]
         authored: Vec<AuthoredRow>,
     },
@@ -276,8 +314,9 @@ pub struct AuthoredRow {
 
 /// What a given table's column holds. Every value is a number to the expressions that read it; a
 /// name is its index in the list.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Column {
+    /// A number.
     Number,
     /// One of these names.
     Names(Vec<String>),
@@ -290,6 +329,9 @@ pub const MAX_CHILDREN: u32 = 65_536;
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct StageDef {
+    /// The name other stages read the stage by, which no other stage has: a lowercase ASCII letter
+    /// followed by lowercase letters, digits, `_` and `-`, since it names the directory a store
+    /// keeps the stage's chunks in.
     pub name: String,
     /// How many of the WFC lattice's cells one of the stage's columns spans along each axis: 1, the
     /// default, for the finest level, more for a coarse one, a world map's say. A stage's chunks
@@ -300,6 +342,7 @@ pub struct StageDef {
     /// What a save keeps of the stage. Default [`Persist::Pure`].
     #[serde(default)]
     pub persist: Persist,
+    /// What the stage does.
     pub kind: StageKind,
 }
 
@@ -335,6 +378,11 @@ const fn two() -> u32 {
 /// What a stage does.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    missing_docs,
+    reason = "each variant's doc says what its fields are, by name, as the pack format's reference \
+              (docs/reference/packs.md) does"
+)]
 pub enum StageKind {
     /// A value per cell column, computed from an expression at that column alone.
     Field(Expr),
@@ -850,9 +898,11 @@ pub enum StageKind {
 /// A piece an Assemble stage grows from ([`StageKind::Assemble`]): a box of cells a prefab fills,
 /// which an engine binds a scene to by its name, authored at turn 0 with its footprint centred on
 /// its origin and its floor at the origin's height.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Piece {
+    /// The name an engine binds a scene to and the stage's `start` names, which no other piece of
+    /// the stage has.
     pub name: String,
     /// Cells along the lattice's x and y, and levels upward.
     pub size: (u32, u32, u32),
@@ -862,6 +912,7 @@ pub struct Piece {
     /// Whether it only closes open doors, never grows.
     #[serde(default)]
     pub end: bool,
+    /// Its connectors, each on the side it faces.
     pub doors: Vec<Door>,
 }
 
@@ -880,7 +931,9 @@ pub enum Pattern {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Spawnable {
+    /// The kind its points carry.
     pub kind: String,
+    /// What one of its points takes from a room's budget, from 1.
     pub cost: u32,
     /// How often it is drawn against the others a room can still afford.
     #[serde(default = "one_weight")]
@@ -895,9 +948,13 @@ pub struct Spawnable {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SolveMask {
+    /// The field stage the mask is read from.
     pub field: String,
+    /// The value the field has to be above at a column for the town to be built there.
     pub above: f32,
+    /// The tiles every column outside the mask holds.
     pub outside: Selector,
+    /// The tiles the lowest layer of a column outside the mask holds, if any.
     #[serde(default)]
     pub ground: Option<Selector>,
 }
@@ -907,6 +964,7 @@ pub struct SolveMask {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Room {
+    /// The name an engine binds a scene to.
     pub name: String,
     /// Cells along the lattice's x and y, and levels upward.
     pub size: (u32, u32, u32),
@@ -922,16 +980,22 @@ pub struct Room {
 pub struct Door {
     /// The cell it opens from, in the piece's cells and levels, on the side it faces.
     pub at: (u32, u32, u32),
+    /// The side of the piece it faces.
     pub facing: Facing,
+    /// What it joins: only to a door of the same kind.
     pub kind: String,
 }
 
 /// A side of a piece along the lattice: north is toward +y, east toward +x.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Facing {
+    /// Toward +y.
     North,
+    /// Toward +x.
     East,
+    /// Toward -y.
     South,
+    /// Toward -x.
     West,
 }
 
@@ -946,6 +1010,9 @@ pub const MAX_PIECES: u32 = 1024;
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocationKind {
+    /// The kind's name, which its sites carry and their translation key `wf-place-<kind>` is made
+    /// from, and which no other kind of the stage has: a lowercase ASCII letter followed by
+    /// lowercase letters, digits, `_` and `-`.
     pub name: String,
     /// Higher is placed first; kinds of equal priority go in the order of their names.
     #[serde(default)]
@@ -1013,7 +1080,9 @@ pub const MAX_TRIES: u32 = 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
+    /// The fewest and the most points in a group, the candidate included.
     pub size: (u32, u32),
+    /// How far from the candidate its group's points lie at most, in cells.
     pub radius: f32,
 }
 
@@ -1022,9 +1091,12 @@ pub struct Group {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScatterKind {
+    /// The kind its points carry.
     pub kind: String,
+    /// How often it is drawn against the stage's other kinds, above zero. Default 1.
     #[serde(default = "unit_weight")]
     pub weight: f32,
+    /// How many models an engine binds to it, from 1 to [`MAX_VARIANTS`]. Default 1.
     #[serde(default = "one_variant")]
     pub variants: u32,
 }
@@ -1037,9 +1109,9 @@ const fn one_variant() -> u32 {
     1
 }
 
-/// The most variants a kind may have, and appearance fields a Scatter stage may read: what a
-/// point carries.
+/// The most variants a kind may have, which a point carries as its variant.
 pub const MAX_VARIANTS: u32 = 256;
+/// The most appearance fields a Scatter stage may read, whose values each of its points carries.
 pub const MAX_APPEARANCE: usize = 2;
 
 /// The water a Scatter stage's points stand in: a point is kept where the ground lies between
@@ -1048,7 +1120,10 @@ pub const MAX_APPEARANCE: usize = 2;
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Water {
+    /// The least and the most depth of the ground below the pack's water, in cells, where a point
+    /// is kept.
     pub depth: (f32, f32),
+    /// Whether a point stands on the water's surface rather than on the ground under it.
     #[serde(default)]
     pub float: bool,
 }
@@ -1122,7 +1197,9 @@ pub enum Profile {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
+    /// The category the rule gives.
     pub category: String,
+    /// The conditions that all have to hold for it.
     pub when: Vec<Condition>,
 }
 
@@ -1130,18 +1207,23 @@ pub struct Rule {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Biome {
+    /// The biome's name, one of the stage's categories, which no other biome of the stage has.
     pub category: String,
+    /// Its point in the climate space: a value per climate expression, in their order.
     pub point: Vec<f32>,
 }
 
 /// A Carve stage's levelled sites: in the footprint of every site or piece of the stage `sites`,
 /// the `depth` cells under the site's height are filled solid and the `clear` cells above it
 /// emptied, so a building stands on flat ground under open sky however the volume's terrain runs.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Level {
+    /// The sites or Assemble stage whose footprints are levelled.
     pub sites: String,
+    /// How many cells under a site's height are filled solid.
     pub depth: u32,
+    /// How many cells above a site's height are emptied.
     pub clear: u32,
 }
 
@@ -1152,11 +1234,16 @@ pub struct Level {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tunnels {
+    /// The curves stage whose curves are carved as tubes.
     pub curves: String,
+    /// The height field the centre of a curve without heights runs below.
     #[serde(default)]
     pub height: Option<String>,
+    /// How far a tube's centre runs below the curve's heights or the `height` field, in cells.
+    /// Default 0.
     #[serde(default)]
     pub depth: f32,
+    /// The widest a tube's radius may be, in cells.
     pub max_radius: u32,
 }
 
@@ -1165,7 +1252,9 @@ pub struct Tunnels {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Materials {
+    /// The rules, in the order they are tried.
     pub rules: Vec<Rule>,
+    /// The material of a voxel where no rule holds.
     pub otherwise: String,
 }
 
@@ -1292,9 +1381,9 @@ impl StageKind {
             | Self::Droplets { .. }
             | Self::Talus { .. }
             | Self::Connected { .. }
-            | Self::Passages { .. } => Output::Field,
+            | Self::Passages { .. }
+            | Self::Top { .. } => Output::Field,
             Self::Volume { .. } | Self::Carve { .. } | Self::Aquifer { .. } => Output::Volume,
-            Self::Top { .. } => Output::Field,
             Self::Rules { .. }
             | Self::Area { .. }
             | Self::Nearest { .. }
@@ -1413,6 +1502,7 @@ impl Reach {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub enum Expr {
+    /// The number itself.
     Constant(f32),
     /// Value noise in 0..1: `octaves` layers, the first with `frequency` lattice points per cell,
     /// each next one at twice the frequency and half the weight. A noise with a `name` draws from
@@ -1420,8 +1510,11 @@ pub enum Expr {
     /// elsewhere; one without draws from its stage's own stream, which every unnamed noise of the
     /// stage shares.
     Noise {
+        /// The first layer's lattice points per cell, above zero.
         frequency: f32,
+        /// How many layers it sums, from 1 to 16.
         octaves: u32,
+        /// The stream it draws from, if any, in place of its stage's own.
         #[serde(default)]
         name: Option<String>,
     },
@@ -1432,6 +1525,7 @@ pub enum Expr {
     Input(String),
     /// The column's x and y.
     X,
+    /// The column's y.
     Y,
     /// The height of the voxel's centre in cells, which only a Volume stage has.
     Z,
@@ -1440,29 +1534,36 @@ pub enum Expr {
     /// The direction from a point to the column, as a fraction of a whole turn from +x towards
     /// +y, in 0..1.
     Angle((f32, f32)),
-    Add(Box<Expr>, Box<Expr>),
-    Sub(Box<Expr>, Box<Expr>),
-    Mul(Box<Expr>, Box<Expr>),
-    Min(Box<Expr>, Box<Expr>),
-    Max(Box<Expr>, Box<Expr>),
-    Abs(Box<Expr>),
+    /// The sum of the two values.
+    Add(Box<Self>, Box<Self>),
+    /// The first value less the second.
+    Sub(Box<Self>, Box<Self>),
+    /// The product of the two values.
+    Mul(Box<Self>, Box<Self>),
+    /// The lower of the two values.
+    Min(Box<Self>, Box<Self>),
+    /// The higher of the two values.
+    Max(Box<Self>, Box<Self>),
+    /// The value's absolute value.
+    Abs(Box<Self>),
     /// The value raised to a power above zero, keeping its sign: `sign(a) * |a|^exponent`, so
     /// noise around zero keeps its symmetry. An exponent above 1 flattens values near zero and
     /// sharpens the extremes; one below 1 does the reverse.
-    Pow(Box<Expr>, f32),
-    Floor(Box<Expr>),
+    Pow(Box<Self>, f32),
+    /// The largest whole number not above the value.
+    Floor(Box<Self>),
     /// The sine of an angle in radians.
-    Sin(Box<Expr>),
+    Sin(Box<Self>),
     /// 1 where a Rules stage's category at the column is one of the names, 0 elsewhere.
     Is(String, Vec<String>),
     /// The value, held between a low and a high bound.
-    Clamp(Box<Expr>, f32, f32),
+    Clamp(Box<Self>, f32, f32),
     /// 0 at or below the first edge, 1 at or above the second, and a smooth step between.
-    Smoothstep(f32, f32, Box<Expr>),
+    Smoothstep(f32, f32, Box<Self>),
     /// The value mapped linearly from one range onto another, without clamping.
-    Remap(Box<Expr>, (f32, f32), (f32, f32)),
+    Remap(Box<Self>, (f32, f32), (f32, f32)),
     /// A piecewise-linear curve through `(x, y)` points in increasing x, level beyond its ends.
-    Curve(Box<Expr>, Vec<(f32, f32)>),
+    Curve(Box<Self>, Vec<(f32, f32)>),
     /// A column of the row the runtime is focused on in a table
     /// ([`crate::stages::Runtime::focus`]): a planet's radius on its surface, say. Stages only.
     Row(String, String),
@@ -1485,18 +1586,25 @@ pub enum Expr {
     Share(String),
     /// `then` where the condition holds, `otherwise` where it does not.
     Select {
+        /// The condition tested at the column.
         when: Condition,
-        then: Box<Expr>,
-        otherwise: Box<Expr>,
+        /// The value where the condition holds.
+        then: Box<Self>,
+        /// The value where it does not.
+        otherwise: Box<Self>,
     },
     /// One expression per category of a Rules stage, blended where categories meet: each
     /// category found within `blend` cells of the column weighs in with a tent that falls from the
     /// column outwards, and a category no case names takes `otherwise`. With a `blend` of 0 it
     /// picks the column's own category's expression.
     Match {
+        /// The Rules stage whose categories it reads.
         input: String,
-        cases: Vec<(String, Expr)>,
-        otherwise: Box<Expr>,
+        /// Each category's name and its expression, one case per category at most.
+        cases: Vec<(String, Self)>,
+        /// The expression of every category no case names.
+        otherwise: Box<Self>,
+        /// How far around the column it looks for categories, in cells, at most [`MAX_BLEND`].
         blend: u32,
     },
 }
@@ -1529,7 +1637,9 @@ pub const MAX_DEPOSIT_TRIES: u32 = 16 * MAX_DEPOSITS;
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub enum Condition {
+    /// The first value is below the second.
     Less(Box<Expr>, Box<Expr>),
+    /// The first value is above the second.
     Greater(Box<Expr>, Box<Expr>),
     /// The value lies between a low and a high bound, both included.
     Between(Box<Expr>, f32, f32),
@@ -1651,7 +1761,7 @@ impl Expr {
     }
 
     /// Calls `f` on this expression and every expression inside it, conditions' included.
-    pub(crate) fn visit(&self, f: &mut dyn FnMut(&Expr)) {
+    pub(crate) fn visit(&self, f: &mut dyn FnMut(&Self)) {
         f(self);
         match self {
             Self::Constant(_)
@@ -1789,6 +1899,7 @@ impl Expr {
                     Ok(())
                 }
             }
+            Self::Is(_, names) if names.is_empty() => Err("a category test of no names".to_owned()),
             Self::Input(_)
             | Self::FastNoise(_)
             | Self::X
@@ -1799,7 +1910,8 @@ impl Expr {
             | Self::Parent(_)
             | Self::Index
             | Self::Count
-            | Self::Share(_) => Ok(()),
+            | Self::Share(_)
+            | Self::Is(..) => Ok(()),
             Self::Random(low, high) => {
                 finite(&[*low, *high])?;
                 if low > high {
@@ -1809,8 +1921,6 @@ impl Expr {
                 }
                 Ok(())
             }
-            Self::Is(_, names) if names.is_empty() => Err("a category test of no names".to_owned()),
-            Self::Is(..) => Ok(()),
             Self::Distance((x, y)) | Self::Angle((x, y)) => finite(&[*x, *y]),
             Self::Add(a, b)
             | Self::Sub(a, b)
@@ -1896,34 +2006,88 @@ impl Expr {
 }
 
 /// Why a pack could not be loaded.
-#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PackError {
+    /// The text is not a pack file's RON, a field no part of a pack has included; it holds the
+    /// RON reader's message.
     #[error("not a pack: {0}")]
     Syntax(String),
+    /// The pack is of a version this library does not read.
     #[error("a pack of version {found}; this Wave Forge reads version {supported}")]
-    Version { found: u32, supported: u32 },
+    Version {
+        /// The pack's version.
+        found: u32,
+        /// The version this library reads, [`PACK_VERSION`].
+        supported: u32,
+    },
+    /// Two stages share the name it holds.
     #[error("two stages are named {0:?}")]
     DuplicateName(String),
+    /// A stage reads a name no stage has.
     #[error("stage {stage:?} reads {input:?}, which no stage is named")]
-    UnknownInput { stage: String, input: String },
+    UnknownInput {
+        /// The stage that reads it.
+        stage: String,
+        /// The name it reads.
+        input: String,
+    },
+    /// A stage cannot be generated as it is written: a parameter out of range or past its limit,
+    /// an input of the wrong type or scale, or a name that could not name a directory, say.
     #[error("stage {stage:?}: {message}")]
-    Invalid { stage: String, message: String },
+    Invalid {
+        /// The stage that is wrong.
+        stage: String,
+        /// What is wrong with it.
+        message: String,
+    },
+    /// Stages read each other in a cycle; it holds their names, each reading the next and the last
+    /// the first.
     #[error("these stages read each other in a cycle: {0:?}")]
     Cycle(Vec<String>),
+    /// The pack's world bound holds nothing; it holds the message saying so.
     #[error("{0}")]
     Bound(String),
+    /// The pack's water has a level that is not a number, or lakes that name no Lakes stage; it
+    /// holds what is wrong.
     #[error("the pack's water: {0}")]
     Water(String),
+    /// An ambient sound's key is empty or another's, its source is no stage of its kind, its
+    /// height is no field, or either is not at scale 1.
     #[error("the pack's ambience {key:?}: {message}")]
-    Ambience { key: String, message: String },
+    Ambience {
+        /// The sound's key.
+        key: String,
+        /// What is wrong with it.
+        message: String,
+    },
+    /// A parameter's default does not lie in its range, or the range is not finite.
     #[error("the pack's parameter {name:?}: {message}")]
-    Param { name: String, message: String },
+    Param {
+        /// The parameter's name.
+        name: String,
+        /// What is wrong with it.
+        message: String,
+    },
+    /// Two tables share the name it holds.
     #[error("two tables are named {0:?}")]
     DuplicateTable(String),
+    /// A table's parameter, expression or authored row is wrong, or its parents lead back to it.
     #[error("table {table:?}: {message}")]
-    InvalidTable { table: String, message: String },
+    InvalidTable {
+        /// The table that is wrong, one of the cycle's where parents lead back.
+        table: String,
+        /// What is wrong with it.
+        message: String,
+    },
+    /// One of the pack's noises cannot be sampled: a number that is not finite, or octaves
+    /// outside 1 to [`crate::noise::MAX_OCTAVES`].
     #[error("the pack's noise {name:?}: {message}")]
-    Noise { name: String, message: String },
+    Noise {
+        /// The noise's name in the pack's noises.
+        name: String,
+        /// What is wrong with it.
+        message: String,
+    },
 }
 
 /// Where an expression is evaluated, which decides what its leaves may read.
@@ -2741,7 +2905,7 @@ impl Pack {
                     if !(1..=8).contains(octaves) {
                         return Err(invalid(format!("{octaves} octaves of gullies, not 1 to 8")));
                     }
-                    if !(depth.is_finite() && *depth >= 0.0) || !(positive(*gain) && *gain <= 1.0) {
+                    if !(depth.is_finite() && *depth >= 0.0 && positive(*gain) && *gain <= 1.0) {
                         return Err(invalid(format!(
                             "gullies {depth} cells deep with a gain of {gain}: a depth of 0 or more and a gain above 0 and at most 1"
                         )));
@@ -2763,8 +2927,10 @@ impl Pack {
                     legend,
                     ..
                 } => {
-                    if !(*cell > 0.0 && cell.is_finite())
-                        || !(origin.0.is_finite() && origin.1.is_finite())
+                    if !(*cell > 0.0
+                        && cell.is_finite()
+                        && origin.0.is_finite()
+                        && origin.1.is_finite())
                     {
                         return Err(invalid(format!("pixels of {cell} cells from {origin:?}")));
                     }
@@ -2889,9 +3055,10 @@ impl Pack {
                         ));
                     }
                     if *region == 0
-                        || !(1..=MAX_PASSES).contains(passes)
-                        || !(*slope >= 0.0 && slope.is_finite())
-                        || !(0.0..=1.0).contains(rate)
+                        || !((1..=MAX_PASSES).contains(passes)
+                            && *slope >= 0.0
+                            && slope.is_finite()
+                            && (0.0..=1.0).contains(rate))
                     {
                         return Err(invalid(format!(
                             "a region of {region} chunks, {passes} passes shedding {rate} of the \
@@ -3295,10 +3462,9 @@ impl Pack {
                     rerolls,
                     ..
                 } => {
-                    if !(1..=MAX_REGION).contains(region)
-                        || !(1..=MAX_TRIES).contains(tries)
-                        || *rerolls > MAX_TRIES
-                    {
+                    let out_of_range =
+                        !(1..=MAX_REGION).contains(region) || !(1..=MAX_TRIES).contains(tries);
+                    if out_of_range || *rerolls > MAX_TRIES {
                         return Err(invalid(format!(
                             "a region of {region} chunks, {tries} tries and {rerolls} rerolls; \
                              a region of 1 to {MAX_REGION} chunks, 1 to {MAX_TRIES} tries and up \
@@ -3593,8 +3759,10 @@ impl Pack {
                         }
                     }
                     for (what, range) in [("stretch", stretch), ("clump", clump)] {
-                        if !(range.0.is_finite() && range.0 > 0.0 && range.0 <= range.1)
-                            || !range.1.is_finite()
+                        if !(range.0.is_finite()
+                            && range.0 > 0.0
+                            && range.0 <= range.1
+                            && range.1.is_finite())
                         {
                             return Err(invalid(format!(
                                 "a {what} from {} to {}",
@@ -3621,8 +3789,9 @@ impl Pack {
                         )));
                     }
                     if let Some(group) = group
-                        && (!within(group.size, 1)
-                            || !(group.radius.is_finite() && group.radius >= 0.0))
+                        && !(within(group.size, 1)
+                            && group.radius.is_finite()
+                            && group.radius >= 0.0)
                     {
                         return Err(invalid(format!(
                             "a group of {:?} points within {} cells; sizes from 1 to {} and a \
@@ -3632,8 +3801,10 @@ impl Pack {
                             MAX_SCATTER_SLOTS - 1
                         )));
                     }
-                    if !(scale.0.is_finite() && scale.0 > 0.0 && scale.0 <= scale.1)
-                        || !scale.1.is_finite()
+                    if !(scale.0.is_finite()
+                        && scale.0 > 0.0
+                        && scale.0 <= scale.1
+                        && scale.1.is_finite())
                     {
                         return Err(invalid(format!("a scale from {} to {}", scale.0, scale.1)));
                     }
