@@ -46,7 +46,9 @@ extension needs none of godot-rust's thread-safety features.
   proposes a module set from a `MeshLibrary`: a module per item, whose faces get connectors from the
   shapes of the item's mesh on them, taken as a `GridMap` centres it in cells of `cell_size`
   ([constraints.md](../architecture/constraints.md#what-adjacency-can-express)). It returns the set
-  as text for `load_rules`, for an artist to confirm, rename and mark walkable first.
+  as text for `load_rules`, for an artist to confirm, rename and mark walkable first. The proposal
+  has the modules the kit has and no more: a kit whose walls have no corner or end piece gives
+  worlds with chunks that cannot be placed ([world.md](../architecture/world.md#repairs)).
   `kit_connectors(library, cell_size)` lists the connectors it finds, each with its `name`
   (`"side n"` or `"top n"`), whether it joins tops (`top`) and the `modules` that have it, and
   `name_module_set(library, cell_size, names, walkable)` writes the set with the connectors `names`

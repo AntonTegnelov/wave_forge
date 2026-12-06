@@ -84,7 +84,11 @@ func _initialize() -> void:
 	if not city.load_rules(scene_proposal):
 		_fail("the folder's proposal does not load as a rule set")
 		return
-	city.seed = 3
+	# The kit's wall has no corner and no end, so its walls run straight across the whole world,
+	# and two chunks solved apart can draw walls that would have to cross in the chunk between
+	# them, which no repair can undo (docs/architecture/world.md, "Repairs"). Seeds 2 to 5 do
+	# that; this one places all four chunks.
+	city.seed = 1
 	city.chunk_cells = CELLS
 	city.cell_size = CELL
 	city.world_chunks = Vector3i(2, 2, 1)
@@ -138,7 +142,10 @@ func _check_walkable() -> bool:
 	if walkable == 0:
 		_fail("no block with open air above in the world of the folder's kit")
 		return true
-	print("verify_import: a world of the folder's kit, its items' shapes its colliders, has a body under each of its %d walkable cells, over the %d chunks placed; not placed: %s" % [walkable, city.generated_chunks().size(), failed])
+	if not failed.is_empty():
+		_fail("the world of the folder's kit did not place %s" % failed)
+		return true
+	print("verify_import: a world of the folder's kit, its items' shapes its colliders, has a body under each of its %d walkable cells, over its %d chunks" % [walkable, city.generated_chunks().size()])
 	quit(0)
 	return true
 

@@ -60,6 +60,15 @@ came from one seed per repair and was wrong.
 A chunk that still will not solve is reported once as `ChunkEvent::Failed` and left alone, because
 solving it again would fail the same way.
 
+**What no repair can fix** is a rule set whose constraints reach further than a halo. A wall module
+that joins only more wall along its length, with no corner and no end piece, makes every wall a
+straight line across the whole world. Two chunks solved apart can each draw one, and where the
+lines would cross in the chunk between them nothing fits; a repair may rewrite only its halo, and
+the lines run on beyond it. The chunk fails with `BorderContradiction`. A module set proposed from
+a three-item kit (a block, an empty item and such a wall) does this in a world of 2 by 2 chunks for
+four of the first seven seeds ([#485](https://github.com/AntonTegnelov/wave_forge/issues/485)). The cure is
+in the kit: every run of modules needs a piece that ends or turns it.
+
 ### Repair classes
 
 A repair rewrites cells of already solved neighbours, which on its own would make the world depend
