@@ -10,7 +10,7 @@
 //! as a height map and the town's modules as the shapes the game assigned them, built through the
 //! `PhysicsServer3D` with every shape added before the body joins the space.
 
-use crate::audio::{InteriorBuses, RegionAudio};
+use crate::audio::{EmitterPlayers, InteriorBuses, RegionAudio};
 use crate::decals::RegionDecals;
 use crate::gi::Gi;
 use crate::grass::{Grass, GrassFade};
@@ -353,6 +353,18 @@ pub struct WaveForgeStages {
     /// for the presets' rivers and lakes.
     #[export]
     sounds: Dictionary<StringName, Option<Gd<AudioStream>>>,
+    /// The audio bus the emitters' players play on, for the game's own volume and effects; empty
+    /// for the master bus.
+    #[export]
+    emitter_bus: StringName,
+    /// How far an emitter is heard, in the world's units, as `AudioStreamPlayer3D.max_distance`;
+    /// zero for no limit, so every emitter within `audio_radius` is heard.
+    #[export]
+    emitter_max_distance: f32,
+    /// How fast an emitter fades with distance, as `AudioStreamPlayer3D.unit_size`: larger is
+    /// heard further.
+    #[export]
+    emitter_unit_size: f32,
 
     /// Decals along the curves of Region and TableCurves stages, roads say, as a stage's name to a
     /// scene whose root is a `Decal`. Each curve is cut into pieces as long as it is wide, and
@@ -1002,6 +1014,10 @@ impl INode for WaveForgeStages {
             occluders: Occluders::default(),
             audio_radius: -1,
             sounds: Dictionary::new(),
+            emitter_bus: StringName::default(),
+            emitter_max_distance: 0.0,
+            // Godot's own default.
+            emitter_unit_size: 10.0,
             audio: RegionAudio::default(),
             audio_due: std::collections::BTreeSet::new(),
             curve_decals: Dictionary::new(),
@@ -3680,9 +3696,15 @@ impl WaveForgeStages {
             reverb: StringName::default(),
             audio: StringName::default(),
         };
+        let emitters = EmitterPlayers {
+            bus: self.emitter_bus.clone(),
+            max_distance: self.emitter_max_distance,
+            unit_size: self.emitter_unit_size,
+        };
         let mut owner = self.base().clone().upcast::<Node>();
         for tags in ready {
-            self.audio.build(&mut owner, &tags, &sounds, &buses);
+            self.audio
+                .build(&mut owner, &tags, &sounds, &buses, &emitters);
         }
     }
 
@@ -5731,6 +5753,12 @@ impl WaveForgeStages {
         }
         warnings.extend(crate::warnings::physics(self.collider_radius));
         warnings.extend(crate::warnings::occlusion(self.occluder_radius));
+        if self.audio_radius >= 0 {
+            warnings.extend(crate::warnings::buses(&[(
+                "emitter_bus",
+                &self.emitter_bus,
+            )]));
+        }
         if self.follow_camera {
             warnings.extend(crate::warnings::camera(&self.to_gd().upcast()));
         }

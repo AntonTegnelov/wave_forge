@@ -31,6 +31,9 @@ extension needs none of godot-rust's thread-safety features.
 | | `sounds` | the stream each sound key plays, a `Dictionary[StringName, AudioStream]` ([Typed maps](#typed-maps)) |
 | | `interior_reverb_bus` | the audio bus interiors reverb the sounds inside them on; empty for none |
 | | `interior_audio_bus` | the audio bus sounds inside interiors play on instead of their own; empty for none, and with both empty, no interiors |
+| | `emitter_bus` | the audio bus the emitters' players play on, for the game's own volume and effects; empty for the master bus. An interior with `interior_audio_bus` set still reroutes the emitters inside it |
+| | `emitter_max_distance` | how far an emitter is heard, in the world's units, as `AudioStreamPlayer3D.max_distance`; zero, the default, for no limit, so every emitter within `audio_radius` is heard |
+| | `emitter_unit_size` | how fast an emitter fades with distance, as `AudioStreamPlayer3D.unit_size`; 10, Godot's default |
 | Occlusion | `occluder_radius` | chunks around the player that get occluders of their solid cells ([Occlusion](#occlusion)); below zero, none |
 | Far | `proxy_distance` | from this distance on, each generated chunk is drawn as its far proxy ([Far proxies](#far-proxies)); below zero, never |
 | | `proxy_colours` | each module's colour seen from afar, a `Dictionary[StringName, Color]` of module names ([Typed maps](#typed-maps)); a module without one is left out |
@@ -141,7 +144,8 @@ and its `emitters`, a dictionary per sound with its `position` in Godot's world 
 Within `audio_radius` of the followed chunk, the node gives each chunk's interiors an `Area3D`, on
 collision layer 1, which its emitters' `area_mask` holds, that reverbs the sounds inside it on
 `interior_reverb_bus` and plays them on `interior_audio_bus` (a muffled indoor mix, say), each when
-set, and each emitter whose key `sounds` maps an `AudioStreamPlayer3D`, playing,
+set, and each emitter whose key `sounds` maps an `AudioStreamPlayer3D`, playing on `emitter_bus`
+and heard as far as `emitter_max_distance` and `emitter_unit_size` say,
 all as children of the node; a key `sounds` does not map plays nothing, with a warning once per key.
 At most three chunks get their sound per frame, nearest first, and again when their tiles change.
 Since Godot 4.7 an `AudioStreamPlayer3D`'s default `area_mask` is empty, so a game's own players
@@ -233,6 +237,9 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 | Occlusion | `occluder_radius` | chunks around the followed position whose towns get occluders of their solid cells, for Godot's occlusion culling; below zero, none (the default) |
 | Audio | `audio_radius` | chunks around the followed position that play the terrain's sounds, the pack's ambience ([packs.md](packs.md#ambience)): each chunk with ground gets an `AudioStreamPlayer3D` per emitter whose key `sounds` maps to a stream, at the emitter's position and volume, from a pool as the world node's are ([Sound and surfaces](#sound-and-surfaces)); below zero, none (the default). `ambience(chunk)` gives a chunk's emitters, a dictionary each with its `position`, `key` and `volume`, for a game that maps them itself |
 | | `sounds` | the stream each sound key plays: `water_river` and `water_lake` for the continent's rivers and lakes |
+| | `emitter_bus` | the audio bus the emitters' players play on, for the game's own volume and effects; empty for the master bus. |
+| | `emitter_max_distance` | how far an emitter is heard, in the world's units, as `AudioStreamPlayer3D.max_distance`; zero, the default, for no limit, so every emitter within `audio_radius` is heard |
+| | `emitter_unit_size` | how fast an emitter fades with distance, as `AudioStreamPlayer3D.unit_size`; 10, Godot's default |
 | Decals | `curve_decals` | a Region, Rivers, Network or TableCurves stage to a scene whose root is a `Decal`, laid along its curves on the ground ([Road decals](#road-decals)) |
 | | `decal_radius` | chunks around the followed position that get their curves' decals; below zero, none (default 2) |
 | Scenes | `scenes` | a kind (a Scatter, Embed, Deposit or Spawn point's kind, an Assemble piece's or Cave room's name, or a Solve stage's module) to a `PackedScene` or a path to one, or an array of them, its variants ([Scenes](#scenes)) |

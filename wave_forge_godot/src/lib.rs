@@ -203,6 +203,18 @@ pub struct WaveForgeWorld {
     /// both buses empty there are no interiors.
     #[export]
     interior_audio_bus: StringName,
+    /// The audio bus the emitters' players play on, for the game's own volume and effects; empty
+    /// for the master bus.
+    #[export]
+    emitter_bus: StringName,
+    /// How far an emitter is heard, in the world's units, as `AudioStreamPlayer3D.max_distance`;
+    /// zero for no limit, so every emitter within `audio_radius` is heard.
+    #[export]
+    emitter_max_distance: f32,
+    /// How fast an emitter fades with distance, as `AudioStreamPlayer3D.unit_size`: larger is
+    /// heard further.
+    #[export]
+    emitter_unit_size: f32,
 
     /// Chunks within this many of the followed chunk get an occluder of their solid cells, from a
     /// module set's `solid`, for Godot's occlusion culling, which the viewport's
@@ -376,6 +388,10 @@ impl INode for WaveForgeWorld {
             sounds: Dictionary::new(),
             interior_reverb_bus: StringName::default(),
             interior_audio_bus: StringName::default(),
+            emitter_bus: StringName::default(),
+            emitter_max_distance: 0.0,
+            // Godot's own default.
+            emitter_unit_size: 10.0,
             audio: audio::RegionAudio::default(),
             audio_due: std::collections::BTreeSet::new(),
             occluder_radius: -1,
@@ -542,6 +558,7 @@ impl WaveForgeWorld {
             warnings.extend(warnings::buses(&[
                 ("interior_reverb_bus", &self.interior_reverb_bus),
                 ("interior_audio_bus", &self.interior_audio_bus),
+                ("emitter_bus", &self.emitter_bus),
             ]));
         }
         warnings
@@ -1477,9 +1494,15 @@ impl WaveForgeWorld {
             reverb: self.interior_reverb_bus.clone(),
             audio: self.interior_audio_bus.clone(),
         };
+        let emitters = audio::EmitterPlayers {
+            bus: self.emitter_bus.clone(),
+            max_distance: self.emitter_max_distance,
+            unit_size: self.emitter_unit_size,
+        };
         let mut owner = self.base().clone();
         for tags in tags {
-            self.audio.build(&mut owner, &tags, &sounds, &buses);
+            self.audio
+                .build(&mut owner, &tags, &sounds, &buses, &emitters);
         }
     }
 
