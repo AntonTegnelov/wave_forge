@@ -28,6 +28,15 @@ pub(crate) struct InteriorBuses {
     pub(crate) audio: StringName,
 }
 
+/// How the emitters' players play: on `bus`, or the master bus when it is empty, heard as far as
+/// `max_distance`, or without limit at zero, and as loud over distance as `unit_size` says, as an
+/// `AudioStreamPlayer3D`'s properties of those names do.
+pub(crate) struct EmitterPlayers {
+    pub(crate) bus: StringName,
+    pub(crate) max_distance: f32,
+    pub(crate) unit_size: f32,
+}
+
 /// The areas and players of the chunks within the audio radius.
 #[derive(Default)]
 pub(crate) struct RegionAudio {
@@ -46,14 +55,15 @@ impl RegionAudio {
 
     /// Gives `tags`' chunk areas for its interiors, which reverb the sounds inside them on
     /// `buses.reverb` and play them on `buses.audio`, each unless empty, and a player for each
-    /// emitter whose key `sounds` maps to a stream, all children of `owner`; replacing what the
-    /// chunk had.
+    /// emitter whose key `sounds` maps to a stream, playing as `emitters` says, all children of
+    /// `owner`; replacing what the chunk had.
     pub(crate) fn build(
         &mut self,
         owner: &mut Gd<Node>,
         tags: &RegionTags,
         sounds: &Dictionary<StringName, Option<Gd<AudioStream>>>,
         buses: &InteriorBuses,
+        emitters: &EmitterPlayers,
     ) {
         self.drop_chunk(tags.chunk);
         let mut areas = Vec::new();
@@ -109,6 +119,11 @@ impl RegionAudio {
             player.set_position(Vector3::from_array(emitter.at));
             // A pooled player keeps the volume of its last sound, so every sound sets its own.
             player.set_volume_db(20.0 * emitter.volume.max(1e-4).log10());
+            if !emitters.bus.is_empty() {
+                player.set_bus(&emitters.bus);
+            }
+            player.set_max_distance(emitters.max_distance);
+            player.set_unit_size(emitters.unit_size);
             player.play();
             players.push(player);
         }

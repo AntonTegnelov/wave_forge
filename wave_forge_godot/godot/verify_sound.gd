@@ -6,8 +6,9 @@
 ## once and no other; its emitters sit in its fountains' cells. Within `audio_radius` the node gives
 ## each interior an `Area3D` reverbing on `interior_reverb_bus` and playing the sounds inside it on
 ## `interior_audio_bus`, and each emitter a playing `AudioStreamPlayer3D` whose `area_mask` holds
-## the interiors' layer, so they reverb and reroute it, and once the player has moved away, it frees the areas and stops the
-## players.
+## the interiors' layer, so they reverb and reroute it, playing on `emitter_bus` and heard as far
+## as `emitter_max_distance` and `emitter_unit_size` say, and once the player has moved away, it
+## frees the areas and stops the players.
 extends SceneTree
 
 const CELLS := 8
@@ -16,6 +17,9 @@ const RADIUS := 2
 const TIMEOUT_S := 120.0
 const BUS := &"Rooms"
 const INDOORS := &"Indoors"
+const AMBIENCE := &"Ambience"
+const REACH := 24.0
+const UNIT_SIZE := 4.0
 const SURFACES := {
 	"grass": "grass", "plaza": "stone", "plaza_lamp": "stone", "pillar_base": "stone",
 	"plaza_fountain": "stone", "road_straight": "asphalt", "road_corner": "asphalt",
@@ -34,7 +38,7 @@ var phase := "arrive"
 var waited := 0
 
 func _initialize() -> void:
-	for bus in [BUS, INDOORS]:
+	for bus in [BUS, INDOORS, AMBIENCE]:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
 	world = ClassDB.instantiate("WaveForgeWorld")
@@ -57,6 +61,9 @@ func _initialize() -> void:
 	world.sounds = sounds
 	world.interior_reverb_bus = BUS
 	world.interior_audio_bus = INDOORS
+	world.emitter_bus = AMBIENCE
+	world.emitter_max_distance = REACH
+	world.emitter_unit_size = UNIT_SIZE
 	if not world.load_rules(FileAccess.get_file_as_string("res://city.ron")):
 		_fail("res://city.ron could not be loaded")
 		return
@@ -169,6 +176,10 @@ func _check_nodes() -> bool:
 			if player.area_mask & area.collision_layer == 0:
 				_fail("an emitter's area_mask %d misses its interiors' layer %d" % [player.area_mask, area.collision_layer])
 				return false
+	for player: AudioStreamPlayer3D in playing:
+		if player.bus != AMBIENCE or player.max_distance != REACH or player.unit_size != UNIT_SIZE:
+			_fail("an emitter plays on %s, heard to %s with a unit size of %s" % [player.bus, player.max_distance, player.unit_size])
+			return false
 	for area: Area3D in areas:
 		if not area.reverb_bus_enabled or area.reverb_bus_name != BUS:
 			_fail("an interior reverbs on %s" % area.reverb_bus_name)
@@ -176,7 +187,7 @@ func _check_nodes() -> bool:
 		if not area.audio_bus_override or area.audio_bus_name != INDOORS:
 			_fail("the sounds in an interior play on %s" % area.audio_bus_name)
 			return false
-	print("verify_sound: %d interiors reverb on %s and play on %s, %d players play the fountains" % [areas.size(), BUS, INDOORS, playing.size()])
+	print("verify_sound: %d interiors reverb on %s and play on %s, %d players play the fountains on %s, heard to %s" % [areas.size(), BUS, INDOORS, playing.size(), AMBIENCE, REACH])
 	return true
 
 ## Once the player has left, no area is left and no player plays where it was.
