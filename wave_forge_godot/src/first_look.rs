@@ -110,10 +110,7 @@ pub(crate) fn warn_if_unlit(node: &Gd<Node>) -> bool {
         return false;
     }
     // Everything the game runs, its autoloads included, which may hold the sun and sky.
-    let Some(root) = node.get_tree().get_root() else {
-        return false;
-    };
-    let root = root.upcast::<Node>();
+    let root = node.get_tree().get_root().upcast::<Node>();
     let (no_sun, no_sky) = missing(&root);
     if !no_sun && !no_sky {
         return false;

@@ -164,5 +164,5 @@ Each is a gap between the code and the design or the stories, with where it is t
   does, a GPU port of the MIT transport kernel is the path, not the LGPL simulation
   ([#348](https://github.com/AntonTegnelov/wave_forge/issues/348)).
 - **Licences for a distributed build.** Everything in both integrations' dependency trees is MIT,
-  Apache-2.0, Zlib or Unlicense except godot-rust (0.5.5), which is MPL-2.0: compatible, but a
+  Apache-2.0, Zlib or Unlicense except godot-rust (0.5.6), which is MPL-2.0: compatible, but a
   distributed extension binary has to say where the MPL-covered source can be obtained.
