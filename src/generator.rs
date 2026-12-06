@@ -334,7 +334,7 @@ impl<S: Solver> WorldGenerator<S> {
                 None => self.pending = Some(pending),
             }
         }
-        Ok(std::mem::take(&mut self.events))
+        Ok(self.take_events())
     }
 
     /// Waits for the solver and takes the result.
@@ -346,7 +346,34 @@ impl<S: Solver> WorldGenerator<S> {
             let result = self.solver.wait(pending.job)?;
             self.commit(pending, result)?;
         }
-        Ok(std::mem::take(&mut self.events))
+        Ok(self.take_events())
+    }
+
+    /// The events to hand out now. An update of a chunk that a queued replay will still write is
+    /// kept back until the replay has run: a chunk generated again is, until then, the chunk as it
+    /// was before a repair beside it, next to neighbours that hold that repair's writes, and the
+    /// seam between them can break a rule.
+    fn take_events(&mut self) -> Vec<ChunkEvent> {
+        let (kept, ready) = std::mem::take(&mut self.events).into_iter().partition(
+            |event| matches!(event, ChunkEvent::Updated(chunk) if self.awaits_replay(*chunk)),
+        );
+        self.events = kept;
+        ready
+    }
+
+    /// Whether a queued replay will write `chunk`.
+    fn awaits_replay(&self, chunk: ChunkCoord) -> bool {
+        self.replays.keys().any(|&replay| {
+            self.layers.latest(chunk) < Some(Phase::repair(replay))
+                && self.repair_reach(replay).any(|written| written == chunk)
+        })
+    }
+
+    /// The chunks a repair of `chunk` can rewrite.
+    fn repair_reach(&self, chunk: ChunkCoord) -> impl Iterator<Item = ChunkCoord> {
+        scheduler::repair_neighbourhood(chunk, &self.config.extent)
+            .into_iter()
+            .chain(chunk.face_neighbours())
     }
 
     /// Generates everything asked for, blocking until there is nothing left to do.
@@ -360,7 +387,7 @@ impl<S: Solver> WorldGenerator<S> {
             if self.pending.is_none() {
                 // The last tick may have restored chunks, and an import before the call reports
                 // its chunk with the next events.
-                events.append(&mut self.events);
+                events.extend(self.take_events());
                 return Ok(events);
             }
             events.extend(self.wait()?);
@@ -442,7 +469,8 @@ impl<S: Solver> WorldGenerator<S> {
     /// asked for again comes back with the tiles it had, repairs included (see the determinism
     /// contract in the crate documentation), so a game need not keep them. Chunks a queued or
     /// running repair still has to see stay, or they would be generated again at once, or, in a
-    /// frozen world, kept without the repair's rewrite. A frozen world keeps each
+    /// frozen world, kept without the repair's rewrite. So does a chunk a repair placed, while a
+    /// chunk beside it that the repair rewrote is near enough to stay. A frozen world keeps each
     /// in its store first; if the store fails, the chunk and those after it stay in memory, and
     /// the next [`tick`](Self::tick) or [`poll`](Self::poll) reports the failure.
     pub fn evict_outside(&mut self, focus: &[FocusPoint], margin: u32) -> Vec<Chunk> {
@@ -451,16 +479,41 @@ impl<S: Solver> WorldGenerator<S> {
             repairs.extend(&pending.chunks);
         }
         let needed = self.repair_needs(&repairs);
+        // A chunk a repair placed stays while a chunk the repair rewrote does: one of those
+        // generated again beside one that stayed gets the repair's writes back from a replay, which
+        // only a repair in memory can run. A chunk kept so can keep the repair beside it in turn.
+        let mut staying: BTreeSet<ChunkCoord> = self
+            .store
+            .iter()
+            .map(|chunk| chunk.coord)
+            .filter(|coord| {
+                needed.contains(coord)
+                    || focus
+                        .iter()
+                        .any(|focus| focus.distance(*coord) <= focus.radius + margin)
+            })
+            .collect();
+        loop {
+            let kept: Vec<ChunkCoord> = self
+                .repaired
+                .keys()
+                .copied()
+                .filter(|repair| !staying.contains(repair))
+                .filter(|repair| {
+                    self.repair_reach(*repair)
+                        .any(|written| staying.contains(&written))
+                })
+                .collect();
+            if kept.is_empty() {
+                break;
+            }
+            staying.extend(kept);
+        }
         let far: Vec<ChunkCoord> = self
             .store
             .iter()
             .map(|chunk| chunk.coord)
-            .filter(|coord| !needed.contains(coord))
-            .filter(|coord| {
-                focus
-                    .iter()
-                    .all(|focus| focus.distance(*coord) > focus.radius + margin)
-            })
+            .filter(|coord| !staying.contains(coord))
             .collect();
         let mut evicted = Vec::new();
         for coord in far {
@@ -629,9 +682,7 @@ impl<S: Solver> WorldGenerator<S> {
     /// the neighbours as it wrote them the first time.
     fn replay_writes(&self, chunk: ChunkCoord) -> bool {
         let phase = Phase::repair(chunk);
-        scheduler::repair_neighbourhood(chunk, &self.config.extent)
-            .into_iter()
-            .chain(chunk.face_neighbours())
+        self.repair_reach(chunk)
             .filter(|neighbour| self.store.contains(*neighbour))
             .any(|neighbour| self.layers.latest(neighbour) < Some(phase))
     }
