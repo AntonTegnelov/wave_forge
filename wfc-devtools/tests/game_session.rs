@@ -327,6 +327,12 @@ impl<'a> Tracker<'a> {
     }
 }
 
+/// The repairs the worker has run, for the first time or again: either may have written the
+/// chunks its next events report.
+fn repairs_run(worker: &Worker) -> u32 {
+    worker.stats().repaired + worker.stats().replayed
+}
+
 fn session() -> &'static Session {
     static SESSION: OnceLock<Result<Session, String>> = OnceLock::new();
     match SESSION.get_or_init(play) {
@@ -358,9 +364,9 @@ fn play() -> Result<Session, String> {
     let mut player_chunk = chunk_at(START);
     worker.request(&focus(player_chunk));
     loop {
-        let before = worker.stats().repaired;
+        let before = repairs_run(&worker);
         let events = worker.drain();
-        tracker.take(&worker, &events, worker.stats().repaired > before);
+        tracker.take(&worker, &events, repairs_run(&worker) > before);
         if let Some(reason) = worker.failure() {
             return Err(reason.to_owned());
         }
@@ -402,7 +408,7 @@ fn play() -> Result<Session, String> {
             worker.request(&focus(here));
             worker.evict_outside(&focus(here), EVICT_MARGIN);
         }
-        let before = worker.stats().repaired;
+        let before = repairs_run(&worker);
         let events = worker.drain();
         let cost = frame.elapsed();
         frame_costs.push(cost);
@@ -410,7 +416,7 @@ fn play() -> Result<Session, String> {
             busiest_frame_events = events.len();
         }
 
-        tracker.take(&worker, &events, worker.stats().repaired > before);
+        tracker.take(&worker, &events, repairs_run(&worker) > before);
         if let Some(reason) = worker.failure() {
             return Err(reason.to_owned());
         }
@@ -626,7 +632,9 @@ fn memory_stays_bounded_while_the_player_travels() {
     let session = session();
     // A chunk is kept within the radius plus the margin of the focus it was asked for by, or, while
     // a repair needs it, within the repair reach beyond the chunks asked for (the radius and the
-    // face neighbours they are solved against); and the player may have moved on by one chunk.
+    // face neighbours they are solved against); and the player may have moved on by one chunk. A
+    // repaired chunk is also kept while a chunk it rewrote is, one chunk further out for each such
+    // repair in a row, which the reach leaves room for.
     let kept = (GENERATE_RADIUS + EVICT_MARGIN).max(GENERATE_RADIUS + 1 + wave_forge::REPAIR_REACH);
     let side = 2 * (kept + 1) as usize + 1;
 

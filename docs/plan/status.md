@@ -91,7 +91,7 @@ builds, the city rule set unless a row says otherwise; protocols and history in 
 |---|---|---|
 | A batch of 256 city chunks (8×8×8, halo 1) | 0.18 ms per chunk, against 3.9 ms on one CPU thread | `wfc-gpu/tests/block_solver_bench.rs` |
 | Streaming 24×8 chunks in front of a focus walking 1.4 m/s, 0.5 s ticks | median tick 53 to 54 ms, p90 128 to 130 ms, 0 of 192 chunks unplaced | `wfc-devtools/tests/streaming.rs` |
-| A 230 s walk and run through an unbounded city, in wall-clock time | 0 frames with a chunk near the player missing; main thread p99 0.005 ms; at most 94 chunks held; 42 chunks walked back to, all identical; 0 violations in 2 454 seam checks | `wfc-devtools/tests/game_session.rs` |
+| A 230 s walk and run through an unbounded city, in wall-clock time, on a GTX 1080 with native Vulkan (L67) | 0 frames with a chunk near the player missing; main thread p99 0.005 ms; at most 123 chunks held; 55 chunks walked back to, all identical; 0 violations in 2 511 seam checks | `wfc-devtools/tests/game_session.rs` |
 | Five census worlds | 0 of 1 772 chunks given up on, 181 repairs, 4.0 s in the solver | `wfc-devtools/tests/hole_census.rs` |
 | Order independence, 4×4-chunk city, seeds 8 and 11 | tile for tile the same all at once and chunk by chunk in either raster order, repairs included | `wfc-devtools/tests/order_diff.rs` |
 | The same city on two GPUs | tile for tile the same on the RTX 3070 and on lavapipe | `wfc-devtools/tests/golden_world.rs` |

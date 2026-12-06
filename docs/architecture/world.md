@@ -139,6 +139,14 @@ where every block is a fixed function of a bounded set of earlier layers.
   with, and writes only what has not passed its phase; a second-parity first attempt waits for the
   replays on its face neighbours. A replay with nothing left to write is dropped. `GeneratorStats`
   counts them as `replayed`.
+- **No broken seam is ever reported.** Until its replay has run, a chunk generated again is the
+  chunk as it was before the repair, beside neighbours that hold the repair's writes, and the seam
+  between them can break a rule. Two things keep that from a game. The `Updated` event of a chunk
+  a queued replay will still write is kept back until the replay has run. And `evict_outside` keeps
+  a chunk a repair placed for as long as a chunk the repair rewrote stays, because only a repair in
+  memory can be replayed; a chunk kept so keeps the repair beside it in turn. Without the first,
+  the game session saw 76 rule violations across its seams, and with only the first, 6
+  ([measurements.md](../research/measurements.md#no-broken-seam-while-regenerating-490-2026-12-06)).
 
 In a fresh world every view is the current tiles and no replay can be queued, since each repair
 waits for the chunks around it: the golden world and the order-independence tests pass unchanged.
@@ -164,7 +172,8 @@ failure. `GeneratorStats` counts the chunks it brought back as `restored`
 the nearest eligible chunks of one parity or, when nothing else can start, the lowest-class repair
 whose neighbourhood is complete. `poll` commits whatever has finished and returns `ChunkEvent`s
 (`Updated`, `Failed`, and `Evicted` from a `Worker`); `wait` and `run_until_idle` block instead, for tests and tools.
-`evict_outside` drops chunks beyond a margin, keeping what active repairs need, and hands them back;
+`evict_outside` drops chunks beyond a margin, keeping what active repairs need and the repairs
+whose rewrites stay ([Regenerating exactly](#regenerating-exactly)), and hands them back;
 asked for again they come back the same, so a game need not keep them. `import` puts a chunk back as
 it is.
 

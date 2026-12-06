@@ -170,6 +170,69 @@ fn walked(seed: u64) -> usize {
         .count()
 }
 
+/// The seams between chunks a game holds that break a rule, with the step of the walk at which
+/// each was seen. The walk is [`walked`]'s, driven a batch at a time as a
+/// [`Worker`](wave_forge::Worker) drives it, and the game holds each chunk as the last event about
+/// it left it.
+fn seams_broken_while_walking(seed: u64) -> Vec<(i32, ChunkCoord, ChunkCoord)> {
+    const LONG: i32 = 16;
+    const RADIUS: u32 = 2;
+    let city = city::city();
+    let mut world = city_world(seed, LONG);
+    let mut held: BTreeMap<ChunkCoord, wave_forge::Chunk> = BTreeMap::new();
+    let mut broken = Vec::new();
+    let steps = (0..LONG - 1).chain((1..LONG - 1).rev()).chain(0..LONG / 2);
+    for x in steps {
+        let focus = [FocusPoint::new(ChunkCoord::new(x, 1, 0), RADIUS)];
+        world.request(&focus);
+        while !world.is_idle() {
+            world.tick().expect("the solver runs");
+            let events = world.wait().expect("the solver runs");
+            for event in &events {
+                if let ChunkEvent::Updated(coord) = event {
+                    let chunk = world.chunk(*coord).expect("an updated chunk is held");
+                    held.insert(*coord, chunk.clone());
+                }
+            }
+            for (&coord, chunk) in &held {
+                let beside = [
+                    ChunkCoord::new(coord.x + 1, coord.y, coord.z),
+                    ChunkCoord::new(coord.x, coord.y + 1, coord.z),
+                ];
+                for neighbour in beside {
+                    let Some(other) = held.get(&neighbour) else {
+                        continue;
+                    };
+                    let (grid, _) =
+                        TileGrid::from_chunks(CHUNK, [chunk, other], 0).expect("two chunks");
+                    let seam_broken =
+                        adjacency_violations(&grid, &city.modules.rules, BoundaryCondition::Finite)
+                            .iter()
+                            .any(|v| {
+                                (v.cell.0 / CHUNK.x as usize, v.cell.1 / CHUNK.y as usize)
+                                    != (
+                                        v.neighbor.0 / CHUNK.x as usize,
+                                        v.neighbor.1 / CHUNK.y as usize,
+                                    )
+                            });
+                    if seam_broken && !broken.iter().any(|&(_, a, b)| (a, b) == (coord, neighbour))
+                    {
+                        broken.push((x, coord, neighbour));
+                    }
+                }
+            }
+        }
+        for chunk in world.evict_outside(&focus, 1) {
+            held.remove(&chunk.coord);
+        }
+    }
+    assert!(
+        world.stats().replayed > 0,
+        "seed {seed}: nothing was replayed"
+    );
+    broken
+}
+
 #[test]
 fn a_city_of_seed_8_evicted_beyond_any_cut_comes_back_tile_for_tile() {
     let cuts = each_cut(8);
@@ -198,5 +261,14 @@ fn a_city_walked_there_and_back_is_the_city_generated_at_once() {
         let changed = walked(seed);
 
         assert_eq!(changed, 0, "seed {seed}: {changed} settled chunks differ");
+    }
+}
+
+#[test]
+fn no_seam_a_game_holds_breaks_a_rule_while_chunks_are_generated_again() {
+    for seed in [8, 11] {
+        let broken = seams_broken_while_walking(seed);
+
+        assert!(broken.is_empty(), "seed {seed}: {broken:?}");
     }
 }

@@ -406,6 +406,18 @@ to its end would give.
 | L60 | L59's run on 24 threads, first with throwaway timers on each part of it, then after a block's due chunks are encoded together on the runtime's threads before the store keeps them in order; once each, nothing else running | with the timers: 286 s in all, of which asking for each block's chunks 20.6 s, steps 136.5 s (getting chunks ready one at a time 26.1 s, generating 60.9 s, inserting 7.3 s), waiting for towns on the GPU thread 62.6 s, and encoding and keeping each chunk's entry one at a time 64.5 s. Encoded together: 222 s against L59's 266 s, the same 65 536 entries and 0.60 GB. What is left one at a time: the towns, the requests and getting chunks ready | `wfc-devtools/tests/continent.rs` (`the_whole_continent_runs_ahead_of_time`), release, the dev container's CPU (12 cores, 24 threads) and dozen on the RTX 3070, at [#319] |
 | L61 | L48's bake and playback on develop after a stage's ready chunks generate on several threads and a world run encodes its chunks on them ([#444], [#450]): `continent.tscn` run whole through the node's world run into an empty directory, as D24 does on the desktop, then played from it in a window of 1920 by 1080, 20 s walking at 4.2 m/s and 20 s flying at 30 m/s | the bake: 158.1 s, 65 536 chunks, 2 059 MB resident at most, against L48 to L54's 628 to 866 s on one stage thread. The playback: Godot rendered on llvmpipe, which it picks because dozen has no swapchain, so the frames (p50 about 250 ms) say nothing and the software renderer shares the CPU with the node. The node's own time: walking, p99 40.50 ms and slowest 68.74 ms, in the slowest frame itself; flying, p99 7.66 ms and slowest 14.74 ms, and 1.37 ms in the slowest frame and those either side. So the slowest flying frame's time was not the node's work, which is what [#442] asks of the desktop's slowest frames; but these node times ran on cores llvmpipe also drew on | `measure_world_run.gd` headless and `measure_playback.gd` on Vulkan (llvmpipe) under Xvfb, Godot 4.7.2, the extension in release, the dev container's CPU (12 cores, 24 threads), the directory under `~/.cache`, at develop 9c58b67, for [#319] and [#442] |
 
+### No broken seam while regenerating ([#490], 2026-12-06)
+
+These rows are from the Proxmox dev container: an NVIDIA GeForce GTX 1080 on NVIDIA's own Vulkan
+driver (580.196.07), no translation layer, and an Intel Xeon E5-2680 v4. Their timings do not
+compare with the dozen rows above.
+
+| ID | Measurement | Result | Protocol |
+|---|---|---|---|
+| L65 | The game session on `develop` before the fix | 76 rule violations across 2 407 seam checks, 0 inside chunks, the count L28's machine gave too ([#490]); 0 holes, 0 chunk-frames late, 56 repairs, 2 replayed, 564 regions solved, 29.3 s in the solver, at most 89 chunks held. Every violation was at a chunk generated again beside a chunk that had stayed. Of the six seams, five were clean again a few drains later, when a replay rewrote the chunk; one stayed broken until its chunk was evicted, because the repair that had rewritten it was itself evicted and nothing replayed it | `cargo test -p wfc-devtools --release --test game_session -- --ignored --nocapture --test-threads=1`, one run, at `b786eb8`, with a throwaway probe printing every drain's events and every seam check with its chunks' versions |
+| L66 | The same with the update of a chunk awaiting a replay kept back, and a repaired chunk kept while a chunk within its reach is near enough to stay | 6 violations across 2 440 seam checks; 6 replayed, at most 112 chunks held | one run, the fix without its transitive step |
+| L67 | The same once a chunk kept so keeps the repair beside it in turn | 0 violations across 2 511 seam checks, 0 inside chunks; 0 holes, 0 chunk-frames late, main thread p99 0.005 ms; 55 repairs, 13 replayed, 622 regions solved, 27.6 s in the solver; at most 123 chunks held (89 before); 55 chunks walked back to, all identical | one run, all seven tests pass |
+
 ### A step budget every device agrees on ([#473], 2026-10-24)
 
 | ID | Measurement | Result | Protocol |
@@ -737,3 +749,4 @@ Measurements the current code still waits for.
 [#444]: https://github.com/AntonTegnelov/wave_forge/pull/444
 [#450]: https://github.com/AntonTegnelov/wave_forge/pull/450
 [#473]: https://github.com/AntonTegnelov/wave_forge/issues/473
+[#490]: https://github.com/AntonTegnelov/wave_forge/issues/490
