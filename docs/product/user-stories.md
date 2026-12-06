@@ -721,8 +721,12 @@ On the reference desktop, with the erosion stages the preset has gained since, a
 `roughness` drops 1 161 chunks of the near stages, since the erosion the height reads spans far
 beyond the 3 by 3 chunks, and the preview shows it in 193 to 199 ms in the dev container through
 dozen, and 2 474 to 2 481 ms with the preset's far ground, which the editor's preview of the
-preset draws too and rebuilds a few coarse chunks a frame (`measure_preview.gd`, E79); the
-reference desktop's is the desktop script's `preset` part.
+preset draws too (`measure_preview.gd`, E79). The far ground is a known cost outside the 200 ms,
+which are for the 3 by 3 preview: a changed `land` drops 5 413 chunks out to about 1 km, which
+alone take 1.3 to 1.7 s to generate again on the Proxmox container's CPU, and their far ground is
+then built within 1 ms of Godot's thread a frame, about 0.9 s more there, 2.2 to 2.4 s in all
+(E82). That budget stays because the same code builds far ground during play, inside the node's
+2 ms frame bar (P1). The reference desktop's figures are the desktop script's `preset` part.
 
 ## M: maximal worlds
 
