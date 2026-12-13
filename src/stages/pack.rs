@@ -9,7 +9,7 @@
 use crate::noise::NoiseConfig;
 use crate::towns::Selector;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The pack format this library reads.
 pub const PACK_VERSION: u32 = 1;
@@ -2283,6 +2283,9 @@ pub(crate) struct Schema {
     pub(crate) parent: Option<usize>,
     /// Its columns' names, in the order its rows hold their values.
     pub(crate) columns: Vec<String>,
+    /// Each column's index by its name. Stages look a column up at every evaluation, so a lookup
+    /// must not cost more the wider the table is.
+    column_by_name: HashMap<String, usize>,
     /// Mixed into its rows' hash streams, so two tables never share one.
     pub(crate) salt: u32,
 }
@@ -2290,7 +2293,7 @@ pub(crate) struct Schema {
 impl Schema {
     /// The index of the column named `name` in the table's rows.
     pub(crate) fn column(&self, name: &str) -> Option<usize> {
-        self.columns.iter().position(|column| column == name)
+        self.column_by_name.get(name).copied()
     }
 }
 
@@ -2403,6 +2406,7 @@ fn link_tables(defs: Vec<TableDef>) -> Result<Linked, PackError> {
             name: def.name,
             kind: def.kind,
             parent,
+            column_by_name: names.iter().cloned().zip(0..).collect(),
             columns: names,
         });
     }
