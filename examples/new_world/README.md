@@ -9,7 +9,7 @@ played from what was written.
 
 ## Running it
 
-You need Godot 4.7 and Rust (<https://rustup.rs>), on Linux, and about 1 GB free in Godot's user
+You need Godot 4.8 and Rust (<https://rustup.rs>), on Linux, and about 1 GB free in Godot's user
 folder.
 
 1. From this folder, run `./prepare.sh`. It builds the Wave Forge extension, which takes a few

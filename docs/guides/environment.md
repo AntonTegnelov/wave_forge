@@ -146,8 +146,7 @@ a docs-only pull request gets no checks.
 | Job | What it runs |
 |---|---|
 | Library | `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`, GPU tests included, on lavapipe; each crate on its own feature set ([testing.md](testing.md)) |
-| Godot extension | Clippy with `-D warnings` and the unit tests of `wave_forge_godot`; then `verify.sh release` in Godot 4.7.2, downloaded from the Godot release and checked against a pinned SHA-512. Its frame-time bars gate CI too; why that holds on lavapipe is in [measurements.md](../research/measurements.md#the-engines) |
-| Godot extension on 4.8 (not gating) | the same in the newest Godot 4.8 pre-release (4.8 beta 1), from `godotengine/godot-builds`, until 4.8 is stable and becomes the gate ([#271](https://github.com/AntonTegnelov/wave_forge/issues/271)); a failure there does not block a merge |
+| Godot extension | Clippy with `-D warnings` and the unit tests of `wave_forge_godot`; then `verify.sh release` in Godot 4.8, downloaded from the Godot release and checked against a pinned SHA-512. Its frame-time bars gate CI too; why that holds on lavapipe is in [measurements.md](../research/measurements.md#the-engines) |
 | Bevy plugin | the system libraries Bevy links against on Linux; Clippy with `-D warnings` and the tests of `wave_forge_bevy` that need no device |
 
 CI does not run the `#[ignore]`d suites (benchmarks, streaming, hole census, the game session, and
@@ -155,21 +154,21 @@ the two Bevy tests on a device) or `render_city.sh`. Run those by hand when a ch
 
 ## Godot
 
-The Godot checks need a Godot 4 binary; the one CI gates on is 4.7.2 for Linux x86_64 from the
-Godot releases on GitHub. Pre-releases, 4.8 beta 1 now, come from `godotengine/godot-builds` instead,
-as `releases/download/4.8-beta1/Godot_v4.8-beta1_linux.x86_64.zip`. Unpack it outside the checkout
-and check it against the SHA-512 the workflow pins:
+The Godot checks need a Godot 4 binary; the one CI gates on is 4.8 for Linux x86_64 from the
+Godot releases on GitHub. Pre-releases of the next Godot come from `godotengine/godot-builds`
+instead, with tags like `4.9-beta1`. Unpack it outside the checkout and check it against the
+SHA-512 the workflow pins:
 
 ```bash
 mkdir -p ~/.local/share/godot-bin && cd ~/.local/share/godot-bin
-curl -fsSLO https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
-unzip -q Godot_v4.7.2-stable_linux.x86_64.zip
+curl -fsSLO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+unzip -q Godot_v4.8-stable_linux.x86_64.zip
 ```
 
 Then, from the repository root:
 
 ```bash
-GODOT="$HOME/.local/share/godot-bin/Godot_v4.7.2-stable_linux.x86_64" \
+GODOT="$HOME/.local/share/godot-bin/Godot_v4.8-stable_linux.x86_64" \
 CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_godot/target \
   bash wave_forge_godot/verify.sh release
 ```

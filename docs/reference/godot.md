@@ -1,6 +1,6 @@
 # Godot extension
 
-What `wave_forge_godot` gives a Godot 4.7 project, as built. Why it is shaped this way is in
+What `wave_forge_godot` gives a Godot 4.8 project, as built. Why it is shaped this way is in
 [engine-integration.md](../architecture/engine-integration.md). Every item below also shows in
 Godot's own help and tooltips, generated from the doc comments in `wave_forge_godot/src/`.
 
@@ -596,8 +596,7 @@ the 3D viewport has focus and a `WaveForgeStages` node is selected.
 With Paint on and the node selected, a ring on the ground under the mouse shows how far the brush
 reaches (`addons/wave_forge/brush_cursor.gd`, a `Decal`), and a drag in the 3D viewport paints a
 stroke along the ground, as one undo action that restores `edits_text`. The ring draws on every
-renderer from Godot 4.8, and on Forward+ and Mobile before it. The ground comes from `ground_height`, so painting
-needs `ground_stage`. What a stroke does is the node's own `paint(brush, path)`:
+renderer. The ground comes from `ground_height`, so painting needs `ground_stage`. What a stroke does is the node's own `paint(brush, path)`:
 - `brush` is a Dictionary with `brush` (`"raise"`, `"smooth"`, `"dig"`, `"fill"` or `"remove"`),
   `stage` or `stages`, `radius` in cells, and `strength` for raise and smooth;
 - `path` holds points in Godot's world space.
@@ -740,8 +739,7 @@ it, so neighbouring chunks meet without a gap or a doubled decal, and the chunks
 `decal_radius` of the followed position get theirs, a few a frame, nearest first.
 
 `start` refuses a stage that makes no curves, one that is not a target, and decals with no
-`ground_stage` to stand on. Decals draw on every renderer from Godot 4.8 and on Forward+ and Mobile
-before it; the extension's minimum stays 4.7.
+`ground_stage` to stand on. Decals draw on every renderer.
 
 ### Global illumination
 

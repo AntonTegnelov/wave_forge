@@ -10,7 +10,7 @@ open ruins where one burned.
 
 ## Running it
 
-You need Godot 4.7 and Rust (<https://rustup.rs>), on Linux.
+You need Godot 4.8 and Rust (<https://rustup.rs>), on Linux.
 
 1. From this folder, run `./prepare.sh`. It builds the Wave Forge extension, which takes a few
    minutes the first time, and copies it here with the city's modules.

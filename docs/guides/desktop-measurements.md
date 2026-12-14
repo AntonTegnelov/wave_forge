@@ -56,7 +56,7 @@ On the Windows desktop, once:
 4. About **17 GB free** on the drive that holds `%LOCALAPPDATA%`, where the builds go, or pass
    `-BuildDir` to use another drive.
 
-The script downloads Godot 4.7.2 itself.
+The script downloads Godot 4.8 itself.
 
 ## Running it
 
@@ -102,7 +102,7 @@ a non-zero code; the others still ran.
 | `-Seconds 20` | 20 | how long each measured phase lasts |
 | `-SkipBuild` | | use what the last run built |
 | `-BuildDir D:\wave_forge-build` | `%LOCALAPPDATA%\wave_forge` | where Cargo builds and Godot is downloaded to |
-| `-Godot C:\path\to\Godot_v4.7.2-stable_win64_console.exe` | downloaded | a Godot you already have; use the `_console` executable, which prints to the terminal |
+| `-Godot C:\path\to\Godot_v4.8-stable_win64_console.exe` | downloaded | a Godot you already have; use the `_console` executable, which prints to the terminal |
 
 ## If something goes wrong
 
