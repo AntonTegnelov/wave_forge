@@ -520,3 +520,62 @@ fn an_authored_row_is_checked_against_its_table() {
         Err(StageError::Table { .. })
     ));
 }
+
+/// The best of three timings of a field that reads one column of a focused given row 16 times a
+/// column, over 49 chunks, with the table `columns` wide and the column read its last.
+fn time_reading_the_last_column(columns: usize) -> std::time::Duration {
+    let names = (0..columns)
+        .map(|at| format!(r#"("column{at}", Number)"#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let read = format!(r#"Row("wide", "column{}")"#, columns - 1);
+    let sum = (0..16).fold("Constant(0.0)".to_owned(), |sum, _| {
+        format!("Add({sum}, {read})")
+    });
+    let pack = Arc::new(
+        Pack::parse(&format!(
+            r#"(
+                version: 1,
+                tables: [(name: "wide", kind: Given(columns: [{names}]))],
+                stages: [(name: "f", scale: 1, kind: Field({sum}))],
+            )"#
+        ))
+        .expect("a valid pack"),
+    );
+    let row = GivenRow {
+        id: 1,
+        values: (0..columns)
+            .map(|at| (format!("column{at}"), Value::Number(1.0)))
+            .collect(),
+    };
+    let mut facts = Facts::new(Arc::clone(&pack), 1).expect("facts");
+    facts.give("wide", vec![row]).expect("a valid row");
+    (0..3)
+        .map(|_| {
+            let mut runtime = Runtime::new(Arc::clone(&pack), 1, [16, 16]);
+            runtime.set_facts(facts.clone()).expect("facts");
+            runtime.focus("wide", RowId(vec![1])).expect("a row");
+            let started = std::time::Instant::now();
+            runtime
+                .request(&[FocusPoint::new(ChunkCoord::new(0, 0, 0), 3)], &["f"])
+                .expect("a request");
+            runtime.run_until_idle().expect("no stage fails");
+            started.elapsed()
+        })
+        .min()
+        .expect("three timings")
+}
+
+#[test]
+fn a_row_read_costs_the_same_however_wide_its_table_is() {
+    let narrow = time_reading_the_last_column(1);
+
+    let wide = time_reading_the_last_column(2000);
+
+    // Finding the column by comparing names in turn made the wide table over 100 times slower;
+    // the bound leaves room for a busy machine.
+    assert!(
+        wide < narrow * 10,
+        "reading a column of 2000 took {wide:?}, of one {narrow:?}"
+    );
+}
