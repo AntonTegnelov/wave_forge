@@ -38,8 +38,8 @@ Works in Windows PowerShell 5.1 and PowerShell 7, on Windows and on Linux (where
 and the windowed runs need a display).
 
 .PARAMETER Godot
-The Godot 4.7.2 executable. On Windows use the *_console.exe, which prints to the terminal. Without
-it, the script downloads Godot 4.7.2 into the build directory once.
+The Godot 4.8 executable. On Windows use the *_console.exe, which prints to the terminal. Without
+it, the script downloads Godot 4.8 into the build directory once.
 
 .PARAMETER BuildDir
 Where Cargo builds and Godot is downloaded to. Several GB; keep it off a nearly full drive. Defaults
@@ -71,7 +71,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$GodotVersion = "4.7.2"
+$GodotVersion = "4.8"
 $OnWindows = ($PSVersionTable.PSEdition -eq "Desktop") -or $IsWindows
 $Repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 

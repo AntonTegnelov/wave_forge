@@ -63,7 +63,7 @@ where a cell is in a Y-up engine ([engine-integration.md](../architecture/engine
 **Godot.** `WaveForgeWorld` streams the city with multimesh buffers, colliders on a ring near the
 player and navigation baked off Godot's thread; `WaveForgeStages` serves a pack's fields, sites,
 towns and points, and builds the ground's meshes and, near the player, bodies for the ground and
-the towns, which a walker crosses without falling through. Both are checked in headless Godot 4.7.2 by `verify.sh`
+the towns, which a walker crosses without falling through. Both are checked in headless Godot 4.8 by `verify.sh`
 ([reference/godot.md](../reference/godot.md)).
 
 **Bevy.** `WaveForgePlugin` generates on Bevy's own device; `WaveForgeStagesPlugin` serves a pack
