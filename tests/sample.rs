@@ -174,3 +174,33 @@ fn a_world_map_of_256_by_256_tiles_covers_sea_and_land() {
     assert_eq!(atlas.len(), 256 * 256);
     assert!(atlas.contains(&0.0) && atlas.contains(&1.0), "sea and land");
 }
+
+const WIDE_NEIGHBOURHOODS: &str = r#"(
+    version: 1,
+    stages: [
+        (name: "coarse", scale: 2, kind: Field(Noise(frequency: 0.05, octaves: 2, name: Some("coarse")))),
+        (name: "smooth", kind: Blur(input: "coarse", radius: 30)),
+        (name: "uneven", kind: Delta(input: "coarse", radius: 12)),
+    ],
+)"#;
+
+#[test]
+fn an_atlas_of_a_wide_neighbourhood_stage_is_what_sampling_each_column_gives() {
+    let pack = Arc::new(Pack::parse(WIDE_NEIGHBOURHOODS).expect("a valid pack"));
+    let sampler = Runtime::new(pack, 3, SIZE);
+
+    for stage in ["smooth", "uneven"] {
+        let started = Instant::now();
+        let atlas = sampler.atlas(stage, [-20, 5], [48, 40]).expect("an atlas");
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+
+        println!("an atlas of {stage} over 48 by 40 columns: {ms:.0} ms");
+        assert_eq!(atlas.len(), 48 * 40);
+        for (i, value) in atlas.iter().enumerate() {
+            let column = [-20 + (i % 48) as i64, 5 + (i / 48) as i64];
+            let at = [column[0] as f32 + 0.5, column[1] as f32 + 0.5];
+            let sampled = sampler.sample(stage, at).expect("a sample");
+            assert_eq!(value.to_bits(), sampled.to_bits(), "{stage} at {column:?}");
+        }
+    }
+}

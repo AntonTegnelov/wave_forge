@@ -734,7 +734,9 @@ twice (`tests/painted.rs`).
 ### Blur
 
 `Blur(input: "field", radius: r)`: the input averaged over the square of `r` cells around each
-column.
+column. The work for a column grows with the square of `r`. `atlas` reads the input once over the
+area and `r` columns around it, so a wide Blur costs the sums alone, not a lookup of the input for
+each term.
 
 ### Delta
 
