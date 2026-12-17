@@ -2918,13 +2918,68 @@ impl Runtime {
             .index(stage)
             .ok_or_else(|| StageError::UnknownStage(stage.to_owned()))?;
         let memo = RefCell::new(HashMap::new());
+        let stage = &self.pack.stages[index];
+        // A stage over a square of its input reads the input once over the area and the radius,
+        // not once per column of every square: the same sums in the same order, without a search
+        // by name and column for each of them.
+        let window = match &stage.kind {
+            StageKind::Blur { input, radius } | StageKind::Delta { input, radius } => {
+                let r = i64::from(*radius);
+                let read = self.sampled_read(stage, &memo);
+                let side = [i64::from(size[0]) + 2 * r, i64::from(size[1]) + 2 * r];
+                Some(InputWindow::over(
+                    input,
+                    [min[0] - r, min[1] - r],
+                    side,
+                    &read,
+                )?)
+            }
+            _ => None,
+        };
         let mut values = Vec::with_capacity((size[0] * size[1]) as usize);
         for y in 0..i64::from(size[1]) {
             for x in 0..i64::from(size[0]) {
-                values.push(self.sample_column(index, [min[0] + x, min[1] + y], &memo)?);
+                let column = [min[0] + x, min[1] + y];
+                values.push(match (&stage.kind, &window) {
+                    (StageKind::Blur { radius, .. }, Some(window)) => {
+                        blur(*radius, column, |x, y| Ok(window.within(x, y)))?
+                            + self.raised_by(index, column)
+                    }
+                    (StageKind::Delta { radius, .. }, Some(window)) => {
+                        delta(*radius, column, |x, y| Ok(window.within(x, y)))?
+                            + self.raised_by(index, column)
+                    }
+                    _ => self.sample_column(index, column, &memo)?,
+                });
             }
         }
         Ok(values)
+    }
+
+    /// How much the player has raised stage `index`'s `column`.
+    fn raised_by(&self, index: usize, column: [i64; 2]) -> f32 {
+        self.edits
+            .raised
+            .get(&(index, (column[0], column[1])))
+            .copied()
+            .unwrap_or(0.0)
+    }
+
+    /// How `stage` reads its inputs when sampled: each input's value at one of `stage`'s columns,
+    /// brought to `stage`'s scale, each column computed once for `memo`.
+    fn sampled_read<'a>(
+        &'a self,
+        stage: &'a Stage,
+        memo: &'a RefCell<HashMap<(usize, [i64; 2]), f32>>,
+    ) -> impl Fn(&str, i64, i64) -> Result<f32, StageError> + 'a {
+        move |name: &str, x: i64, y: i64| {
+            let input = self.pack.index(name).expect("linked when loaded");
+            let ratio = self.pack.stages[input].scale / stage.scale;
+            let categorical = self.pack.stages[input].kind.output() == Output::Categories;
+            between(ratio, categorical, x, y, |x, y| {
+                self.sample_column(input, [x, y], memo)
+            })
+        }
     }
 
     /// Stage `index`'s value at one of its columns, from its inputs' values sampled the same way,
@@ -2939,14 +2994,7 @@ impl Runtime {
             return Ok(value);
         }
         let stage = &self.pack.stages[index];
-        let read = |name: &str, x: i64, y: i64| {
-            let input = self.pack.index(name).expect("linked when loaded");
-            let ratio = self.pack.stages[input].scale / stage.scale;
-            let categorical = self.pack.stages[input].kind.output() == Output::Categories;
-            between(ratio, categorical, x, y, |x, y| {
-                self.sample_column(input, [x, y], memo)
-            })
-        };
+        let read = self.sampled_read(stage, memo);
         let value = match &stage.kind {
             StageKind::Field(expr) => evaluate(expr, &self.place(index, column, &read))?,
             StageKind::Volume { .. }
@@ -3006,13 +3054,7 @@ impl Runtime {
             }
         };
         // A sample is what the chunk holds, raises included.
-        let value = value
-            + self
-                .edits
-                .raised
-                .get(&(index, (column[0], column[1])))
-                .copied()
-                .unwrap_or(0.0);
+        let value = value + self.raised_by(index, column);
         memo.borrow_mut().insert((index, column), value);
         Ok(value)
     }
@@ -5963,7 +6005,16 @@ impl<'n> InputWindow<'n> {
             i64::from(chunk.x) * sx - reach,
             i64::from(chunk.y) * sy - reach,
         ];
-        let side = [sx + 2 * reach, sy + 2 * reach];
+        Self::over(input, min, [sx + 2 * reach, sy + 2 * reach], read)
+    }
+
+    /// `input`'s values over the `side` columns from `min`, read through `read`.
+    fn over(
+        input: &'n str,
+        min: [i64; 2],
+        side: [i64; 2],
+        read: &Read<'_>,
+    ) -> Result<Self, StageError> {
         let mut values = Vec::with_capacity((side[0] * side[1]) as usize);
         for y in 0..side[1] {
             for x in 0..side[0] {
