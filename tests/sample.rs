@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 use std::time::Instant;
-use wave_forge::stages::{Pack, Runtime, StageError};
+use wave_forge::stages::{Edit, Edits, Pack, Runtime, StageError};
 use wave_forge::{ChunkCoord, FocusPoint};
 
 const SIZE: [u32; 2] = [8, 8];
@@ -201,6 +201,31 @@ fn an_atlas_of_a_wide_neighbourhood_stage_is_what_sampling_each_column_gives() {
             let at = [column[0] as f32 + 0.5, column[1] as f32 + 0.5];
             let sampled = sampler.sample(stage, at).expect("a sample");
             assert_eq!(value.to_bits(), sampled.to_bits(), "{stage} at {column:?}");
+        }
+    }
+}
+
+#[test]
+fn an_atlas_holds_the_raises_a_sample_holds() {
+    let pack = Arc::new(Pack::parse(WIDE_NEIGHBOURHOODS).expect("a valid pack"));
+    let mut sampler = Runtime::new(pack, 3, SIZE);
+    let mut edits = Edits::default();
+    for (stage, column, by) in [("smooth", (2, 3), 5.0), ("coarse", (1, 1), 9.0)] {
+        edits.push(Edit::Raise {
+            stage: stage.to_owned(),
+            column,
+            by,
+        });
+    }
+    sampler.set_edits(&edits).expect("edits");
+
+    for stage in ["smooth", "uneven"] {
+        let atlas = sampler.atlas(stage, [0, 0], [8, 8]).expect("an atlas");
+
+        for (i, value) in atlas.iter().enumerate() {
+            let at = [(i % 8) as f32 + 0.5, (i / 8) as f32 + 0.5];
+            let sampled = sampler.sample(stage, at).expect("a sample");
+            assert_eq!(value.to_bits(), sampled.to_bits(), "{stage} at {at:?}");
         }
     }
 }

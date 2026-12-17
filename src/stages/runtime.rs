@@ -2943,15 +2943,26 @@ impl Runtime {
                 values.push(match (&stage.kind, &window) {
                     (StageKind::Blur { radius, .. }, Some(window)) => {
                         blur(*radius, column, |x, y| Ok(window.within(x, y)))?
+                            + self.raised_by(index, column)
                     }
                     (StageKind::Delta { radius, .. }, Some(window)) => {
                         delta(*radius, column, |x, y| Ok(window.within(x, y)))?
+                            + self.raised_by(index, column)
                     }
                     _ => self.sample_column(index, column, &memo)?,
                 });
             }
         }
         Ok(values)
+    }
+
+    /// How much the player has raised stage `index`'s `column`.
+    fn raised_by(&self, index: usize, column: [i64; 2]) -> f32 {
+        self.edits
+            .raised
+            .get(&(index, (column[0], column[1])))
+            .copied()
+            .unwrap_or(0.0)
     }
 
     /// How `stage` reads its inputs when sampled: each input's value at one of `stage`'s columns,
@@ -3043,13 +3054,7 @@ impl Runtime {
             }
         };
         // A sample is what the chunk holds, raises included.
-        let value = value
-            + self
-                .edits
-                .raised
-                .get(&(index, (column[0], column[1])))
-                .copied()
-                .unwrap_or(0.0);
+        let value = value + self.raised_by(index, column);
         memo.borrow_mut().insert((index, column), value);
         Ok(value)
     }
