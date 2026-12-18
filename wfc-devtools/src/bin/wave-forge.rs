@@ -13,7 +13,8 @@ use wfc_devtools::TileGrid;
 #[derive(Parser)]
 #[command(about = "Generate a grid from a rule file (developer tool)")]
 struct Args {
-    /// RON or vox rule file describing the tiles and what may sit next to what.
+    /// RON rule file, a module set or a tile set, describing the tiles and what may sit next to
+    /// what.
     #[arg(short, long, value_name = "FILE")]
     rule_file: PathBuf,
     /// Cells along x.
@@ -35,9 +36,9 @@ struct Args {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let (tileset, rules) = wfc_rules::loader::load_from_file(&args.rule_file)
+    let file = wfc_rules::loader::load_rule_file(&args.rule_file)
         .with_context(|| format!("loading {}", args.rule_file.display()))?;
-    let ruleset = Ruleset::new(&rules, &tileset.weights)?;
+    let ruleset = Ruleset::new(file.rules(), &file.tileset().weights)?;
     let tiles = ruleset.num_tiles();
 
     let chunk = ChunkShape {

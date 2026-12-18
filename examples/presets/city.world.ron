@@ -1,0 +1,88 @@
+// The small city preset (docs/product/user-stories.md, N2): a city of the city module set
+// (examples/city.ron), solved by WFC on a levelled site beside the world's centre, where a player
+// who starts there stands at its edge, in rolling countryside of grass and rock with woods around
+// it. Three parameters tune it: how much of the city is built rather than left as parks, how high
+// the hills around it rise, and how thick the woods grow. Every value in their ranges gives a sound
+// world (tests/presets.rs sweeps them).
+(
+    version: 1,
+    params: {
+        // From parks with no building at 0 to every block built at 1.
+        "density": (default: 0.7, range: (0.0, 1.0)),
+        // From gentle swells at 0 to steep hills at 1.
+        "hills": (default: 0.4, range: (0.0, 1.0)),
+        // From open country at 0 to thick woods at 1.
+        "trees": (default: 0.5, range: (0.0, 1.0)),
+    },
+    noises: {
+        "hills": (noise_type: SimplexSmooth, seed: 61, frequency: 0.01, fractal_octaves: 3),
+        "blocks": (noise_type: SimplexSmooth, seed: 62, frequency: 0.09, fractal_octaves: 1),
+        "woods": (noise_type: Perlin, seed: 63, frequency: 0.05, fractal_octaves: 2),
+    },
+    stages: [
+        // The countryside, 4 cells above the ground's zero and up to 4 to 14 more: its low half
+        // lifted onto valley floors that rise only gently, where water would settle, and hills
+        // rising from them, gullied down their steeper slopes.
+        (name: "rolling", kind: Field(Add(
+            Constant(4.0),
+            Mul(Curve(Add(FastNoise("hills"), Constant(1.0)), [(0.0, 0.3), (0.7, 0.36), (0.9, 0.5), (1.2, 0.95), (2.0, 2.0)]), Add(Constant(2.0), Mul(Param("hills"), Constant(5.0)))),
+        ))),
+        (name: "hills", kind: Erode(input: "rolling", spacing: 20.0, octaves: 4, depth: 1.0, slope: 0.3, smooth: 3)),
+        // One city of 3 by 3 chunks beside the world's centre, whatever the seed: a footprint of 3
+        // chunks kept one chunk inside a region of 5 has one place in it, chunks -4 to -2 in the
+        // region beside the centre, and only that place's centre is near (-20, -20).
+        (name: "places", kind: Locations(height: "hills", region: 5, kinds: [
+            (name: "city", quota: 1, size: 3, tries: 1, when: [Less(Distance((-20.0, -20.0)), Constant(4.0))]),
+        ])),
+        (name: "level", kind: Flatten(height: "hills", sites: "places", blend: 8)),
+        // Above 0.5 where the city builds: blocks of the blocks noise, more of them as the density
+        // amount rises.
+        (name: "built", kind: Field(Add(
+            Clamp(Remap(FastNoise("blocks"), (-0.5, 0.5), (0.0, 1.0)), 0.0, 1.0),
+            Sub(Param("density"), Constant(0.5)),
+        ))),
+        (name: "city", kind: Solve(sites: "places", rules: "city",
+            bottom: Some(Tagged("street_level")), top: Some(Named("air")),
+            mask: Some((field: "built", above: 0.5, outside: Named("air"), ground: Some(Named("grass")))))),
+        (name: "steep", kind: Delta(input: "level", radius: 1)),
+        (name: "surface", kind: Rules(rules: [
+            (category: "rock", when: [Greater(Input("steep"), Constant(1.5))]),
+        ], otherwise: "grass")),
+        // Grass on the grass of the countryside, thinning out over the last 3 cells before the city:
+        // the city's place is chunks -4 to -2 either way whatever the seed (places, above), 12
+        // cells around (-20, -20), so its streets and parks have none.
+        (name: "cover", kind: Field(Mul(
+            Is("surface", ["grass"]),
+            Smoothstep(12.0, 15.0, Max(Abs(Add(X, Constant(20.0))), Abs(Add(Y, Constant(20.0))))),
+        ))),
+        // Trees in woods as thick as the trees amount, clear of the city.
+        (name: "trees", kind: Scatter(kind: "broadleaf", variants: 5, height: "level", spacing: 3,
+            apart: 3, scale: (0.6, 1.0), stretch: (0.9, 1.15),
+            max_slope: Some(1.0), avoid: Some(("places", 2)),
+            when: [
+                Less(Clamp(Remap(FastNoise("woods"), (-0.6, 0.6), (0.0, 1.0)), 0.0, 1.0), Param("trees")),
+            ])),
+        // 0 to 1: how far a column lies below the ground around it, or how much of the sky the land
+        // around hides from it (`far_occlusion`), for the ground shader's cavity channel, which
+        // darkens the hollows and the valleys.
+        (name: "around", kind: Blur(input: "level", radius: 4)),
+        (name: "hollow", kind: Field(Max(Clamp(Mul(Sub(Input("around"), Input("level")), Constant(0.6)), 0.0, 1.0), Input("far_occlusion")))),
+        // The far ground beyond the view (docs/reference/packs.md, "Far ground"): the countryside's
+        // floors and hills without the gullies over a world map of 4 by 4 cells a column, coloured by
+        // the same categories as the surface.
+        (name: "far_height", scale: 4, kind: Field(Add(
+            Constant(4.0),
+            Mul(Curve(Add(FastNoise("hills"), Constant(1.0)), [(0.0, 0.3), (0.7, 0.36), (0.9, 0.5), (1.2, 0.95), (2.0, 2.0)]), Add(Constant(2.0), Mul(Param("hills"), Constant(5.0)))),
+        ))),
+        // The water that drains the countryside, from droplets rolling down the far ground's shape
+        // (docs/reference/packs.md, "Droplets"), and 0 to 1, how wet that leaves the ground along
+        // the lines it runs by, for the ground shader's wetness channel.
+        (name: "flow", scale: 4, kind: Droplets(height: "far_height", region: 16, gives: Flow)),
+        (name: "wet", kind: Field(Clamp(Remap(Input("flow"), (15.0, 60.0), (0.0, 1.0)), 0.0, 1.0))),
+        // How much of the sky the land within 8 coarse columns hides from each, at the far
+        // ground's scale (docs/reference/packs.md, "Horizon"): the far ground's cavity, and the
+        // near ground's in its valleys, so the two darken alike where they meet.
+        (name: "far_occlusion", scale: 4, kind: Horizon(input: "far_height", reach: 8)),
+        (name: "far_surface", scale: 4, kind: Rules(rules: [], otherwise: "grass")),
+    ],
+)

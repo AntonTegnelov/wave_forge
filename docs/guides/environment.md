@@ -1,0 +1,187 @@
+# Environment
+
+What a machine needs to build and test Wave Forge, what the development machine's GPU and drivers
+do, and what CI runs. This is the one place for GPU and driver notes.
+
+## Toolchain
+
+- **Rust 1.98.1**, edition 2024, pinned in [`rust-toolchain.toml`](../../rust-toolchain.toml) with
+  Clippy, rustfmt and rust-analyzer.
+- **[`mise.toml`](../../mise.toml)** installs that toolchain and the GitHub CLI and sets the
+  environment the GPU tests and the Godot checks need on the development machine. With mise,
+  `mise exec -- cargo test --workspace` runs any command with them; its tasks (`mise run test`,
+  `test:godot`, `test:bevy`) are the commands below. Without mise, rustup reads
+  `rust-toolchain.toml` by itself.
+- **A GPU is required.** The solver has no CPU fallback by design ([vision.md](../product/vision.md)).
+  The CPU reference solver (`wfc-core`, feature `reference`) exists for tests and benchmarks and is
+  never compiled into a shipped build. A Vulkan, Metal or DirectX 12 device is enough; a software
+  Vulkan device works for correctness if it is a recent Mesa (see [Software Vulkan](#software-vulkan-lavapipe)).
+
+## Three workspaces
+
+The library and the two engine integrations are separate Cargo workspaces with their own lock files,
+so `cargo test --workspace` never compiles an engine.
+
+| Workspace | Crates | Build and test |
+|---|---|---|
+| Root | `wave_forge` (the library), `wfc-core`, `wfc-rules`, `wfc-gpu`, `wfc-devtools` | `cargo test --workspace` |
+| `wave_forge_bevy` | the Bevy plugin | `cargo test --manifest-path wave_forge_bevy/Cargo.toml` |
+| `wave_forge_godot` | the GDExtension | `cargo test --manifest-path wave_forge_godot/Cargo.toml`, then [`verify.sh`](#godot) |
+
+[testing.md](testing.md) lists what each workspace's tests cover and the per-crate feature checks.
+
+### Build output
+
+Each workspace builds into its own `target/`, which Git ignores. Three things keep that from
+hurting:
+
+- **A worktree shares the main checkout's build output.** A fresh `target/` per worktree is a cold
+  build of several GB each. Point Cargo at the main checkout's directories, one per workspace so
+  that builds of different workspaces do not wait on each other's build lock:
+
+  ```bash
+  CARGO_TARGET_DIR=/root/work/wave_forge/target cargo test --workspace
+  CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_bevy/target \
+    cargo test --manifest-path wave_forge_bevy/Cargo.toml
+  CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_godot/target \
+    cargo test --manifest-path wave_forge_godot/Cargo.toml
+  ```
+
+  `wave_forge_godot/prepare.sh` asks Cargo where the extension's target directory is, so it honours
+  `CARGO_TARGET_DIR`. It also builds `wfc-export-models` from the root workspace into that same
+  directory.
+- **Cargo never deletes build output.** Each change of features, flags, dependencies or toolchain
+  adds files under a new hash beside the old ones. On the development machine the three `target/`
+  directories are one disk of 55 GB shared with other projects, which has filled up
+  (`No space left on device` from `rustc`). Check `df -h` on it before a large build, and delete a
+  `target/debug` that is no longer needed: the next build makes it again. Full debug info is most
+  of a debug build's size; `profile.dev.debug = "line-tables-only"` in the machine's own
+  `~/.cargo/config.toml` keeps file and line numbers in backtraces and took the root workspace's
+  test build from 23 GB to 9 GB.
+- **One heavy build at a time.** The machine has 8 GB of memory. `mise.toml` sets
+  `CARGO_BUILD_JOBS=4`, which Bevy needs; run the root, Bevy and Godot checks one after another.
+  A linker killed by signal 9 is memory, not a test failure.
+
+## The development machine's GPU
+
+Development runs in a Linux container (Debian 13) with an NVIDIA GeForce GTX 1080 on NVIDIA's own
+Vulkan driver (580.196.07), and an Intel Xeon E5-2680 v4. `vulkaninfo --summary` lists two devices:
+
+| Device name | Driver | What it is |
+|---|---|---|
+| `NVIDIA GeForce GTX 1080` | NVIDIA 580.196.07 | The GPU, native Vulkan |
+| `llvmpipe (LLVM 19.1.7, 256 bits)` | llvmpipe, Mesa 25.0.7 | Debian 13's lavapipe, a software device, the kind CI runs on |
+
+Until 2026-11-01 development ran in a Docker container under WSL2 with an NVIDIA RTX 3070 reached
+through Mesa's dozen driver (Vulkan on Direct3D 12). Most rows of
+[measurements.md](../research/measurements.md) are from that machine and say so; its setup can be
+read in this file and `.devcontainer/` at commit `55e78d4`.
+
+**Every wave_forge instance is built from the environment**, with
+`wgpu::InstanceDescriptor::new_without_display_handle_from_env()`. `wgpu::Instance::default()` and
+a hand-built `InstanceDescriptor` ignore the environment; keep new instances built from it, so the
+variables below work everywhere.
+
+- **`WGPU_ADAPTER_NAME` picks an adapter.** `WgpuBackend::from_env` takes the first adapter whose
+  name contains the value, ignoring case (`1080`, `llvmpipe`), and fails with the list of adapters
+  when none does. `WgpuBackend::describe` says which adapter and driver a run used.
+- **`__EGL_VENDOR_LIBRARY_DIRS=/nonexistent`**, set in `mise.toml`: NVIDIA's EGL in the container
+  makes wgpu's probe of the GL backend panic (`BadAccess`), and no EGL vendor means no probe.
+- **`WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`**, set in `mise.toml`: wgpu hides an adapter its
+  driver marks non-conformant, as some Mesa drivers are, unless this is set.
+
+What the machine changes about measurements and tests:
+
+- **A timing describes one machine.** [measurements.md](../research/measurements.md) records the
+  stack of every number; compare within a machine, and confirm conclusions on the reference
+  desktop ([desktop-measurements.md](desktop-measurements.md)).
+- **Keep GPU work bounded.** A shader that does not terminate hangs the GPU. The kernel caps how
+  many steps a region may take, and tests keep their regions and batches small.
+- **Godot prints a warning when it runs as root**, as it does in the container, and the checks that
+  fail on any printed warning (`verify_presets.gd` among them) then fail. `mise.toml` sets
+  `GODOT_SILENCE_ROOT_WARNING=1`.
+- `XDG_RUNTIME_DIR` warnings in test output come from the windowing libraries and are harmless.
+
+When the GPU is missing:
+
+- **wgpu finds no adapter:** check that `vulkaninfo --summary` lists a device, and set
+  `WGPU_BACKEND=vulkan` if another backend is probed first.
+- **wgpu picks llvmpipe although the GPU is listed:** the instance was not built from the
+  environment, or `WGPU_ADAPTER_NAME` names it.
+- **After a driver update, a world fails with "the driver failed on the pipeline cache":** a kernel
+  cache an older driver wrote was loaded and failed. The error deletes the file and the next run
+  compiles afresh.
+
+## Software Vulkan (lavapipe)
+
+Mesa's lavapipe is a CPU implementation of Vulkan. It is good enough to check correctness, never
+performance, and it is what CI runs the GPU tests on.
+
+**An old lavapipe is not usable for the GPU tests.** The lavapipe of Mesa 22.3.6 (Debian 12)
+silently ends a workgroup once a solve reaches its first backtrack or runs a few hundred steps: the
+dispatch completes, no error is raised, and the kernel's writes never happen. It was found because
+`the_result_does_not_depend_on_invocations_per_workgroup` returned an empty chunk. A trace of the
+kernel's state machine showed lane 0 stopping at the same step every run, and the lavapipe of Mesa
+25.0.7 runs the same kernel to the end and passes the whole suite. The solver clears each region's
+statistics record before a dispatch and fails with `SolverError::NoReport` when a record stays
+empty, so a dropped dispatch never passes as solved chunks; `wfc-gpu/tests/dropped_dispatch.rs`
+pins that.
+
+The development machine's lavapipe is Mesa 25.0.7, so `WGPU_ADAPTER_NAME=llvmpipe` runs a test or a
+Godot check on the software device as CI does.
+
+CI installs Ubuntu 24.04's `mesa-vulkan-drivers`, which is Mesa 25.2.8, and prints the version in the
+Library job so a failure can be read against it.
+
+## CI
+
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs on free GitHub-hosted runners
+(`ubuntu-24.04`) for every pull request into `develop` or `main` and every push to `develop`. The
+runners have no GPU, so `WGPU_ADAPTER_NAME=llvmpipe` selects lavapipe, and `WgpuBackend::from_env`
+fails the job if it is not there.
+
+A change to nothing but Markdown files, `docs/` or `LICENSE` does not trigger CI (`paths-ignore`), so
+a docs-only pull request gets no checks.
+
+| Job | What it runs |
+|---|---|
+| Library | `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test --workspace`, GPU tests included, on lavapipe; each crate on its own feature set ([testing.md](testing.md)) |
+| Godot extension | Clippy with `-D warnings` and the unit tests of `wave_forge_godot`; then `verify.sh release` in Godot 4.8, downloaded from the Godot release and checked against a pinned SHA-512. Its frame-time bars gate CI too; why that holds on lavapipe is in [measurements.md](../research/measurements.md#the-engines) |
+| Bevy plugin | the system libraries Bevy links against on Linux; Clippy with `-D warnings` and the tests of `wave_forge_bevy` that need no device |
+
+CI does not run the `#[ignore]`d suites (benchmarks, streaming, hole census, the game session, and
+the two Bevy tests on a device) or `render_city.sh`. Run those by hand when a change can affect them.
+
+## Godot
+
+The Godot checks need a Godot 4 binary; the one CI gates on is 4.8 for Linux x86_64 from the
+Godot releases on GitHub. Pre-releases of the next Godot come from `godotengine/godot-builds`
+instead, with tags like `4.9-beta1`. Unpack it outside the checkout and check it against the
+SHA-512 the workflow pins:
+
+```bash
+mkdir -p ~/.local/share/godot-bin && cd ~/.local/share/godot-bin
+curl -fsSLO https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+unzip -q Godot_v4.8-stable_linux.x86_64.zip
+```
+
+Then, from the repository root:
+
+```bash
+GODOT="$HOME/.local/share/godot-bin/Godot_v4.8-stable_linux.x86_64" \
+CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_godot/target \
+  bash wave_forge_godot/verify.sh release
+```
+
+- `prepare.sh` builds the extension in the profile given (`debug` by default), copies it into
+  `wave_forge_godot/godot/bin`, copies `examples/city.ron` and `examples/valley.world.ron` next to it,
+  exports the city's module models with `wfc-export-models`, and writes the extension list that
+  Godot otherwise writes only from the editor.
+- `verify.sh` runs `prepare.sh`, then `verify.gd`, `verify_stages.gd`, `verify_tables.gd`,
+  `verify_noise.gd`, `verify_edits.gd`, `verify_assemble.gd`, `verify_scenes.gd` and
+  `verify_ground.gd` headless, then the history example's `prepare.sh` and `check.gd`. Use `release`:
+  the scripts' frame-time bars describe the extension a game would ship.
+- `render_city.sh` renders a city through the Compatibility renderer and needs a display; run it
+  under `xvfb-run -a`.
+
+What each script checks is in [testing.md](testing.md).

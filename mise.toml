@@ -1,0 +1,27 @@
+[tools]
+rust = { version = "1.98.1", components = "clippy,rustfmt,rust-analyzer" }
+gh = "latest"
+
+[env]
+# NVIDIA's EGL in the container makes wgpu's GL probe panic (BadAccess); no vendor, no probe.
+__EGL_VENDOR_LIBRARY_DIRS = "/nonexistent"
+# Godot warns when it runs as root, and the checks that fail on a printed warning then fail.
+GODOT_SILENCE_ROOT_WARNING = "1"
+WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER = "1"
+# Bevy at 8 parallel rustc jobs thrashes the dev host's 4 GB container; 4 fits.
+CARGO_BUILD_JOBS = "4"
+
+[tasks.build]
+run = "cargo build --workspace"
+
+[tasks.test]
+run = "cargo test --workspace"
+
+[tasks."test:godot"]
+run = "cargo test --manifest-path wave_forge_godot/Cargo.toml"
+
+[tasks."test:bevy"]
+run = "cargo test --manifest-path wave_forge_bevy/Cargo.toml"
+
+[tasks.run]
+run = "cargo run -p wfc-devtools --release --bin wave-forge --"

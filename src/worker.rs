@@ -8,7 +8,9 @@
 use crate::generator::{ChunkEvent, GeneratorStats, WorldGenerator};
 use crate::scheduler::FocusPoint;
 use crate::{Chunk, ChunkCoord, Error, Solver};
+use std::any::Any;
 use std::collections::HashMap;
+use std::panic::AssertUnwindSafe;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread::JoinHandle;
 
@@ -39,10 +41,16 @@ enum Report {
 /// The worker keeps the chunks it has reported, so [`Worker::chunk`] reads tiles without waiting
 /// for the generating thread. [`Worker::drain`] is what moves both forward: it takes the events and
 /// the tiles that came with them.
+///
+/// Dropping a worker asks its thread to stop and does not wait for it. A thread still building the
+/// generator (creating a device, compiling kernels) takes seconds, and a game drops its worker on
+/// its main thread; the thread finishes what it is doing, sees the request, and exits, freeing the
+/// generator and its device there. [`Worker::finish`] gives the thread to wait for before the
+/// process exits.
 pub struct Worker {
     commands: Sender<Command>,
-    reports: Receiver<Report>,
     thread: Option<JoinHandle<()>>,
+    reports: Receiver<Report>,
     chunks: HashMap<ChunkCoord, Chunk>,
     stats: GeneratorStats,
     failure: Option<String>,
@@ -67,18 +75,42 @@ impl Worker {
     {
         let (commands, orders) = channel::<Command>();
         let (reports, results) = channel::<Report>();
+        // Not joined when dropped: see the type's documentation.
         let thread = std::thread::Builder::new()
             .name("wave forge".to_owned())
-            .spawn(move || run(build, &orders, &reports))
+            .spawn(move || {
+                // A panic is a broken invariant; reported, the engine says why generation stopped.
+                let ran = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                    run(build, &orders, &reports);
+                }));
+                if let Err(payload) = ran {
+                    let _ = reports.send(Report::Failed(format!(
+                        "the worker's thread panicked: {}",
+                        panic_message(payload.as_ref())
+                    )));
+                }
+            })
             .expect("a thread");
         Self {
             commands,
-            reports: results,
             thread: Some(thread),
+            reports: results,
             chunks: HashMap::new(),
             stats: GeneratorStats::default(),
             failure: None,
         }
+    }
+
+    /// Stops the thread, as dropping the worker does, and gives the thread to wait for where
+    /// waiting is acceptable, such as before the process exits. Once it has ended, the generator
+    /// and its device are gone; a device still being torn down on its own thread when the process
+    /// exits faults in the driver. Waiting can take as long as the build or the dispatch the
+    /// thread is on.
+    #[must_use]
+    pub fn finish(mut self) -> JoinHandle<()> {
+        self.thread
+            .take()
+            .expect("taken only here, which consumes the worker")
     }
 
     /// Asks for the chunks around these focus points.
@@ -94,7 +126,8 @@ impl Worker {
         });
     }
 
-    /// Puts a chunk back.
+    /// Puts a chunk back, as [`WorldGenerator::import`] does. A chunk the world refuses stops the
+    /// worker, with why in [`Worker::failure`], so a game checks a chunk from outside first.
     pub fn import(&self, chunk: Chunk) {
         self.send(Command::Import(Box::new(chunk)));
     }
@@ -166,9 +199,6 @@ impl Worker {
 impl Drop for Worker {
     fn drop(&mut self) {
         self.send(Command::Stop);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
     }
 }
 
@@ -200,11 +230,11 @@ where
                 Ok(Command::Import(chunk)) => {
                     if let Err(error) = world.import(*chunk) {
                         let _ = reports.send(Report::Failed(error.to_string()));
+                        return;
                     }
                 }
-                Ok(Command::Stop) => return,
+                Ok(Command::Stop) | Err(TryRecvError::Disconnected) => return,
                 Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => return,
             }
         }
         if let Err(error) = work(&mut world, reports) {
@@ -225,6 +255,7 @@ where
                 Ok(Command::Import(chunk)) => {
                     if let Err(error) = world.import(*chunk) {
                         let _ = reports.send(Report::Failed(error.to_string()));
+                        return;
                     }
                 }
             }
@@ -252,4 +283,15 @@ fn work<S: Solver>(world: &mut WorldGenerator<S>, reports: &Sender<Report>) -> R
         stats: Box::new(*world.stats()),
     });
     Ok(())
+}
+
+/// What a panic caught on a worker's thread said, for the failure it is reported as.
+pub(crate) fn panic_message(payload: &(dyn Any + Send)) -> String {
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        (*message).to_owned()
+    } else if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else {
+        "a panic with no message".to_owned()
+    }
 }

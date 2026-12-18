@@ -30,18 +30,28 @@
 //! and Bevy's `y` is the lattice's `z`; [`WaveForgeSettings::cell_size`] says how large one cell is
 //! along each of Bevy's axes.
 
+pub mod levels;
+pub mod materials;
+pub mod stages;
+
+use crate::levels::{LevelDetail, bounds_radius, level_ranges, visibility};
 use bevy_app::{App, Plugin, Update};
+use bevy_asset::RenderAssetUsages;
+use bevy_camera::visibility::VisibilityRange;
+use bevy_color::{Color, ColorToComponents};
 use bevy_ecs::error::Result;
 use bevy_ecs::message::{Message, MessageWriter};
 use bevy_ecs::prelude::{Component, IntoScheduleConfigs, Query, ResMut, Resource};
-use bevy_math::Vec3;
+use bevy_math::{Quat, Vec3};
+use bevy_mesh::{Indices, Mesh, PrimitiveTopology};
 use bevy_render::renderer::{RenderDevice, RenderQueue};
 use bevy_transform::components::GlobalTransform;
 use std::sync::Mutex;
+use wave_forge::loader::RuleFile;
 use wave_forge::{
     BlockSolver, Builder, Chunk, ChunkCoord, ChunkEvent, ChunkShape, ChunkStore, FocusPoint,
-    GeneratorStats, Prior, RegionShape, RegionStatus, RepairPolicy, Ruleset, Solver, WgpuBackend,
-    WorldExtent, WorldGenerator,
+    FrozenStore, GeneratorStats, ModelError, Prior, RegionStatus, RegionTags, RepairPolicy,
+    Ruleset, Solver, SolverConfig, WgpuBackend, WorldExtent, WorldGenerator, YUpSpace,
 };
 
 /// An entity that generation follows, usually the player or the camera.
@@ -62,7 +72,8 @@ impl GenerationFocus {
 /// A chunk's tiles are new or have changed, so anything built from them is stale.
 ///
 /// A repair reports every chunk it rewrote, not only the one it was repairing, so a game that
-/// builds meshes from chunks rebuilds each chunk it sees here.
+/// builds meshes from chunks rebuilds each chunk it sees here. A frame reports a chunk once,
+/// however many times it changed.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChunkUpdated(pub ChunkCoord);
 
@@ -122,37 +133,73 @@ impl WaveForgeSettings {
     /// The size of one chunk in Bevy's world units.
     #[must_use]
     pub fn chunk_size(&self) -> Vec3 {
-        let chunk = self.chunk();
-        // Bevy's y is the lattice's z, and Bevy's z is the lattice's y.
-        Vec3::new(
-            self.cell_size.x * chunk.x as f32,
-            self.cell_size.y * chunk.z as f32,
-            self.cell_size.z * chunk.y as f32,
-        )
+        Vec3::from_array(self.space().chunk_size())
     }
 
     /// The chunk a point in Bevy's world space falls in.
     #[must_use]
     pub fn chunk_at(&self, translation: Vec3) -> ChunkCoord {
-        let size = self.chunk_size();
-        let at = translation / size;
-        ChunkCoord::new(
-            at.x.floor() as i32,
-            at.z.floor() as i32,
-            at.y.floor() as i32,
-        )
+        self.space().chunk_at(translation.to_array())
     }
 
     /// Where a chunk's lowest corner sits in Bevy's world space.
     #[must_use]
     pub fn translation_of(&self, chunk: ChunkCoord) -> Vec3 {
-        let size = self.chunk_size();
-        Vec3::new(
-            chunk.x as f32 * size.x,
-            chunk.z as f32 * size.y,
-            chunk.y as f32 * size.z,
-        )
+        Vec3::from_array(self.space().chunk_origin(chunk))
     }
+
+    /// The centre of one cell of a chunk in Bevy's world space. `cell` is an index into the
+    /// chunk's tiles.
+    ///
+    /// # Panics
+    /// If `cell` is not a cell of the chunk.
+    #[must_use]
+    pub fn cell_translation(&self, chunk: ChunkCoord, cell: u32) -> Vec3 {
+        Vec3::from_array(self.space().cell_center(chunk, cell))
+    }
+
+    /// The lattice in Bevy's Y-up world space.
+    fn space(&self) -> YUpSpace {
+        YUpSpace::new(self.chunk(), self.cell_size.to_array())
+    }
+}
+
+/// What each tile of the rule set is, for a game placing one model per tile: its name, its
+/// rotation, and the tiles a name or a tag picks out.
+///
+/// [`WaveForgePlugin::from_rules`] inserts it. It dereferences to the [`RuleFile`] it was built
+/// from.
+#[derive(Resource, Clone, Debug)]
+pub struct WaveForgeTiles(pub RuleFile);
+
+impl WaveForgeTiles {
+    /// The rotation to place a tile's model with: its turn from its module, about Bevy's up axis.
+    ///
+    /// # Panics
+    /// If `tile` is not a tile of the rule set.
+    #[must_use]
+    pub fn rotation_of(&self, tile: usize) -> Quat {
+        Quat::from_rotation_y(YUpSpace::yaw(self.0.rotation(tile)))
+    }
+}
+
+impl std::ops::Deref for WaveForgeTiles {
+    type Target = RuleFile;
+
+    fn deref(&self) -> &RuleFile {
+        &self.0
+    }
+}
+
+/// One level of detail of a chunk's far stand-in, ready to spawn at the chunk's corner.
+pub struct ProxyLevelMesh {
+    /// The level's [`wave_forge::ProxyLevel::cells`].
+    pub cells: u32,
+    /// The stand-in's positions, normals and colours with the level's triangles; a
+    /// `StandardMaterial` draws its colours.
+    pub mesh: Mesh,
+    /// The distances from the camera the level is drawn at, from the centre of the mesh's bounds.
+    pub range: VisibilityRange,
 }
 
 /// The generated world, as a Bevy resource.
@@ -171,6 +218,104 @@ impl<S: Solver + Send + Sync + 'static> WaveForgeWorld<S> {
     #[must_use]
     pub fn chunk(&self, coord: ChunkCoord) -> Option<&Chunk> {
         self.generator.chunk(coord)
+    }
+
+    /// A 64-bit hash of a generated chunk's tiles ([`wave_forge::tiles_hash`]), or `None` if it has
+    /// not been generated: two players with the same seed and rule set get the same hash for every
+    /// chunk, and a chunk whose hashes differ is one to send and [`WaveForgeWorld::import`].
+    #[must_use]
+    pub fn chunk_hash(&self, coord: ChunkCoord) -> Option<u64> {
+        self.chunk(coord).map(wave_forge::tiles_hash)
+    }
+
+    /// Puts a chunk's tiles in place of what was generated there: another peer's when two
+    /// disagree about the chunk's hash, or a chunk the game kept. They are taken as they are, and
+    /// the next frame reports the chunk as [`ChunkUpdated`], so what a game built from it is built
+    /// again ([`wave_forge::WorldGenerator::import`]).
+    ///
+    /// # Errors
+    /// If the chunk is outside the world or not a chunk's size.
+    pub fn import(&mut self, chunk: Chunk) -> Result<(), wave_forge::Error> {
+        self.generator.import(chunk)
+    }
+
+    /// A generated chunk's rooms and sounds in Bevy's world space, from a module set's `indoor`
+    /// and `sounds` ([`wave_forge::region_tags`]), or `None` if it has not been generated.
+    #[must_use]
+    pub fn region_tags(&self, coord: ChunkCoord, tiles: &WaveForgeTiles) -> Option<RegionTags> {
+        let chunk = self.chunk(coord)?;
+        Some(wave_forge::region_tags(
+            chunk,
+            tiles,
+            &self.settings.space(),
+        ))
+    }
+
+    /// What walkers stand on at a point in Bevy's world space: the `surface` of the module in the
+    /// cell holding it, if its chunk is generated and the module gives one.
+    #[must_use]
+    pub fn surface_at<'a>(
+        &'a self,
+        translation: Vec3,
+        tiles: &'a WaveForgeTiles,
+    ) -> Option<&'a str> {
+        wave_forge::surface_at(
+            translation.to_array(),
+            |coord| self.chunk(coord),
+            tiles,
+            &self.settings.space(),
+        )
+    }
+
+    /// A generated chunk's far stand-in as one mesh per level of detail
+    /// ([`wave_forge::proxy_mesh`]): boxes coloured by `colour`, each module's colour seen from
+    /// afar, a module without one left out. The finest level is drawn from `begin` on, where a
+    /// game's own drawing of the chunk ends its `VisibilityRange`, and each coarser one from where
+    /// its error spans `detail`'s pixels. Each goes on an entity of its own at the chunk's corner,
+    /// [`WaveForgeSettings::translation_of`]. `None` if the chunk has not been generated; empty if
+    /// it has nothing to stand in for.
+    #[must_use]
+    pub fn proxy_levels(
+        &self,
+        coord: ChunkCoord,
+        tiles: &WaveForgeTiles,
+        colour: impl Fn(&str) -> Option<Color>,
+        detail: LevelDetail,
+        begin: f32,
+    ) -> Option<Vec<ProxyLevelMesh>> {
+        let chunk = self.chunk(coord)?;
+        let proxy = wave_forge::proxy_mesh(chunk, tiles, &self.settings.space(), |module| {
+            colour(module).map(|colour| colour.to_linear().to_f32_array())
+        });
+        if proxy.levels[0].indices.is_empty() {
+            return Some(Vec::new());
+        }
+        let errors: Vec<f32> = proxy.levels.iter().map(|level| level.error).collect();
+        let ranges = level_ranges(
+            &errors,
+            bounds_radius(&proxy.positions),
+            detail.per_error(),
+            begin,
+        );
+        Some(
+            ranges
+                .iter()
+                .zip(&proxy.levels)
+                .filter(|(range, level)| range.start < range.end && !level.indices.is_empty())
+                .map(|(range, level)| ProxyLevelMesh {
+                    cells: level.cells,
+                    mesh: Mesh::new(
+                        PrimitiveTopology::TriangleList,
+                        RenderAssetUsages::default(),
+                    )
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, proxy.positions.clone())
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, proxy.normals.clone())
+                    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, proxy.colours.clone())
+                    .with_inserted_indices(Indices::U32(level.indices.clone())),
+                    range: visibility(range),
+                })
+                .collect(),
+        )
     }
 
     /// Every chunk generated so far.
@@ -221,7 +366,14 @@ pub struct WaveForgePlugin {
     prior: Prior,
     settings: WaveForgeSettings,
     own_device: bool,
-    warm: Vec<u32>,
+    /// How the GPU solver runs a region.
+    solver: SolverConfig,
+    /// The focus radius to compile kernels for while the plugin is built.
+    warm: Option<u32>,
+    /// The rule file the rule set came from, inserted as [`WaveForgeTiles`].
+    tiles: Option<RuleFile>,
+    /// The store of a frozen world, handed to the generator as it is built.
+    frozen: Mutex<Option<Box<dyn FrozenStore>>>,
 }
 
 impl WaveForgePlugin {
@@ -233,8 +385,28 @@ impl WaveForgePlugin {
             prior,
             settings,
             own_device: false,
-            warm: Vec::new(),
+            solver: SolverConfig::default(),
+            warm: None,
+            tiles: None,
+            frozen: Mutex::new(None),
         }
+    }
+
+    /// A plugin for the rule set in `file`, which also inserts [`WaveForgeTiles`] so systems can
+    /// ask what each tile is.
+    ///
+    /// # Errors
+    /// If the file's weights do not make a rule set.
+    pub fn from_rules(
+        file: RuleFile,
+        prior: Prior,
+        settings: WaveForgeSettings,
+    ) -> std::result::Result<Self, ModelError> {
+        let ruleset = Ruleset::new(file.rules(), &file.tileset().weights)?;
+        Ok(Self {
+            tiles: Some(file),
+            ..Self::new(ruleset, prior, settings)
+        })
     }
 
     /// Compiles the kernels a run will need while the plugin is built, rather than at the first
@@ -242,12 +414,30 @@ impl WaveForgePlugin {
     ///
     /// A kernel is specialised per region shape and per batch size rounded up to a power of two,
     /// and compiling one takes seconds on some drivers, which a game would feel as a freeze in the
-    /// middle of play. `batches` are the batch sizes to compile for; each is rounded up the same
-    /// way, and every halo a repair may use is compiled alongside. Leave it empty and the first
-    /// dispatch of each shape pays for it instead.
+    /// middle of play. `radius` is the largest [`GenerationFocus::radius`] the game uses; every
+    /// batch such a focus can dispatch, repairs included, is compiled. Without it the first
+    /// dispatch of each shape pays for its kernel instead.
     #[must_use]
-    pub fn warm(mut self, batches: &[u32]) -> Self {
-        self.warm = batches.to_vec();
+    pub const fn warm(mut self, radius: u32) -> Self {
+        self.warm = Some(radius);
+        self
+    }
+
+    /// How the GPU solver runs a region. A smaller `max_batch` makes each dispatch shorter, so it
+    /// holds the device, which rendering may share, for less of a frame, and fills the world more
+    /// slowly.
+    #[must_use]
+    pub const fn solver_config(mut self, solver: SolverConfig) -> Self {
+        self.solver = solver;
+        self
+    }
+
+    /// Freezes the world: a chunk it evicts goes to `store` as it is, and comes back from it rather
+    /// than being generated, even if the rule set changed since
+    /// ([`WorldGenerator::with_store`]).
+    #[must_use]
+    pub fn frozen(self, store: Box<dyn FrozenStore>) -> Self {
+        *self.frozen.lock().expect("not poisoned") = Some(store);
         self
     }
 
@@ -265,11 +455,15 @@ impl WaveForgePlugin {
 impl Plugin for WaveForgePlugin {
     fn build(&self, app: &mut App) {
         register::<BlockSolver<WgpuBackend>>(app);
+        if let Some(file) = &self.tiles {
+            app.insert_resource(WaveForgeTiles(file.clone()));
+        }
     }
 
     /// Builds the generator once every other plugin has built, which is when Bevy's device exists.
     fn finish(&self, app: &mut App) {
-        let builder = builder(&self.ruleset, &self.prior, &self.settings);
+        let builder =
+            builder(&self.ruleset, &self.prior, &self.settings).solver_config(self.solver);
         let mut generator = if self.own_device {
             builder.build()
         } else {
@@ -277,8 +471,11 @@ impl Plugin for WaveForgePlugin {
             builder.build_on(device, queue)
         }
         .expect("a device for Wave Forge, and a rule set that fits it");
-        if !self.warm.is_empty() {
-            let shapes = shapes_to_warm(&self.settings, &self.warm, generator.solver());
+        if let Some(store) = self.frozen.lock().expect("not poisoned").take() {
+            generator = generator.with_store(store);
+        }
+        if let Some(radius) = self.warm {
+            let shapes = generator.kernel_shapes(radius);
             generator
                 .solver_mut()
                 .warm(&shapes)
@@ -325,29 +522,6 @@ impl<S: Solver + Send + Sync + 'static> Plugin for WaveForgeSolverPlugin<S> {
         let generator = builder(&self.ruleset, &self.prior, &self.settings).build_with(solver);
         insert(app, generator, self.settings.clone());
     }
-}
-
-/// Every (batch size, region shape) pair a run may dispatch: the halo a first attempt uses and the
-/// halos a repair may widen to, for each batch size, minus the shapes the device cannot hold.
-fn shapes_to_warm(
-    settings: &WaveForgeSettings,
-    batches: &[u32],
-    solver: &BlockSolver<WgpuBackend>,
-) -> Vec<(u32, RegionShape)> {
-    let halos = std::iter::once(settings.halo).chain(1..=settings.repair.max_halo);
-    let mut shapes: Vec<(u32, RegionShape)> = Vec::new();
-    for halo in halos {
-        let region = settings.chunk().region(settings.extent.halo(halo));
-        if !solver.fits(region) {
-            continue;
-        }
-        for &batch in batches {
-            if !shapes.contains(&(batch, region)) {
-                shapes.push((batch, region));
-            }
-        }
-    }
-    shapes
 }
 
 fn builder(ruleset: &Ruleset, prior: &Prior, settings: &WaveForgeSettings) -> Builder {
@@ -443,10 +617,15 @@ fn generate<S: Solver + Send + Sync + 'static>(
         return Ok(());
     };
     world.generator.tick()?;
+    // A poll can report a chunk updated more than once, by two repairs that both rewrote some of
+    // its cells, say; a game rebuilds it once.
+    let mut reported = std::collections::BTreeSet::new();
     for event in world.generator.poll()? {
         match event {
             ChunkEvent::Updated(chunk) => {
-                updated.write(ChunkUpdated(chunk));
+                if reported.insert(chunk) {
+                    updated.write(ChunkUpdated(chunk));
+                }
             }
             ChunkEvent::Failed { chunk, status } => {
                 failed.write(ChunkFailed { chunk, status });

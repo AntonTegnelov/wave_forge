@@ -11,10 +11,11 @@ use bevy_ecs::prelude::{Commands, IntoScheduleConfigs, Res, ResMut, Resource};
 use bevy_math::Vec3;
 use bevy_transform::components::GlobalTransform;
 use std::sync::Arc;
-use wave_forge::{ChunkCoord, ChunkShape, Prior, Ruleset, WorldExtent};
+use wave_forge::loader::load_rule_file;
+use wave_forge::{Chunk, ChunkCoord, ChunkShape, Prior, Ruleset, WorldExtent};
 use wave_forge_bevy::{
     ChunkEvicted, ChunkFailed, ChunkUpdated, GenerationFocus, WaveForgeSettings,
-    WaveForgeSolverPlugin, WaveForgeSystems, WaveForgeWorld,
+    WaveForgeSolverPlugin, WaveForgeSystems, WaveForgeTiles, WaveForgeWorld,
 };
 use wfc_core::reference::ReferenceSolver;
 
@@ -129,6 +130,44 @@ fn a_focus_entity_makes_the_world_generate_around_it() {
 }
 
 #[test]
+fn an_imported_chunk_is_reported_updated_and_holds_the_tiles_it_was_given() {
+    let mut app = app(1, None);
+    run_until_idle(&mut app);
+    let coord = ChunkCoord::new(0, 0, 0);
+    let imported = Chunk {
+        coord,
+        tiles: vec![1; CHUNK.cells() as usize].into_boxed_slice(),
+        version: 2,
+    };
+    app.world_mut().resource_mut::<Seen>().updated.clear();
+
+    app.world_mut()
+        .resource_mut::<World>()
+        .import(imported.clone())
+        .expect("a chunk of the world");
+    app.update();
+
+    assert_eq!(app.world().resource::<Seen>().updated, vec![coord]);
+    assert_eq!(
+        app.world().resource::<World>().chunk(coord),
+        Some(&imported)
+    );
+}
+
+#[test]
+fn a_chunks_hash_is_the_librarys_hash_of_its_tiles() {
+    let mut app = app(1, None);
+
+    run_until_idle(&mut app);
+
+    let world = app.world().resource::<World>();
+    let coord = ChunkCoord::new(0, 0, 0);
+    let chunk = world.chunk(coord).expect("generated");
+    assert_eq!(world.chunk_hash(coord), Some(wave_forge::tiles_hash(chunk)));
+    assert_eq!(world.chunk_hash(ChunkCoord::new(3, 3, 0)), None);
+}
+
+#[test]
 fn a_chunk_that_leaves_every_focus_is_dropped_and_reported() {
     // A margin of one, because the chunks a focus asks for reach one chunk beyond its radius.
     let mut app = app(1, Some(1));
@@ -186,6 +225,50 @@ fn a_chunk_sits_where_bevys_world_space_says_it_does() {
         settings.chunk_at(Vec3::new(-0.5, -0.5, -0.5)),
         ChunkCoord::new(-1, -1, -1)
     );
+}
+
+#[test]
+fn a_cell_sits_inside_its_chunk_in_bevys_world_space() {
+    let settings = settings(None);
+    let chunk = ChunkCoord::new(1, 2, 0);
+
+    // Cells run along x, then the lattice's y (Bevy's z), then up (Bevy's y).
+    assert_eq!(
+        settings.cell_translation(chunk, 0),
+        Vec3::new(9.0, 0.5, 17.0)
+    );
+    assert_eq!(
+        settings.cell_translation(chunk, 1),
+        Vec3::new(11.0, 0.5, 17.0)
+    );
+    assert_eq!(
+        settings.cell_translation(chunk, 4),
+        Vec3::new(9.0, 0.5, 19.0)
+    );
+    assert_eq!(
+        settings.cell_translation(chunk, 16),
+        Vec3::new(9.0, 1.5, 17.0)
+    );
+    for cell in 0..CHUNK.cells() {
+        assert_eq!(
+            settings.chunk_at(settings.cell_translation(chunk, cell)),
+            chunk
+        );
+    }
+}
+
+#[test]
+fn a_tile_turned_a_quarter_turns_its_model_from_x_to_the_lattice_y() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/city.ron");
+    let tiles = WaveForgeTiles(load_rule_file(&path).expect("the city loads"));
+    let roads = tiles.tiles_named("road_straight");
+
+    let turned = tiles.rotation_of(roads[1]) * Vec3::X;
+
+    // The lattice's +y is Bevy's +z.
+    assert_eq!(tiles.rotation(roads[1]), 1);
+    assert!(turned.abs_diff_eq(Vec3::Z, 1e-6), "{turned}");
+    assert!((tiles.rotation_of(roads[0]) * Vec3::X).abs_diff_eq(Vec3::X, 1e-6));
 }
 
 #[test]

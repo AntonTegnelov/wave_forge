@@ -1,0 +1,136 @@
+# Checks every pull request and every push to develop on free GitHub-hosted runners.
+#
+# The runners have no GPU, so GPU tests run on Mesa's lavapipe, a software Vulkan device. That is
+# enough to check correctness, never performance. Mesa 22.3's lavapipe drops long dispatches (see
+# docs/guides/environment.md, "Software Vulkan (lavapipe)"); the library job prints the Mesa version
+# so a failure can be read against it.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  push:
+    branches: [develop]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The software device, by adapter name; WgpuBackend::from_env fails if it is not there.
+  WGPU_ADAPTER_NAME: llvmpipe
+
+jobs:
+  library:
+    name: Library
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustc --version
+      - uses: Swatinem/rust-cache@v2
+      - name: Software Vulkan device
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy mesa-vulkan-drivers vulkan-tools
+          dpkg-query -W mesa-vulkan-drivers
+          vulkaninfo --summary | grep -E "deviceName|driverName|driverInfo"
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace -- --nocapture
+      # A workspace build unifies features across crates, so each crate is also built on its own
+      # feature set (docs/guides/testing.md).
+      - name: Per-crate feature sets
+        run: |
+          cargo test -p wfc-core
+          cargo test -p wfc-core --all-features
+          cargo check -p wfc-gpu --no-default-features
+          cargo check -p wave_forge --no-default-features
+          cargo test -p wfc-rules --no-default-features
+
+  godot:
+    # The gate is the stable Godot the extension supports. The next Godot's pre-releases run beside
+    # it as a second entry with `next: true`, which does not gate. Each SHA-512 is from its
+    # release's SHA512-SUMS.txt, pinned so a changed download fails the job.
+    name: Godot extension${{ matrix.suffix }}
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    continue-on-error: ${{ matrix.next }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suffix: ""
+            next: false
+            repository: godot
+            tag: 4.8-stable
+            sha512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustc --version
+      # The extension's own workspace, and the library's, whose devtools export the models the
+      # Godot project loads.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            wave_forge_godot
+            . -> target
+      - name: Software Vulkan device
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy mesa-vulkan-drivers
+          dpkg-query -W mesa-vulkan-drivers
+      # Stable releases are in godotengine/godot, pre-releases in godotengine/godot-builds.
+      - name: Godot ${{ matrix.tag }}
+        run: |
+          zip="Godot_v${{ matrix.tag }}_linux.x86_64.zip"
+          curl -sSfLO "https://github.com/godotengine/${{ matrix.repository }}/releases/download/${{ matrix.tag }}/${zip}"
+          echo "${{ matrix.sha512 }}  ${zip}" | sha512sum --check
+          unzip -q "${zip}" -d "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v${{ matrix.tag }}_linux.x86_64" >> "$GITHUB_ENV"
+      # The root's format check does not reach this workspace, which it excludes.
+      - name: Format
+        run: cargo fmt --manifest-path wave_forge_godot/Cargo.toml --all --check
+      - name: Clippy
+        run: cargo clippy --manifest-path wave_forge_godot/Cargo.toml --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test --manifest-path wave_forge_godot/Cargo.toml
+      # Release, because its frame-time bars describe the extension a game would ship.
+      - name: A focus runs through a streamed world in a real Godot
+        run: bash wave_forge_godot/verify.sh release
+
+  bevy:
+    name: Bevy plugin
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: wave_forge_bevy
+      # What Bevy's default features link against on Linux.
+      - name: System libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      # The root's format check does not reach this workspace, which it excludes.
+      - name: Format
+        run: cargo fmt --manifest-path wave_forge_bevy/Cargo.toml --all --check
+      - name: Clippy
+        run: cargo clippy --manifest-path wave_forge_bevy/Cargo.toml --all-targets -- -D warnings
+      # The tests that need no device; the two that generate on a device Bevy creates are ignored.
+      - name: Tests
+        run: cargo test --manifest-path wave_forge_bevy/Cargo.toml

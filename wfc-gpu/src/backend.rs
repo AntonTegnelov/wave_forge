@@ -3,7 +3,7 @@
 //! The solver runs one kernel over a batch of regions and reads two buffers back. That is the whole
 //! surface, so a backend is small enough for an engine to supply its own: a Bevy plugin hands over
 //! the device Bevy already owns, and a Godot extension can implement this over `RenderingDevice`
-//! without the solver knowing (docs/architecture.md §5).
+//! without the solver knowing (docs/architecture/solver.md, "The backend seam").
 //!
 //! Nothing here is async. A submission is started, polled and waited on, so an engine decides where
 //! blocking happens: on a frame, or on a worker thread.
@@ -15,7 +15,7 @@ use thiserror::Error;
 pub enum BufferUsage {
     /// Written by the host, read by the kernel.
     Input,
-    /// Written by the kernel, copied out after a dispatch.
+    /// Written by the kernel and copied out after a dispatch; the host may reset it beforehand.
     Output,
     /// Written by the kernel and read by it again; never leaves the device.
     Scratch,
@@ -34,31 +34,66 @@ pub struct BackendLimits {
     pub invocations_per_workgroup: u32,
     /// Workgroups one dispatch may have, which bounds a batch.
     pub workgroups: u32,
+    /// Bytes one storage buffer binding may hold, which bounds a batch's domains and checkpoints.
+    pub storage_binding: u64,
 }
 
 /// Why a backend could not do something.
 #[derive(Error, Debug)]
 pub enum BackendError {
+    /// No compute device could be found or opened; with why.
     #[error("no compute device is available: {0}")]
     NoDevice(String),
+    /// The kernel did not compile into a pipeline; with the compiler's message.
     #[error("the kernel did not compile: {0}")]
     Kernel(String),
+    /// A buffer could not be created.
     #[error("a buffer of {bytes} B could not be created: {reason}")]
-    Buffer { bytes: u64, reason: String },
+    Buffer {
+        /// The buffer's size, in bytes.
+        bytes: u64,
+        /// Why it could not be created.
+        reason: String,
+    },
+    /// A dispatch could not be submitted or its progress polled; with why.
     #[error("the dispatch failed: {0}")]
     Dispatch(String),
+    /// A readback buffer could not be mapped or read; with why.
     #[error("reading a buffer back failed: {0}")]
     Readback(String),
+    /// The pipeline cache file or its directory could not be read, written or deleted.
+    #[error("the pipeline cache at {path} could not be read or written: {reason}")]
+    Cache {
+        /// The cache file or directory.
+        path: String,
+        /// Why it could not be read or written.
+        reason: String,
+    },
+    /// The driver failed to make a pipeline from the cache, most likely one an older driver wrote
+    /// that this one does not refuse as it should, and lost the device doing so. The file is
+    /// deleted, so a new device starts without it.
+    #[error(
+        "the driver failed on the pipeline cache at {path} ({reason}), most likely one an older \
+         driver wrote; it is deleted, and generating again starts without it"
+    )]
+    StaleCache {
+        /// The cache file, now deleted.
+        path: String,
+        /// The driver's error.
+        reason: String,
+    },
 }
 
 /// A compute API the block solver can run on.
 ///
-/// The solver creates one pipeline per region shape and batch capacity, writes the inputs, and
-/// dispatches one workgroup per region. Implementations are free to be as simple as they like:
-/// there is no pipeline cache, no bind group management and no queue here.
-pub trait ComputeBackend {
+/// The solver creates one pipeline per region shape, buffers per batch capacity, writes the inputs,
+/// and dispatches one workgroup per region. Implementations are free to be as simple as they like:
+/// there is no bind group management and no queue here, and caching compiled pipelines across runs
+/// is the implementation's own business. The solver compiles several pipelines at once from as many
+/// threads, so a backend is shared between threads and its pipelines cross them.
+pub trait ComputeBackend: Sync {
     /// A compiled kernel.
-    type Pipeline;
+    type Pipeline: Send;
     /// A set of buffers bound to a pipeline, in binding order.
     type Binding;
     /// Device memory.

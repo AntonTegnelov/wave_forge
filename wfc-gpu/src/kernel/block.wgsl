@@ -48,6 +48,13 @@ const STATUS_CAP: u32 = 2u;
 const STATUS_BOUNDARY: u32 = 3u;
 // A checkpoint held an empty cell: a bug in the checkpoint ring, never a property of the rules.
 const STATUS_BAD_CHECKPOINT: u32 = 4u;
+// A lower region of the same portfolio solved first, so this one stopped.
+const STATUS_SUPERSEDED: u32 = 5u;
+// The region swept far past its budget without deciding anything: a bug, never a result.
+const STATUS_HUNG: u32 = 6u;
+// Sweeps a step of work may take on average before the region counts as hung. The city's regions
+// take under four (docs/research/measurements.md, L62).
+const SWEEP_GUARD: u32 = 8u;
 
 // One cell's possible tiles, and everything that reads or writes one. KernelSpec::wgsl generates
 // these with the words written out; see the note on mask_prelude for why nothing loops over them.
@@ -62,7 +69,9 @@ struct Params {
     radius: u32,
     // 0 restarts the region on a contradiction; 1 restores the checkpoint before the failing round.
     undo: u32,
-    pad0: u32,
+    // 1 when the regions are one problem tried with different seeds: a region stops once a lower
+    // one has solved, since only the lowest that solves is wanted.
+    portfolio: u32,
     pad1: u32,
     pad2: u32,
 };
@@ -88,12 +97,19 @@ struct Ctrl {
     // The most rounds this attempt has reached. Slot k is rewritten by round k + RING, so it is
     // only trustworthy while k + RING exceeds this.
     max_step: u32,
+    // Steps that decide something: every step but a sweep that leaves propagation still moving.
+    // How many sweeps reach a fixpoint depends on the order lanes ran in, so `steps` does too, and
+    // only this counts towards the budget.
+    work: u32,
 };
 
 @group(0) @binding(0) var<storage, read> rules: array<u32>;
 @group(0) @binding(1) var<storage, read> init: array<u32>;
 @group(0) @binding(2) var<storage, read_write> out: array<u32>;
-@group(0) @binding(3) var<storage, read_write> stats: array<u32>;
+// Word 0 is the lowest region of a portfolio that has solved so far, NONE until one has; each
+// region's record follows, STATS words from word 1. Atomic, because regions of one dispatch read
+// word 0 while others write it.
+@group(0) @binding(3) var<storage, read_write> stats: array<atomic<u32>>;
 @group(0) @binding(4) var<uniform> params: Params;
 // One integer weight per tile. Integers, because a float sum may be contracted into a fused
 // multiply-add by one driver and not another, and the same seed would then pick differently.
@@ -107,7 +123,7 @@ struct Ctrl {
 @group(0) @binding(8) var<storage, read> seeds: array<u32>;
 
 var<workgroup> dom: array<atomic<u32>, {DOM_WORDS}>;
-var<workgroup> rules_s: array<u32, {RULE_WORDS}>;
+{RULES_DECL}
 var<workgroup> epoch: array<atomic<u32>, {CELLS}>;
 var<workgroup> keys: array<u32, {WG}>;
 // Each cell's (count << 16 | index) key from the latest sweep, NONE once decided.
@@ -276,14 +292,11 @@ fn solve_region(
     let id = ids[region];
     let seed = seeds[region];
     let base = region * CELLS * W;
-    var st = Ctrl(LOAD, 1u, STATUS_OK, 0u, NONE, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+    var st = Ctrl(LOAD, 1u, STATUS_OK, 0u, NONE, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
     loop {
         // Per-lane work for the current state. No barriers in here.
         if (st.phase == LOAD) {
-            let per_lane = (RULE_WORDS + WG - 1u) / WG;
-            for (var i = lane * per_lane; i < min((lane + 1u) * per_lane, RULE_WORDS); i++) {
-                rules_s[i] = rules[i];
-            }
+            {RULES_LOAD}
             for (var c = lane; c < CELLS; c += WG) {
                 dom_store(c, init_load(base + c * W));
                 atomicStore(&epoch[c], st.sweep);
@@ -305,6 +318,7 @@ fn solve_region(
         if (lane == 0u) {
             var next = st;
             next.steps += 1u;
+            next.work += 1u;
             if (st.phase == LOAD) {
                 next.phase = PROPAGATE;
                 next.sweep = st.sweep + 1u;
@@ -351,6 +365,7 @@ fn solve_region(
                     }
                 } else if (moved != 0u) {
                     next.sweep = st.sweep + 1u;
+                    next.work = st.work;
                 } else if (params.mode == 0u) {
                     next.phase = WRITE;
                 } else if (params.radius > 0u) {
@@ -394,17 +409,42 @@ fn solve_region(
                 }
             } else if (st.phase == WRITE) {
                 next.phase = DONE;
-                stats[region * STATS] = next.status;
-                stats[region * STATS + 1u] = next.sweeps;
-                stats[region * STATS + 2u] = next.collapses;
-                stats[region * STATS + 3u] = next.restarts;
-                stats[region * STATS + 4u] = next.contra_cell;
-                stats[region * STATS + 5u] = next.steps;
-                stats[region * STATS + 6u] = next.backtracks;
-                stats[region * STATS + 7u] = next.tries;
+                let record = 1u + region * STATS;
+                atomicStore(&stats[record], next.status);
+                atomicStore(&stats[record + 1u], next.sweeps);
+                atomicStore(&stats[record + 2u], next.collapses);
+                atomicStore(&stats[record + 3u], next.restarts);
+                atomicStore(&stats[record + 4u], next.contra_cell);
+                atomicStore(&stats[record + 5u], next.steps);
+                atomicStore(&stats[record + 6u], next.backtracks);
+                atomicStore(&stats[record + 7u], next.tries);
+                atomicStore(&stats[record + 8u], next.work);
             }
-            // A hung shader resets the host's graphics driver, so every run has a hard step budget.
-            if (next.steps >= params.max_steps && next.phase < WRITE) {
+            // A region that has just solved tells the rest of its portfolio; one still working
+            // stops if a lower region already has. The lowest region that solves is the same
+            // either way, because only a lower solved region can stop one.
+            if (params.portfolio != 0u) {
+                let finishing = st.phase != WRITE && next.phase == WRITE;
+                if (finishing && next.status == STATUS_OK) {
+                    atomicMin(&stats[0], region);
+                } else if (next.phase != WRITE && next.phase != DONE
+                    && atomicLoad(&stats[0]) < region) {
+                    next.status = STATUS_SUPERSEDED;
+                    next.phase = WRITE;
+                }
+            }
+            // A hung shader resets the host's graphics driver, so every run has a hard budget. It
+            // counts work, which the region and its seed alone decide, so a region caps alike on
+            // every device; the sweeps between, whose number lane order decides, are bounded apart.
+            let running = next.phase != WRITE && next.phase != DONE;
+            var sweep_budget = NONE;
+            if (params.max_steps < NONE / SWEEP_GUARD) {
+                sweep_budget = params.max_steps * SWEEP_GUARD;
+            }
+            if (running && next.steps >= sweep_budget) {
+                next.status = STATUS_HUNG;
+                next.phase = WRITE;
+            } else if (running && next.work >= params.max_steps) {
                 next.status = STATUS_CAP;
                 next.phase = WRITE;
             }

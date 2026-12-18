@@ -32,21 +32,68 @@
 //!   seed, the chunk's coordinate, and where the solve had got to.
 //! - A chunk is solved against its face neighbours and nothing else. The scheduler solves one
 //!   parity of the chunk lattice first and holds a chunk of the other parity until the four or six
-//!   chunks it reads are finished, so without repairs a chunk's tiles are a function of its
-//!   coordinate: evicting a neighbourhood and asking for it again gives the same tiles. Evicting
-//!   part of one does not. A chunk generated again beside a neighbour that stayed is solved against
-//!   that neighbour, which is what keeps the seam invisible, and need not give the tiles it had.
-//! - A repair rewrites cells of the neighbours it covers, which makes those chunks depend on the
-//!   order the world was generated in. Every chunk a repair rewrote is reported as
-//!   [`ChunkEvent::Updated`] and counted in [`GeneratorStats`]; a rule set is *streaming-clean*
-//!   when that count stays zero, and until then the generated tiles are the source of truth.
+//!   chunks it reads are finished.
+//! - A repair rewrites cells of the neighbours it covers, and still leaves the world a function of
+//!   its configuration: it waits until every chunk it can see has had its first attempt and the
+//!   failed ones of lower repair classes around it are repaired, so it sees the same neighbourhood
+//!   whatever order the world was generated in. Every chunk a repair rewrote is reported as
+//!   [`ChunkEvent::Updated`] and counted in [`GeneratorStats`].
+//! - A chunk evicted and asked for again comes back tile for tile, repairs included, with nothing
+//!   saved: every operation reads its neighbours as a fresh world had them, and the repairs of
+//!   chunks that stayed run again for the neighbours generated again (docs/architecture/world.md,
+//!   "Regenerating exactly").
+//! - A frozen world, given a store ([`WorldGenerator::with_store`]), keeps what it evicts and
+//!   brings it back as it was instead, even after the rule set changes.
+//! - One limit remains: in a world more than one chunk tall a first-parity repair also reaches
+//!   corner chunks it does not wait for. A rule set is *streaming-clean* when no repair is ever
+//!   needed, which lifts that limit too.
 
+pub mod ambience;
+pub mod cell_boxes;
+pub mod decals;
+pub mod far_ground;
+pub mod frozen;
 pub mod generator;
+pub mod grass;
+pub mod ground;
+mod layers;
+pub mod noise;
+pub mod occluders;
+pub mod products;
+pub mod proxies;
+pub mod region_tags;
 pub mod scheduler;
+pub mod space;
+pub mod stages;
+pub mod surface_worker;
+pub mod towns;
+pub mod volume_mesh;
+pub mod water;
 pub mod worker;
 
-pub use generator::{ChunkEvent, GeneratorStats, WorldGenerator};
+pub use cell_boxes::CellBox;
+pub use far_ground::{
+    FarGround, far_chunks_reading, far_ground, far_ground_categories, far_ground_values, far_steps,
+};
+pub use frozen::{DirectoryStore, FrozenStore, StoreError};
+pub use generator::{ChunkEvent, GeneratorStats, REPAIR_REACH, WorldGenerator};
+pub use grass::{GrassThinning, grass_blades_needed};
+pub use ground::{
+    GROUND_CHANNELS, GroundLevel, GroundMesh, GroundRelief, ground, ground_channels, ground_height,
+    ground_materials, ground_readers, ground_values,
+};
+pub use occluders::occluders;
+pub use products::{
+    InstanceId, InstanceSet, NavSource, NavSourceError, instance_sets, nav_source,
+    surface_nav_source, tiles_hash,
+};
+pub use proxies::{ProxyLevel, ProxyMesh, proxy_mesh};
+pub use region_tags::{Emitter, RegionTags, region_tags, surface_at};
 pub use scheduler::FocusPoint;
+pub use space::YUpSpace;
+pub use surface_worker::SurfaceWorker;
+pub use volume_mesh::{VolumeMesh, volume_height, volume_mesh};
+pub use water::{WaterMesh, water_banks, water_surface};
 pub use worker::Worker;
 
 pub use wfc_core::{
@@ -55,8 +102,10 @@ pub use wfc_core::{
     Solver, SolverError, TileMask, WorldCell, WorldExtent,
 };
 #[cfg(feature = "wgpu")]
-pub use wfc_gpu::{BlockSolver, SolverConfig, wgpu_backend::WgpuBackend};
-pub use wfc_rules::{AdjacencyRules, LoadError, TileSet, loader, modules};
+pub use wfc_gpu::{BlockSolver, Compilation, SolverConfig, wgpu_backend::WgpuBackend};
+pub use wfc_rules::{
+    AdjacencyRules, LoadError, TileSet, import, kit_check, loader, modules, template,
+};
 
 use std::sync::Arc;
 use thiserror::Error as ErrorDerive;
@@ -74,13 +123,16 @@ pub enum Error {
     #[cfg(feature = "wgpu")]
     #[error(transparent)]
     Gpu(#[from] wfc_gpu::error::GpuError),
+    /// A frozen world's store failed, or held something that is not a chunk of the world.
+    #[error(transparent)]
+    Store(#[from] frozen::StoreError),
 }
 
 /// When a chunk will not solve, how hard to try again.
 ///
-/// A repair solves the failed chunk alone with its halo released, so it may rewrite the neighbouring
-/// cells the halo covers. That is what lets a world finish where fixed borders had painted a chunk
-/// into a corner, and it is why a repair reports every chunk it touched.
+/// A repair solves the failed chunk alone with its halo released, so it may rewrite the
+/// neighbouring cells the halo covers. That is what lets a world finish where fixed borders had
+/// painted a chunk into a corner, and it is why a repair reports every chunk it touched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RepairPolicy {
     /// Whether a chunk that will not solve is repaired at all. With this off, it is reported as
@@ -89,8 +141,10 @@ pub struct RepairPolicy {
     /// The widest halo a repair may use. Wider needs more of the device's workgroup memory than it
     /// has at some point, and the solver is asked before each step.
     pub max_halo: u32,
-    /// How hard a repair tries before a wider halo is the better move.
+    /// How hard each seed of a repair tries before a wider halo is the better move.
     pub budget: SolveBudget,
+    /// How many seeds a repair tries side by side, in one dispatch. The lowest that solves is kept.
+    pub seeds: u32,
 }
 
 impl Default for RepairPolicy {
@@ -98,10 +152,14 @@ impl Default for RepairPolicy {
         Self {
             enabled: true,
             max_halo: 3,
+            // Measured on the city (docs/research/measurements.md): every chunk a streamed world
+            // gave up on was placed by 32 seeds of this budget, in a dispatch of 50 ms at most. It
+            // was 20 000 steps with sweeps counted, which come to under four a step of work (L62).
             budget: SolveBudget {
-                max_attempts: 8,
+                max_attempts: 32,
                 max_steps: 5_000,
             },
+            seeds: 32,
         }
     }
 }
@@ -116,8 +174,10 @@ pub struct WorldConfig {
     /// How far the world reaches.
     pub extent: WorldExtent,
     /// Cells solved around a chunk and then discarded. Without one, a chunk with free faces can
-    /// leave border tiles that no row of neighbours can complete (docs/solver-fit.md).
+    /// leave border tiles that no row of neighbours can complete (docs/architecture/world.md,
+    /// "Chunks and the halo").
     pub halo: u32,
+    /// How a chunk that will not solve is repaired.
     pub repair: RepairPolicy,
 }
 
@@ -215,6 +275,25 @@ impl Builder {
     #[cfg(feature = "wgpu")]
     pub fn build(self) -> Result<WorldGenerator<BlockSolver<WgpuBackend>>, Error> {
         let backend = WgpuBackend::from_env().map_err(wfc_gpu::error::GpuError::from)?;
+        self.build_on_backend(backend)
+    }
+
+    /// A generator on a GPU device of its own, as [`Builder::build`] makes one, that keeps its
+    /// compiled kernels in `dir` across runs ([`WgpuBackend::cache_pipelines_in`]): compiling them
+    /// takes seconds on some drivers, and a game that starts a world at boot would otherwise pay
+    /// for it on every launch.
+    ///
+    /// # Errors
+    /// If no device is available, the rule set does not fit one, or the cache directory cannot be
+    /// made or read.
+    #[cfg(feature = "wgpu")]
+    pub fn build_cached(
+        self,
+        dir: &std::path::Path,
+    ) -> Result<WorldGenerator<BlockSolver<WgpuBackend>>, Error> {
+        let backend = WgpuBackend::from_env()
+            .and_then(|backend| backend.cache_pipelines_in(dir))
+            .map_err(wfc_gpu::error::GpuError::from)?;
         self.build_on_backend(backend)
     }
 

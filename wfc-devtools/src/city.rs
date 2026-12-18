@@ -18,42 +18,13 @@
 use crate::invariants::{BoundaryCondition, TileGrid};
 use crate::render::{Color, VoxelModel};
 use std::collections::VecDeque;
-use wfc_core::{Prior, TileMask};
+use wave_forge::towns::Selector;
+use wfc_core::Prior;
+use wfc_rules::loader::{RuleFile, parse_rule_file};
 use wfc_rules::modules::{
-    CompiledModules, DOWN, Face, HorizontalFace as H, ModulePrototype, ModuleSet, NEG_X, NEG_Y,
-    NUM_AXES, POS_X, POS_Y, UP, VerticalFace as V, opposite,
+    CompiledModules, DOWN, Face, ModulePrototype, NEG_X, NEG_Y, NUM_AXES, POS_X, POS_Y, UP,
+    opposite,
 };
-
-/// Connector ids. Horizontal and vertical connectors never meet, but get distinct ids for clarity.
-pub mod connector {
-    /// Open air above street level.
-    pub const AIR: u32 = 0;
-    /// Open ground at street level: grass, plazas, road sides, stairs.
-    pub const GROUND: u32 = 1;
-    /// A road continuing across the face.
-    pub const ROAD: u32 = 2;
-    /// A building's outer wall or its continuation into a neighbouring building cell.
-    pub const BUILDING: u32 = 3;
-    /// A building wall with a street door.
-    pub const DOOR: u32 = 4;
-    /// A building wall with a balcony, which must open onto air.
-    pub const BALCONY: u32 = 5;
-    /// A walkway deck continuing across the face.
-    pub const WALKWAY: u32 = 6;
-    /// The side of a wall stair, fixed to a building facade.
-    pub const WALL_SIDE: u32 = 7;
-    /// Vertical: open space continues (ground or roof below, air above).
-    pub const OPEN: u32 = 10;
-    /// Vertical: the building continues.
-    pub const SOLID: u32 = 11;
-    /// Vertical: the underside of street level. Nothing fits it, so street-level modules can only
-    /// exist on the bottom layer.
-    pub const BEDROCK: u32 = 12;
-    /// Vertical, oriented: the top of a stair, which must meet the headroom above it facing the same way.
-    pub const STAIR: u32 = 13;
-    /// Vertical: a pillar continues, ending under a walkway.
-    pub const PILLAR: u32 = 14;
-}
 
 /// Voxels along each edge of a module's model.
 pub const RESOLUTION: usize = 4;
@@ -94,7 +65,10 @@ mod palette {
     pub const LAMP: Color = [240, 220, 120];
 }
 
-/// The city's module prototypes and connector pairs.
+/// The city's module set, as a rule file any surface can load.
+pub const CITY_RON: &str = include_str!("../../examples/city.ron");
+
+/// Compiles the city from [`CITY_RON`] and builds its voxel models.
 ///
 /// Walkability follows marian42: street-level faces are walkable, and walkway, door, flat-roof and
 /// stair faces are *paths* that must meet another walkable face, so a path never ends at a wall or
@@ -104,211 +78,21 @@ mod palette {
 /// facade as wall stairs whose flights chain storey by storey, as in his set. Walkways rest on
 /// pillars or span between roofs and stairs. Rules are local, so they cannot forbid a
 /// network cut off as a whole; [`disconnected_walkable_cells`] measures that.
-pub fn module_set() -> ModuleSet {
-    use connector::*;
-    let street = |name: &str, faces: [H; 4], up: u32| {
-        ModulePrototype::new(name, faces, V::invariant(up), V::invariant(BEDROCK)).tag(STREET_LEVEL)
-    };
-    let building = |name: &str, faces: [H; 4]| {
-        ModulePrototype::new(name, faces, V::invariant(SOLID), V::invariant(SOLID)).tag("building")
-    };
-    let above_building = |name: &str, faces: [H; 4]| {
-        ModulePrototype::new(name, faces, V::invariant(OPEN), V::invariant(SOLID)).tag("roof")
-    };
-    let floating = |name: &str, faces: [H; 4]| {
-        ModulePrototype::new(name, faces, V::invariant(OPEN), V::invariant(OPEN)).tag("walkway")
-    };
-    // Faces, listed in `+x, -x, +y, -y` order below.
-    let air = H::symmetric(AIR);
-    let wall = H::symmetric(BUILDING);
-    let ground = H::symmetric(GROUND).walkable();
-    let road = H::symmetric(ROAD).walkable();
-    // A street door needs open ground in front of it but leads into a solid building, so it is not
-    // part of the walkable network itself.
-    let door = H {
-        enforce_walkable_neighbor: true,
-        ..H::plain(DOOR)
-    };
-    let balcony = H::plain(BALCONY);
-    // Walkway decks, flat roofs, walkway doors and stair tops all sit at floor level of their cell,
-    // so they share one connector and join each other.
-    let walkway = H::symmetric(WALKWAY).path();
-    // A roof edge with a railing: it borders open air (or a taller building) and nobody crosses it.
-    let railing = air;
-    // A street-level face nobody walks through, such as the side of a stair.
-    let blocked = H::symmetric(GROUND);
-
-    // Weights apply to each rotated variant, so a prototype with four distinct rotations weighs four
-    // times its number in total.
-    ModuleSet::new()
-        .connect(BUILDING, AIR)
-        .connect(BUILDING, GROUND)
-        .connect(DOOR, GROUND)
-        .connect(BALCONY, AIR)
-        .connect(WALL_SIDE, BUILDING)
-        // Open space and squares.
-        .with(
-            ModulePrototype::new("air", [air; 4], V::invariant(OPEN), V::invariant(OPEN))
-                .weight(4.0),
-        )
-        .with(street("grass", [ground; 4], OPEN).weight(1.0))
-        .with(street("plaza", [ground; 4], OPEN).weight(0.4))
-        .with(street("plaza_fountain", [ground; 4], OPEN).weight(0.05))
-        .with(street("plaza_lamp", [ground; 4], OPEN).weight(0.1))
-        // Roads: ROAD faces must continue into another road, road sides are open ground.
-        .with(
-            street("road_straight", [road, road, ground, ground], OPEN)
-                .weight(4.0)
-                .tag("road"),
-        )
-        .with(
-            street("road_corner", [road, ground, road, ground], OPEN)
-                .weight(1.0)
-                .tag("road"),
-        )
-        .with(
-            street("road_t", [road, road, road, ground], OPEN)
-                .weight(0.8)
-                .tag("road"),
-        )
-        .with(
-            street("road_cross", [road; 4], OPEN)
-                .weight(0.6)
-                .tag("road"),
-        )
-        .with(
-            street("road_end", [road, ground, ground, ground], OPEN)
-                .weight(0.05)
-                .tag("road"),
-        )
-        // Buildings: a street-level base, floors on top, and a roof above the last floor. Arcades
-        // let the street pass through a building.
-        .with(
-            street("building_base", [wall; 4], SOLID)
-                .weight(1.0)
-                .tag("building"),
-        )
-        .with(
-            street("building_door", [door, wall, wall, wall], SOLID)
-                .weight(0.3)
-                .tag("building"),
-        )
-        .with(
-            street(
-                "building_arcade",
-                [ground.path(), ground.path(), wall, wall],
-                SOLID,
-            )
-            .weight(0.4)
-            .tag("building"),
-        )
-        .with(building("building_floor", [wall; 4]).weight(1.0))
-        .with(building("building_balcony", [balcony, wall, wall, wall]).weight(0.3))
-        // A tunnel through an upper storey, joining walkways and flat roofs on either side.
-        .with(building("building_passage", [walkway, walkway, wall, wall]).weight(0.3))
-        // Roofs: pitched roofs close a building; flat roofs are walkable.
-        .with(above_building("roof_pyramid", [air; 4]).weight(0.6))
-        .with(above_building("roof_tower", [air; 4]).weight(0.1))
-        .with(above_building("roof_flat", [walkway; 4]).weight(0.3))
-        .with(above_building("roof_flat_edge", [railing, walkway, walkway, walkway]).weight(0.3))
-        .with(above_building("roof_flat_corner", [railing, walkway, railing, walkway]).weight(0.3))
-        .with(above_building("roof_flat_strip", [walkway, walkway, railing, railing]).weight(0.15))
-        .with(above_building("roof_flat_end", [walkway, railing, railing, railing]).weight(0.15))
-        // Walkways bridge between walkway doors, flat roofs and stair tops, on pillars or spanning
-        // between buildings; there are no dead ends.
-        .with(floating("walkway_straight", [walkway, walkway, air, air]).weight(0.15))
-        .with(floating("walkway_corner", [walkway, air, walkway, air]).weight(0.05))
-        .with(
-            ModulePrototype::new(
-                "walkway_on_pillar",
-                [walkway, walkway, air, air],
-                V::invariant(OPEN),
-                V::invariant(PILLAR),
-            )
-            .weight(0.15)
-            .tag("walkway"),
-        )
-        .with(street("pillar_base", [ground; 4], PILLAR).weight(0.1))
-        .with(
-            ModulePrototype::new(
-                "pillar",
-                [air; 4],
-                V::invariant(PILLAR),
-                V::invariant(PILLAR),
-            )
-            .weight(1.0)
-            .tag("pillar"),
-        )
-        // A stair climbs one storey towards +x, from the street or from a roof. Its top step is level
-        // with the floor of the next storey. The cell above the stair is headroom, and its +x face is
-        // the path the stair leads to (a walkway, flat roof or walkway door beside the top step, never
-        // on top of the steps). Only the entrance at -x is walkable where the stair stands.
-        .with(
-            ModulePrototype::new(
-                "stair",
-                [blocked, ground.path(), blocked, blocked],
-                V::oriented(STAIR, 0),
-                V::invariant(BEDROCK),
-            )
-            .weight(0.6)
-            .tag(STREET_LEVEL)
-            .tag("stair"),
-        )
-        .with(
-            ModulePrototype::new(
-                "stair_roof",
-                [railing, walkway, railing, railing],
-                V::oriented(STAIR, 0),
-                V::invariant(SOLID),
-            )
-            .weight(0.3)
-            .tag("roof")
-            .tag("stair"),
-        )
-        // A wall stair starting at the street, so flights along a facade can be reached from the
-        // pavement: the only way upper networks join the street besides free-standing stairs.
-        .with(
-            ModulePrototype::new(
-                "stair_wall_street",
-                [blocked, ground.path(), H::plain(WALL_SIDE), blocked],
-                V::oriented(STAIR, 0),
-                V::invariant(BEDROCK),
-            )
-            .weight(0.3)
-            .tag(STREET_LEVEL)
-            .tag("stair"),
-        )
-        // A wall stair hangs on a building facade (its +y side) in open air. Its head opens onto the
-        // next flight's entrance, so flights climb a tall facade storey by storey.
-        .with(
-            ModulePrototype::new(
-                "stair_wall",
-                [air, walkway, H::plain(WALL_SIDE), railing],
-                V::oriented(STAIR, 0),
-                V::invariant(OPEN),
-            )
-            .weight(0.3)
-            .tag("stair"),
-        )
-        .with(
-            ModulePrototype::new(
-                "stair_head",
-                [walkway, air, air, air],
-                V::invariant(OPEN),
-                V::oriented(STAIR, 0),
-            )
-            .tag("walkway"),
-        )
-}
-
-/// Compiles the city and builds its voxel models.
+///
+/// # Panics
+/// If `examples/city.ron` is not a valid module set, which its tests rule out.
 pub fn city() -> City {
-    let modules = module_set().compile().expect("city module set is valid");
+    let RuleFile::Modules(modules) =
+        parse_rule_file(CITY_RON).expect("examples/city.ron is a valid rule file")
+    else {
+        panic!("examples/city.ron is a module set");
+    };
     let voxels = modules
         .variants
         .iter()
         .map(|variant| {
-            prototype_model(&modules.prototypes[variant.prototype]).rotated(variant.rotation)
+            prototype_model(&modules, &modules.prototypes[variant.prototype])
+                .rotated(variant.rotation)
         })
         .collect();
     let air = modules.variants_of("air")[0];
@@ -320,6 +104,25 @@ pub fn city() -> City {
 }
 
 impl City {
+    /// Each module's unrotated voxel model, by module name, in the order the rule file lists the
+    /// modules: what a game places, turned by each tile's rotation.
+    pub fn prototype_models(&self) -> Vec<(&str, &VoxelModel)> {
+        self.modules
+            .prototypes
+            .iter()
+            .enumerate()
+            .map(|(prototype, module)| {
+                let tile = self
+                    .modules
+                    .variants
+                    .iter()
+                    .position(|v| v.prototype == prototype && v.rotation == 0)
+                    .expect("every module keeps its unrotated variant");
+                (module.name.as_str(), &self.voxels[tile])
+            })
+            .collect()
+    }
+
     /// One colour per tile for flat maps: the most common colour of the model's topmost voxel
     /// layer, which is what you would see looking straight down at a lone module.
     pub fn map_palette(&self) -> Vec<Color> {
@@ -366,31 +169,13 @@ impl City {
 /// If `depth` is below three: a city needs a street, a roof and air above it.
 #[must_use]
 pub fn city_prior(city: &City, depth: u32) -> Prior {
-    assert!(
-        depth >= 3,
-        "a city needs at least a street, a roof and air above it"
-    );
-    let num_tiles = city.modules.variants.len() as u32;
-    let mask_of = |tiles: &[usize]| {
-        tiles.iter().fold(TileMask::EMPTY, |mask, &tile| {
-            mask.union(TileMask::single(tile as u32))
-        })
-    };
-    let street_level = mask_of(&city.modules.variants_tagged(STREET_LEVEL));
-    let mut layers = vec![TileMask::all(num_tiles); depth as usize];
-    layers[0] = street_level;
-    layers[depth as usize - 1] = TileMask::single(city.air as u32);
-    let paths_out = |axis: usize| {
-        (0..num_tiles)
-            .filter(|&tile| {
-                matches!(city.modules.face(tile as usize, axis), Face::Horizontal(f) if f.enforce_walkable_neighbor)
-            })
-            .fold(TileMask::EMPTY, |mask, tile| mask.union(TileMask::single(tile)))
-    };
-    [POS_X, NEG_X, POS_Y, NEG_Y].iter().fold(
-        Prior::open(num_tiles).with_layers(layers),
-        |prior, &axis| prior.with_face_ban(axis, paths_out(axis)),
+    wave_forge::towns::town_prior(
+        &RuleFile::Modules(city.modules.clone()),
+        depth,
+        Some(&Selector::Tagged(STREET_LEVEL.to_owned())),
+        Some(&Selector::Named("air".to_owned())),
     )
+    .expect("the city has street-level and air tiles, and a city is at least three layers tall")
 }
 
 /// Pairs of tiles someone can walk between, as `(axis, from, to)`: `to` in the neighbour along
@@ -402,14 +187,12 @@ pub fn city_prior(city: &City, depth: u32) -> Prior {
 pub fn walk_links(m: &CompiledModules) -> Vec<(usize, usize, usize)> {
     let stairs = m.variants_tagged("stair");
     let name = |tile: usize| m.prototype_of(tile).name.as_str();
-    let walkable_face =
-        |tile: usize, axis: usize| matches!(m.face(tile, axis), Face::Horizontal(f) if f.walkable);
     let n = m.variants.len();
     let mut links = Vec::new();
     for from in 0..n {
         for to in 0..n {
             for axis in [POS_X, NEG_X, POS_Y, NEG_Y] {
-                let walk = walkable_face(from, axis) && walkable_face(to, opposite(axis));
+                let walk = walkable_face(m, from, axis) && walkable_face(m, to, opposite(axis));
                 if walk && m.rules.check(from, to, axis) {
                     links.push((axis, from, to));
                 }
@@ -430,15 +213,14 @@ pub fn walkable_tiles(m: &CompiledModules) -> Vec<usize> {
         .filter(|&tile| {
             [POS_X, NEG_X, POS_Y, NEG_Y]
                 .into_iter()
-                .any(|axis| matches!(m.face(tile, axis), Face::Horizontal(f) if f.walkable))
+                .any(|axis| walkable_face(m, tile, axis))
         })
         .collect()
 }
 
 /// Walkable cells outside the largest walkable network, found by flood fill over [`walk_links`].
 /// Empty means every walkable cell can reach every other.
-pub fn disconnected_walkable_cells(grid: &TileGrid, city: &City) -> Vec<Cell> {
-    let m = &city.modules;
+pub fn disconnected_walkable_cells(grid: &TileGrid, m: &CompiledModules) -> Vec<Cell> {
     let n = m.variants.len();
     let mut linked = vec![false; NUM_AXES * n * n];
     for (axis, from, to) in walk_links(m) {
@@ -502,10 +284,98 @@ pub fn disconnected_walkable_cells(grid: &TileGrid, city: &City) -> Vec<Cell> {
     disconnected
 }
 
+/// How often a walkable face meets a walkable face across it, among the horizontal faces where at
+/// least one side is walkable.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FaceMeetings {
+    /// Adjacent pairs with a walkable face on at least one side.
+    pub walkable: usize,
+    /// Of those, the pairs where the walk continues: both facing faces are walkable.
+    pub continued: usize,
+}
+
+impl FaceMeetings {
+    /// The share of walkable faces the walk continues through, or `None` when there were none.
+    #[must_use]
+    pub fn share(self) -> Option<f64> {
+        (self.walkable > 0).then(|| self.continued as f64 / self.walkable as f64)
+    }
+}
+
+impl std::ops::Add for FaceMeetings {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            walkable: self.walkable + other.walkable,
+            continued: self.continued + other.continued,
+        }
+    }
+}
+
+/// Walkable faces meeting inside chunks and across the seams between them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WalkContinuity {
+    /// Faces where both cells are in the same chunk.
+    pub inside: FaceMeetings,
+    /// Faces on a seam, where the two cells are in neighbouring chunks.
+    pub across_seams: FaceMeetings,
+}
+
+/// Counts, for a grid laid out in chunks of `chunk` cells along x and y, how often a path that
+/// reaches a face goes on through it, separately inside chunks and across their seams.
+///
+/// A chunk is solved against its neighbours' fixed borders, so a seam is where generation could cut
+/// paths that the rules alone would have continued. Comparing the two shares shows whether it does.
+pub fn walk_continuity(grid: &TileGrid, city: &City, chunk: (usize, usize)) -> WalkContinuity {
+    let m = &city.modules;
+    let mut continuity = WalkContinuity::default();
+    for z in 0..grid.depth {
+        for y in 0..grid.height {
+            for x in 0..grid.width {
+                let tile = grid.get(x, y, z);
+                for (axis, seam) in [
+                    (POS_X, (x + 1) % chunk.0 == 0),
+                    (POS_Y, (y + 1) % chunk.1 == 0),
+                ] {
+                    let Some(next) = grid.neighbor((x, y, z), axis, BoundaryCondition::Finite)
+                    else {
+                        continue;
+                    };
+                    let other = grid.get(next.0, next.1, next.2);
+                    let (here, there) = (
+                        walkable_face(m, tile, axis),
+                        walkable_face(m, other, opposite(axis)),
+                    );
+                    if !(here || there) {
+                        continue;
+                    }
+                    let meetings = if seam {
+                        &mut continuity.across_seams
+                    } else {
+                        &mut continuity.inside
+                    };
+                    meetings.walkable += 1;
+                    meetings.continued += usize::from(here && there);
+                }
+            }
+        }
+    }
+    continuity
+}
+
+/// Whether `tile`'s face along a horizontal `axis` is one someone can walk through.
+fn walkable_face(m: &CompiledModules, tile: usize, axis: usize) -> bool {
+    matches!(m.face(tile, axis), Face::Horizontal(f) if f.walkable)
+}
+
 /// The voxel model of an unrotated prototype. Geometry is deliberately crude: it only has to make
 /// the structure readable in a render.
-fn prototype_model(prototype: &ModulePrototype) -> VoxelModel {
-    use palette::*;
+fn prototype_model(modules: &CompiledModules, prototype: &ModulePrototype) -> VoxelModel {
+    use palette::{
+        ASPHALT, DECK, DOOR, FLAT_ROOF, GRASS, LAMP, PLAZA, PLAZA_JOINT, POST, ROOF, SIDEWALK,
+        STEP, STONE, WALL, WATER, WINDOW,
+    };
     let r = RESOLUTION;
     let mut m = VoxelModel::empty(r);
     let name = prototype.name.as_str();
@@ -523,7 +393,10 @@ fn prototype_model(prototype: &ModulePrototype) -> VoxelModel {
         }
     };
     // A 2-voxel-wide strip from the centre to every face whose connector is `connector`.
-    let strips = |m: &mut VoxelModel, connector: u32, color: Color| {
+    let strips = |m: &mut VoxelModel, connector: &str, color: Color| {
+        let connector = modules
+            .connector(connector)
+            .unwrap_or_else(|| panic!("the city has a {connector} connector"));
         let mut any = false;
         for (axis, xs, ys) in [
             (POS_X, 2..r, 1..3),
@@ -589,7 +462,7 @@ fn prototype_model(prototype: &ModulePrototype) -> VoxelModel {
         }
         _ if name.starts_with("road") => {
             fill(&mut m, 0..r, 0..r, 0..1, SIDEWALK);
-            strips(&mut m, connector::ROAD, ASPHALT);
+            strips(&mut m, "road", ASPHALT);
         }
         "building_base" | "building_door" => {
             fill(&mut m, 0..r, 0..r, 0..r, WALL);
@@ -647,7 +520,7 @@ fn prototype_model(prototype: &ModulePrototype) -> VoxelModel {
                 }
             }
         }
-        _ if name.starts_with("walkway") => strips(&mut m, connector::WALKWAY, DECK),
+        _ if name.starts_with("walkway") => strips(&mut m, "walkway", DECK),
         // Headroom above a stair: nothing to draw.
         "stair_head" => {}
         "stair" | "stair_roof" | "stair_wall" | "stair_wall_street" => {
@@ -739,7 +612,7 @@ mod tests {
             for other in 0..m.variants.len() {
                 if m.rules.check(door, other, facing) {
                     assert!(
-                        matches!(m.face(other, wfc_rules::modules::opposite(facing)), Face::Horizontal(f) if f.connector == connector::GROUND),
+                        matches!(m.face(other, wfc_rules::modules::opposite(facing)), Face::Horizontal(f) if Some(f.connector) == m.connector("ground")),
                         "{} opens onto {}",
                         m.names[door],
                         m.names[other]
@@ -752,7 +625,7 @@ mod tests {
     fn rotate_to_door(m: &CompiledModules, tile: usize) -> usize {
         [POS_X, NEG_X, POS_Y, NEG_Y]
             .into_iter()
-            .find(|&axis| matches!(m.face(tile, axis), Face::Horizontal(f) if f.connector == connector::DOOR))
+            .find(|&axis| matches!(m.face(tile, axis), Face::Horizontal(f) if Some(f.connector) == m.connector("door")))
             .expect("door variant has a door face")
     }
 
@@ -818,10 +691,13 @@ mod tests {
     }
 
     /// The variant of `name` whose face along `axis` has `connector`.
-    fn facing(m: &CompiledModules, name: &str, axis: usize, connector: u32) -> usize {
+    fn facing(m: &CompiledModules, name: &str, axis: usize, connector: &str) -> usize {
+        let id = m
+            .connector(connector)
+            .expect("the city names its connectors");
         m.variants_of(name)
             .into_iter()
-            .find(|&t| matches!(m.face(t, axis), Face::Horizontal(f) if f.connector == connector))
+            .find(|&t| matches!(m.face(t, axis), Face::Horizontal(f) if f.connector == id))
             .unwrap_or_else(|| panic!("no {name} with connector {connector} along axis {axis}"))
     }
 
@@ -834,7 +710,7 @@ mod tests {
                 let Face::Horizontal(face) = m.face(walkway, axis) else {
                     unreachable!()
                 };
-                if face.connector != connector::WALKWAY {
+                if Some(face.connector) != m.connector("walkway") {
                     continue;
                 }
                 for other in 0..m.variants.len() {
@@ -858,23 +734,85 @@ mod tests {
         let grass = m.variants_of("grass")[0];
         let base = m.variants_of("building_base")[0];
         let air = city.air;
-        let door = facing(m, "building_door", NEG_X, connector::DOOR);
+        let door = facing(m, "building_door", NEG_X, "door");
         let stair = m.variants_of("stair")[0]; // rotation 0: entrance at -x, climbing towards +x
-        let head = facing(m, "stair_head", POS_X, connector::WALKWAY);
-        let roof = facing(m, "roof_flat_end", NEG_X, connector::WALKWAY);
+        let head = facing(m, "stair_head", POS_X, "walkway");
+        let roof = facing(m, "roof_flat_end", NEG_X, "walkway");
 
         // x: grass, grass, stair or door, building, building; one storey up, the roof sits on x = 3.
         let with_stair = vec![grass, grass, stair, base, base, air, air, head, roof, air];
         assert_eq!(
-            disconnected_walkable_cells(&TileGrid::new(5, 1, 2, with_stair).unwrap(), &city),
+            disconnected_walkable_cells(
+                &TileGrid::new(5, 1, 2, with_stair).unwrap(),
+                &city.modules
+            ),
             vec![]
         );
 
         let with_door = vec![grass, grass, door, base, base, air, air, air, roof, air];
         assert_eq!(
-            disconnected_walkable_cells(&TileGrid::new(5, 1, 2, with_door).unwrap(), &city),
+            disconnected_walkable_cells(&TileGrid::new(5, 1, 2, with_door).unwrap(), &city.modules),
             vec![(3, 0, 1)],
             "a door does not lead up through a solid building"
+        );
+    }
+
+    #[test]
+    fn a_path_that_goes_on_counts_as_continued() {
+        let city = city();
+        let grass = city.modules.variants_of("grass")[0];
+        let grid = TileGrid::new(2, 1, 1, vec![grass, grass]).unwrap();
+
+        let continuity = walk_continuity(&grid, &city, (2, 1));
+
+        let one_continued = FaceMeetings {
+            walkable: 1,
+            continued: 1,
+        };
+        assert_eq!(continuity.inside, one_continued);
+        assert_eq!(continuity.across_seams, FaceMeetings::default());
+    }
+
+    #[test]
+    fn a_path_that_runs_into_a_wall_counts_as_cut() {
+        let city = city();
+        let m = &city.modules;
+        let grid = TileGrid::new(
+            2,
+            1,
+            1,
+            vec![m.variants_of("grass")[0], m.variants_of("building_base")[0]],
+        )
+        .unwrap();
+
+        let continuity = walk_continuity(&grid, &city, (2, 1));
+
+        assert_eq!(
+            continuity.inside,
+            FaceMeetings {
+                walkable: 1,
+                continued: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_pair_that_straddles_a_chunk_boundary_is_a_seam() {
+        let city = city();
+        let m = &city.modules;
+        let (grass, base) = (m.variants_of("grass")[0], m.variants_of("building_base")[0]);
+        // A 2x2 grid of 1x1 chunks: every adjacent pair is a seam.
+        let grid = TileGrid::new(2, 2, 1, vec![grass, grass, grass, base]).unwrap();
+
+        let continuity = walk_continuity(&grid, &city, (1, 1));
+
+        assert_eq!(continuity.inside, FaceMeetings::default());
+        assert_eq!(
+            continuity.across_seams,
+            FaceMeetings {
+                walkable: 4,
+                continued: 2
+            }
         );
     }
 

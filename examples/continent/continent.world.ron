@@ -1,0 +1,819 @@
+// The maximal preset (docs/product/user-stories.md, M1): a finite continent of 2 048 by 2 048
+// cells, 4 by 4 km at cells of 2 m, run whole ahead of time, in chunks of 8 by 8 columns: a town's
+// region, a chunk and its halo, has to fit a GPU's workgroup memory with a culture's 135 tiles.
+// Regions and footprints are counted in those chunks. This part is its terrain: a continent
+// of named noises that falls into the ocean before the bound, mountain ranges of ridged noise,
+// a temperature from latitude and height and a moisture from noise, fifty biomes chosen by rules
+// over those, each shaping the ground its own way, lakes in the hollows and rivers carved from the
+// high ground to the sea. Under the ground lies rock as a density volume, with cheese caves,
+// overhangs on cliffs and ore; a location table of 33 kinds, levelled into the ground and joined
+// by roads; the settlements of a history a game gives as a table, levelled into the ground,
+// each with a town of its culture's WFC module set (examples/continent/cultures); dungeons and
+// buildings grown on the larger places; and vegetation and clutter by rule chains. Heights are in cells of height, the sea at 0.
+(
+    version: 1,
+    bound: Some(Rect(min: (0.0, 0.0), max: (2047.0, 2047.0))),
+    water: Some((level: 0.0, lakes: Some("lakes"))),
+    // The history a game simulates over the continent's map before play: its settlements, where
+    // each stands, how large it grew, when it was founded, its culture and what became of it.
+    tables: [
+        (name: "settlements", kind: Given(columns: [
+            ("x", Number), ("y", Number), ("size", Number), ("population", Number), ("founded", Number),
+            ("culture", Names(["coastfolk", "steppe_riders", "woodlanders", "sand_dwellers",
+                "highlanders", "marsh_folk", "jungle_folk", "frostfolk"])),
+            ("fate", Names(["thriving", "declining", "ruined", "abandoned"])),
+        ])),
+    ],
+    // The sounds the terrain makes: running water along the rivers, louder where they run wider
+    // and fall faster, and lapping at the lakes' shores, under the default keys a game maps.
+    ambience: [
+        (key: "water_river", kind: River(curves: "rivers", height: "terrain")),
+        (key: "water_lake", kind: Lake(lakes: "lakes", height: "terrain")),
+    ],
+    // The 3D noises of the rock: cheese caves, and the blobs that overhang cliffs.
+    noises: {
+        "caves": (noise_type: SimplexSmooth, seed: 31, frequency: 0.035, fractal_octaves: 2),
+        "overhangs": (noise_type: SimplexSmooth, seed: 32, frequency: 0.06, fractal_octaves: 2),
+        // The ridges of the mountain ranges: ridged where each octave crosses zero, and warped so
+        // they branch and wind rather than line up with the lattice. Most ranges rise on the broad
+        // ridges, slopes a walker can climb; the massifs rise on the narrow ones, walls of rock.
+        "ridges": (noise_type: SimplexSmooth, seed: 33, frequency: 0.003, fractal_type: Ridged, fractal_octaves: 5,
+            domain_warp_enabled: true, domain_warp_amplitude: 60.0, domain_warp_frequency: 0.003, domain_warp_fractal_octaves: 2),
+        "steep_ridges": (noise_type: SimplexSmooth, seed: 33, frequency: 0.006, fractal_type: Ridged, fractal_octaves: 5,
+            domain_warp_enabled: true, domain_warp_amplitude: 60.0, domain_warp_frequency: 0.003, domain_warp_fractal_octaves: 2),
+        // Where the ranges rise as massifs.
+        "massifs": (noise_type: SimplexSmooth, seed: 38, frequency: 0.0015, fractal_octaves: 2),
+        // How far the coast lies from the falloff's circle.
+        "coast": (noise_type: SimplexSmooth, seed: 34, frequency: 0.0025, fractal_octaves: 4,
+            domain_warp_enabled: true, domain_warp_amplitude: 80.0, domain_warp_frequency: 0.002, domain_warp_fractal_octaves: 2),
+        // Where the mountain ranges run: along the ridges of a broad ridged noise, warped into
+        // long arcs.
+        "ranges": (noise_type: SimplexSmooth, seed: 35, frequency: 0.0009, fractal_type: Ridged, fractal_octaves: 2,
+            domain_warp_enabled: true, domain_warp_amplitude: 150.0, domain_warp_frequency: 0.0008, domain_warp_fractal_octaves: 2),
+        // The highlands' plateaus, warped so their rims wind.
+        "plateaus": (noise_type: SimplexSmooth, seed: 37, frequency: 0.0018, fractal_octaves: 3,
+            domain_warp_enabled: true, domain_warp_amplitude: 60.0, domain_warp_frequency: 0.002, domain_warp_fractal_octaves: 2),
+        "hills": (noise_type: SimplexSmooth, seed: 36, frequency: 0.02, fractal_octaves: 3,
+            domain_warp_enabled: true, domain_warp_amplitude: 15.0, domain_warp_frequency: 0.01, domain_warp_fractal_octaves: 2),
+    },
+    stages: [
+        // The continent's broad shape: low-frequency noise, pulled under the sea from 660 cells
+        // out from the centre to 860, that distance moved by up to 150 cells either way by the
+        // coast noise, so the coast winds and never reaches the bound.
+        (name: "landmass", scale: 4, kind: Field(Noise(frequency: 0.0016, octaves: 5, name: Some("landmass")))),
+        (name: "falloff", scale: 4, kind: Field(Smoothstep(660.0, 860.0, Add(Distance((1024.0, 1024.0)), Mul(FastNoise("coast"), Constant(150.0)))))),
+        (name: "base", scale: 4, kind: Field(Sub(
+            Mul(Input("landmass"), Constant(1.6)),
+            Add(Constant(0.5), Mul(Input("falloff"), Constant(1.2))),
+        ))),
+        // Where mountain ranges run, and their ridges, sharpened by a power.
+        (name: "ranges", scale: 4, kind: Field(Smoothstep(0.55, 0.8, FastNoise("ranges")))),
+        // How much of a range is massif, 0 to 1: a few patches, blended in over a broad rim. The
+        // ridges read only the noise they need outside the rims.
+        (name: "massif", scale: 4, kind: Field(Smoothstep(0.3, 0.5, FastNoise("massifs")))),
+        (name: "ridges", kind: Field(Select(
+            when: Greater(Input("massif"), Constant(0.0)),
+            then: Select(
+                when: Less(Input("massif"), Constant(1.0)),
+                then: Add(
+                    Mul(Pow(Remap(FastNoise("ridges"), (-1.0, 1.0), (0.0, 1.0)), 1.5), Sub(Constant(1.0), Input("massif"))),
+                    Mul(Pow(Remap(FastNoise("steep_ridges"), (-1.0, 1.0), (0.0, 1.0)), 1.5), Input("massif")),
+                ),
+                otherwise: Pow(Remap(FastNoise("steep_ridges"), (-1.0, 1.0), (0.0, 1.0)), 1.5),
+            ),
+            otherwise: Pow(Remap(FastNoise("ridges"), (-1.0, 1.0), (0.0, 1.0)), 1.5),
+        ))),
+        (name: "hills", kind: Field(Remap(FastNoise("hills"), (-1.0, 1.0), (0.0, 1.0)))),
+        // Plateaus lifted a score of cells, with steep rims, which give the highlands off the ranges.
+        (name: "plateaus", scale: 4, kind: Field(Mul(Smoothstep(0.3, 0.42, FastNoise("plateaus")), Constant(22.0)))),
+        // The height before biomes: the landmass scaled to cells, and on land the ranges' ridges,
+        // the plateaus and hills, worn by the drainage of the coarse height below.
+        (name: "uplift", kind: Field(Add(
+            Add(
+                Mul(Input("base"), Constant(40.0)),
+                Mul(
+                    Clamp(Mul(Input("base"), Constant(8.0)), 0.0, 1.0),
+                    Add(
+                        Add(Mul(Mul(Input("ranges"), Input("ridges")), Constant(95.0)), Input("plateaus")),
+                        Mul(Sub(Input("hills"), Constant(0.5)), Constant(8.0)),
+                    ),
+                ),
+            ),
+            Sub(Input("drained"), Input("coarse_uplift")),
+        ))),
+        // Gullies cut down the ranges' flanks, branching as they run; the lowlands' gentler slopes
+        // keep their shape. Shores and the sea floor are laid down, not cut, so the gullies blend
+        // in from the waterline to 5 cells up. The lattice is named, so the far ground's coarse
+        // erosion follows the first octaves.
+        (name: "eroded", kind: Erode(input: "uplift", spacing: 40.0, octaves: 6, depth: 6.0, slope: 0.8, smooth: 4, name: Some("gullies"))),
+        (name: "height", kind: Field(Add(
+            Input("uplift"),
+            Mul(Sub(Input("eroded"), Input("uplift")), Clamp(Mul(Input("uplift"), Constant(0.2)), 0.0, 1.0)),
+        ))),
+        // The height a view of the continent out to 2 km stands on beyond the near ground, which an
+        // engine draws its far ground from (docs/reference/packs.md, "Far ground"): the height's
+        // terms at the coarse columns, the ridges sampled there and the hills left out, drained, eroded by
+        // the near ground's first two octaves of gullies from the same named lattice, and above 70
+        // cells the peaks raised as their biomes raise them.
+        (name: "coarse_ridges", scale: 4, kind: Field(Select(
+            when: Greater(Input("massif"), Constant(0.0)),
+            then: Select(
+                when: Less(Input("massif"), Constant(1.0)),
+                then: Add(
+                    Mul(Pow(Remap(FastNoise("ridges"), (-1.0, 1.0), (0.0, 1.0)), 1.5), Sub(Constant(1.0), Input("massif"))),
+                    Mul(Pow(Remap(FastNoise("steep_ridges"), (-1.0, 1.0), (0.0, 1.0)), 1.5), Input("massif")),
+                ),
+                otherwise: Pow(Remap(FastNoise("steep_ridges"), (-1.0, 1.0), (0.0, 1.0)), 1.5),
+            ),
+            otherwise: Pow(Remap(FastNoise("ridges"), (-1.0, 1.0), (0.0, 1.0)), 1.5),
+        ))),
+        (name: "coarse_uplift", scale: 4, kind: Field(Add(
+            Mul(Input("base"), Constant(40.0)),
+            Mul(
+                Clamp(Mul(Input("base"), Constant(8.0)), 0.0, 1.0),
+                Add(Mul(Mul(Input("ranges"), Input("coarse_ridges")), Constant(95.0)), Input("plateaus")),
+            ),
+        ))),
+        // The continent drained by droplets of water as one region at the coarse scale, a pass
+        // over its whole map (docs/reference/packs.md, "Droplets"): valleys that join as they
+        // descend to the sea, and fans where they leave the ranges. The near ground takes the
+        // change, so its rivers and gullies follow the drainage.
+        (name: "drained", scale: 4, kind: Droplets(height: "coarse_uplift", region: 64)),
+        // The same droplets' water, for the ground's wetness along the lines they drain by and the
+        // willows that follow them.
+        (name: "flow", scale: 4, kind: Droplets(height: "coarse_uplift", region: 64, gives: Flow)),
+        (name: "coarse_eroded", scale: 4, kind: Erode(input: "drained", spacing: 40.0, octaves: 2, depth: 6.0, slope: 0.8, smooth: 1, name: Some("gullies"))),
+        (name: "coarse_height", scale: 4, kind: Field(Add(
+            Input("drained"),
+            Mul(Sub(Input("coarse_eroded"), Input("drained")), Clamp(Mul(Input("drained"), Constant(0.2)), 0.0, 1.0)),
+        ))),
+        (name: "far_height", scale: 4, kind: Field(Max(
+            Input("coarse_height"),
+            Add(Constant(70.0), Mul(Sub(Input("coarse_height"), Constant(70.0)), Constant(1.7))),
+        ))),
+        // Temperature: warm in the south, cold in the north, with a noise of a fifth either way,
+        // and colder higher up.
+        (name: "temperature", kind: Field(Sub(
+            Add(
+                Remap(Y, (400.0, 1720.0), (1.05, 0.0)),
+                Mul(Sub(Noise(frequency: 0.002, octaves: 3, name: Some("heat")), Constant(0.5)), Constant(0.4)),
+            ),
+            Mul(Max(Input("height"), Constant(0.0)), Constant(0.003)),
+        ))),
+        // 0 to 1: how wet the ground is along the lines the continent drains by, from where about a
+        // tenth of its land's water runs over a column to where a hundredth does, for the ground
+        // shader's wetness channel and the willows.
+        (name: "wet", kind: Field(Clamp(Remap(Input("flow"), (60.0, 200.0), (0.0, 1.0)), 0.0, 1.0))),
+        (name: "moisture", scale: 4, kind: Field(Clamp(Remap(Noise(frequency: 0.0025, octaves: 4, name: Some("moisture")), (0.3, 0.7), (0.0, 1.0)), 0.0, 1.0))),
+        // Fifty biomes: the oceans and coasts by height, the peaks by height and temperature, and
+        // below them five bands of temperature by four of moisture, in the lowlands and the
+        // highlands. First match wins.
+        (name: "biome", kind: Rules(
+            rules: [
+                (category: "deep_ocean", when: [Less(Input("height"), Constant(-15.0))]),
+                (category: "ocean", when: [Less(Input("height"), Constant(-4.0))]),
+                (category: "shallows", when: [Less(Input("height"), Constant(0.0))]),
+                (category: "shingle", when: [Less(Input("height"), Constant(1.5)), Less(Input("temperature"), Constant(0.35))]),
+                (category: "beach", when: [Less(Input("height"), Constant(1.5))]),
+                (category: "glacier", when: [Less(Input("temperature"), Constant(0.02))]),
+                (category: "ice_peaks", when: [Greater(Input("height"), Constant(70.0)), Less(Input("temperature"), Constant(0.35))]),
+                (category: "snow_peaks", when: [Greater(Input("height"), Constant(70.0))]),
+                (category: "alpine_meadow", when: [Greater(Input("height"), Constant(50.0)), Greater(Input("moisture"), Constant(0.5))]),
+                (category: "scree", when: [Greater(Input("height"), Constant(50.0))]),
+
+                (category: "polar_desert", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "tundra", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "bog_tundra", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "frost_marsh", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.2))]),
+                (category: "cold_steppe", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "taiga", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "spruce_forest", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "muskeg", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.4))]),
+                (category: "prairie", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "meadow", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "broadleaf_forest", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "fen", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.6))]),
+                (category: "shrubland", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "savanna", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "mixed_woodland", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "swamp", when: [Less(Input("height"), Constant(25.0)), Less(Input("temperature"), Constant(0.8))]),
+                (category: "desert", when: [Less(Input("height"), Constant(25.0)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "dry_scrub", when: [Less(Input("height"), Constant(25.0)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "rainforest", when: [Less(Input("height"), Constant(25.0)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "mangrove", when: [Less(Input("height"), Constant(25.0))]),
+
+                (category: "rock_plateau", when: [Less(Input("temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "lichen_highland", when: [Less(Input("temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "alpine_tundra", when: [Less(Input("temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "cold_mire", when: [Less(Input("temperature"), Constant(0.2))]),
+                (category: "upland_steppe", when: [Less(Input("temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "pine_highland", when: [Less(Input("temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "fir_highland", when: [Less(Input("temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "upland_mire", when: [Less(Input("temperature"), Constant(0.4))]),
+                (category: "upland_heath", when: [Less(Input("temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "hill_pasture", when: [Less(Input("temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "oak_hills", when: [Less(Input("temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "upland_bog", when: [Less(Input("temperature"), Constant(0.6))]),
+                (category: "mesa", when: [Less(Input("temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "chaparral", when: [Less(Input("temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "cloud_forest", when: [Less(Input("temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "highland_marsh", when: [Less(Input("temperature"), Constant(0.8))]),
+                (category: "badlands", when: [Less(Input("moisture"), Constant(0.3))]),
+                (category: "thorn_highland", when: [Less(Input("moisture"), Constant(0.5))]),
+                (category: "jungle_hills", when: [Less(Input("moisture"), Constant(0.7))]),
+            ],
+            otherwise: "highland_swamp",
+        )),
+        // The far ground's biomes beyond the near ground: the biome stage's rules over the coarse
+        // height and a coarse temperature, so the far ground is coloured as the ground it stands
+        // for (tests/continent.rs checks the two name the same categories in the same order).
+        (name: "far_temperature", scale: 4, kind: Field(Sub(
+            Add(
+                Remap(Y, (400.0, 1720.0), (1.05, 0.0)),
+                Mul(Sub(Noise(frequency: 0.002, octaves: 3, name: Some("heat")), Constant(0.5)), Constant(0.4)),
+            ),
+            Mul(Max(Input("coarse_height"), Constant(0.0)), Constant(0.003)),
+        ))),
+        (name: "far_biome", scale: 4, kind: Rules(
+            rules: [
+                (category: "deep_ocean", when: [Less(Input("coarse_height"), Constant(-15.0))]),
+                (category: "ocean", when: [Less(Input("coarse_height"), Constant(-4.0))]),
+                (category: "shallows", when: [Less(Input("coarse_height"), Constant(0.0))]),
+                (category: "shingle", when: [Less(Input("coarse_height"), Constant(1.5)), Less(Input("far_temperature"), Constant(0.35))]),
+                (category: "beach", when: [Less(Input("coarse_height"), Constant(1.5))]),
+                (category: "glacier", when: [Less(Input("far_temperature"), Constant(0.02))]),
+                (category: "ice_peaks", when: [Greater(Input("coarse_height"), Constant(70.0)), Less(Input("far_temperature"), Constant(0.35))]),
+                (category: "snow_peaks", when: [Greater(Input("coarse_height"), Constant(70.0))]),
+                (category: "alpine_meadow", when: [Greater(Input("coarse_height"), Constant(50.0)), Greater(Input("moisture"), Constant(0.5))]),
+                (category: "scree", when: [Greater(Input("coarse_height"), Constant(50.0))]),
+
+                (category: "polar_desert", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "tundra", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "bog_tundra", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "frost_marsh", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.2))]),
+                (category: "cold_steppe", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "taiga", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "spruce_forest", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "muskeg", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.4))]),
+                (category: "prairie", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "meadow", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "broadleaf_forest", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "fen", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.6))]),
+                (category: "shrubland", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "savanna", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "mixed_woodland", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "swamp", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("far_temperature"), Constant(0.8))]),
+                (category: "desert", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "dry_scrub", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "rainforest", when: [Less(Input("coarse_height"), Constant(25.0)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "mangrove", when: [Less(Input("coarse_height"), Constant(25.0))]),
+
+                (category: "rock_plateau", when: [Less(Input("far_temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "lichen_highland", when: [Less(Input("far_temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "alpine_tundra", when: [Less(Input("far_temperature"), Constant(0.2)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "cold_mire", when: [Less(Input("far_temperature"), Constant(0.2))]),
+                (category: "upland_steppe", when: [Less(Input("far_temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "pine_highland", when: [Less(Input("far_temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "fir_highland", when: [Less(Input("far_temperature"), Constant(0.4)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "upland_mire", when: [Less(Input("far_temperature"), Constant(0.4))]),
+                (category: "upland_heath", when: [Less(Input("far_temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "hill_pasture", when: [Less(Input("far_temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "oak_hills", when: [Less(Input("far_temperature"), Constant(0.6)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "upland_bog", when: [Less(Input("far_temperature"), Constant(0.6))]),
+                (category: "mesa", when: [Less(Input("far_temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.3))]),
+                (category: "chaparral", when: [Less(Input("far_temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.5))]),
+                (category: "cloud_forest", when: [Less(Input("far_temperature"), Constant(0.8)), Less(Input("moisture"), Constant(0.7))]),
+                (category: "highland_marsh", when: [Less(Input("far_temperature"), Constant(0.8))]),
+                (category: "badlands", when: [Less(Input("moisture"), Constant(0.3))]),
+                (category: "thorn_highland", when: [Less(Input("moisture"), Constant(0.5))]),
+                (category: "jungle_hills", when: [Less(Input("moisture"), Constant(0.7))]),
+            ],
+            otherwise: "highland_swamp",
+        )),
+        // Each biome's own ground, blended over four cells where biomes meet: the oceans deepen,
+        // the peaks rise, wetlands lie nearly flat, mesas and badlands rise in terraces, and
+        // deserts in dunes.
+        (name: "dunes", kind: Field(Mul(Sin(Add(Mul(X, Constant(0.09)), Mul(Noise(frequency: 0.01, octaves: 2, name: Some("dunes")), Constant(6.0)))), Constant(1.5)))),
+        (name: "terrain", kind: Field(Match(
+            input: "biome",
+            cases: [
+                ("deep_ocean", Mul(Input("height"), Constant(1.6))),
+                ("ocean", Mul(Input("height"), Constant(1.3))),
+                // Raised by how much of the mountain stands above 70 cells, its coarse height, not by
+                // each column's own, so a peak grows taller without its slopes growing steeper.
+                ("ice_peaks", Add(Input("height"), Mul(Max(Sub(Input("coarse_height"), Constant(70.0)), Constant(0.0)), Constant(0.8)))),
+                ("snow_peaks", Add(Input("height"), Mul(Max(Sub(Input("coarse_height"), Constant(70.0)), Constant(0.0)), Constant(0.6)))),
+                ("scree", Add(Input("height"), Mul(Input("ridges"), Constant(4.0)))),
+                ("frost_marsh", Add(Constant(2.0), Mul(Sub(Input("height"), Constant(2.0)), Constant(0.3)))),
+                ("muskeg", Add(Constant(2.0), Mul(Sub(Input("height"), Constant(2.0)), Constant(0.3)))),
+                ("fen", Add(Constant(2.0), Mul(Sub(Input("height"), Constant(2.0)), Constant(0.3)))),
+                ("swamp", Add(Constant(1.5), Mul(Sub(Input("height"), Constant(1.5)), Constant(0.2)))),
+                ("mangrove", Add(Constant(1.0), Mul(Sub(Input("height"), Constant(1.0)), Constant(0.15)))),
+                ("desert", Add(Input("height"), Input("dunes"))),
+                ("mesa", Mul(Floor(Mul(Input("height"), Constant(0.2))), Constant(5.0))),
+                ("badlands", Add(Mul(Floor(Mul(Input("height"), Constant(0.33))), Constant(3.0)), Mul(Input("ridges"), Constant(2.0)))),
+                ("upland_mire", Add(Constant(26.0), Mul(Sub(Input("height"), Constant(26.0)), Constant(0.4)))),
+                ("upland_bog", Add(Constant(26.0), Mul(Sub(Input("height"), Constant(26.0)), Constant(0.4)))),
+                ("highland_marsh", Add(Constant(26.0), Mul(Sub(Input("height"), Constant(26.0)), Constant(0.4)))),
+            ],
+            otherwise: Input("height"),
+            blend: 4,
+        ))),
+        // Lakes in the terrain's hollows, and rivers from the high ground,
+        // in regions of 64 chunks, carved into the terrain. The rivers run on through lakes and
+        // hollows to the sea or their region's edge, following the drainage's valleys.
+        (name: "lakes", kind: Lakes(height: "terrain", region: 64, min_columns: 12)),
+        (name: "rivers", kind: Rivers(height: "terrain", region: 64, sources: 6, width: (0.8, 3.0), step: 2, through_lakes: true)),
+        (name: "carved", kind: Apply(height: "terrain", curves: "rivers", max_radius: 3, blend: 2,
+            profile: Carve(0.8))),
+        // The lakes' and rivers' water an engine draws (docs/reference/packs.md, "Water surfaces"):
+        // the lakes where they stand above the terrain, and the rivers' water half a cell above
+        // their beds, carved with the beds' blend so it meets the banks.
+        (name: "river_water", kind: Apply(height: "terrain", curves: "rivers", max_radius: 3, blend: 2,
+            profile: Carve(0.3))),
+        (name: "water", kind: Field(Max(
+            Select(
+                when: Greater(Input("lakes"), Add(Input("terrain"), Constant(0.05))),
+                then: Input("lakes"),
+                otherwise: Constant(-1000.0),
+            ),
+            Input("river_water"),
+        ))),
+        // How uneven the ground is, and where each biome ends, for what is placed on it.
+        (name: "roughness", kind: Delta(input: "terrain", radius: 2)),
+        (name: "biome_area", kind: Area(input: "biome", distance: 4)),
+        // The location table: 33 kinds in every region of 64 chunks, each in the biomes it belongs
+        // to, on ground gentle enough and above the sea, with a quota and a distance from its own
+        // kind. The larger and rarer first: towns and castles before farmsteads and camps.
+        (name: "places", persist: Frozen, kind: Locations(height: "carved", region: 64, kinds: [
+            (name: "market_town", priority: 20, quota: 1, size: 6, tries: 200, when: [
+                Greater(Is("biome", ["meadow", "prairie", "broadleaf_forest", "hill_pasture", "mixed_woodland", "savanna"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(2.0)), Greater(Input("carved"), Constant(2.0))]),
+            (name: "harbour_town", priority: 19, quota: 1, size: 4, tries: 200, when: [
+                Greater(Is("biome", ["beach", "shingle"]), Constant(0.5)), Less(Input("roughness"), Constant(2.5))]),
+            (name: "castle", priority: 18, quota: 1, size: 4, tries: 120, when: [
+                Greater(Is("biome", ["hill_pasture", "oak_hills", "upland_heath", "chaparral"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(3.0))]),
+            (name: "monastery", priority: 17, quota: 1, size: 4, tries: 120, when: [
+                Greater(Is("biome", ["alpine_meadow", "cloud_forest", "fir_highland"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(3.0))]),
+            (name: "frost_fort", priority: 16, quota: 1, size: 4, tries: 120, when: [
+                Greater(Is("biome", ["tundra", "polar_desert", "lichen_highland", "rock_plateau"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(3.0))]),
+            (name: "jungle_ziggurat", priority: 15, quota: 1, size: 4, tries: 120, when: [
+                Greater(Is("biome", ["rainforest", "jungle_hills"]), Constant(0.5))]),
+            (name: "desert_ruins", priority: 14, quota: 1, size: 4, tries: 120, when: [
+                Greater(Is("biome", ["desert", "badlands", "dry_scrub"]), Constant(0.5))]),
+            (name: "cliff_dwelling", priority: 13, quota: 2, size: 2, apart: 96.0, tries: 120, when: [
+                Greater(Is("biome", ["mesa", "badlands"]), Constant(0.5))]),
+            (name: "fishing_village", priority: 12, quota: 3, apart: 128.0, tries: 120, when: [
+                Greater(Is("biome", ["beach", "shingle", "mangrove"]), Constant(0.5))]),
+            (name: "stilt_village", priority: 11, quota: 2, apart: 128.0, tries: 120, when: [
+                Greater(Is("biome", ["fen", "swamp", "mangrove", "highland_marsh"]), Constant(0.5))]),
+            (name: "hamlet", priority: 10, quota: 4, apart: 96.0, tries: 120, when: [
+                Greater(Is("biome", ["meadow", "prairie", "broadleaf_forest", "taiga", "savanna", "mixed_woodland", "hill_pasture"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(2.5)), Greater(Input("carved"), Constant(1.5))]),
+            (name: "nomad_camp", priority: 9, quota: 2, apart: 128.0, tries: 80, when: [
+                Greater(Is("biome", ["cold_steppe", "upland_steppe", "prairie", "savanna"]), Constant(0.5))]),
+            (name: "caravanserai", priority: 9, quota: 1, tries: 80, when: [
+                Greater(Is("biome", ["desert", "dry_scrub", "savanna", "shrubland"]), Constant(0.5))]),
+            (name: "oasis", priority: 9, quota: 2, apart: 160.0, tries: 80, when: [
+                Greater(Is("biome", ["desert"]), Constant(0.5)), Greater(Is("biome_area", ["median"]), Constant(0.5))]),
+            (name: "watchtower", priority: 8, quota: 3, apart: 128.0, tries: 80, when: [
+                Greater(Is("biome", ["hill_pasture", "upland_heath", "pine_highland", "upland_steppe", "chaparral"]), Constant(0.5))]),
+            (name: "lighthouse", priority: 8, quota: 2, apart: 200.0, tries: 80, when: [
+                Greater(Is("biome", ["shingle", "beach"]), Constant(0.5)), Greater(Is("biome_area", ["edge"]), Constant(0.5))]),
+            (name: "mine_entrance", priority: 8, quota: 3, size: 3, apart: 96.0, tries: 80, when: [
+                Greater(Is("biome", ["scree", "rock_plateau", "mesa", "pine_highland"]), Constant(0.5))]),
+            (name: "quarry", priority: 7, quota: 2, apart: 128.0, tries: 80, when: [
+                Greater(Is("biome", ["rock_plateau", "mesa", "scree", "upland_heath"]), Constant(0.5))]),
+            (name: "farmstead", priority: 7, quota: 6, apart: 64.0, tries: 120, when: [
+                Greater(Is("biome", ["meadow", "prairie", "hill_pasture", "savanna", "mixed_woodland"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(2.0))]),
+            (name: "mill", priority: 7, quota: 2, apart: 128.0, tries: 80, when: [
+                Greater(Is("biome", ["meadow", "prairie", "hill_pasture", "fen"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(2.0))]),
+            (name: "hunters_lodge", priority: 6, quota: 3, apart: 96.0, tries: 80, when: [
+                Greater(Is("biome", ["taiga", "spruce_forest", "pine_highland", "fir_highland"]), Constant(0.5))]),
+            (name: "woodcutter_camp", priority: 6, quota: 3, apart: 96.0, tries: 80, when: [
+                Greater(Is("biome", ["broadleaf_forest", "spruce_forest", "mixed_woodland", "oak_hills"]), Constant(0.5))]),
+            (name: "druid_circle", priority: 5, quota: 1, tries: 80, when: [
+                Greater(Is("biome", ["oak_hills", "broadleaf_forest"]), Constant(0.5)), Greater(Is("biome_area", ["median"]), Constant(0.5))]),
+            (name: "standing_stones", priority: 5, quota: 2, apart: 160.0, tries: 80, when: [
+                Greater(Is("biome", ["upland_heath", "tundra", "lichen_highland", "hill_pasture"]), Constant(0.5))]),
+            (name: "barrow", priority: 5, quota: 3, apart: 96.0, tries: 80, when: [
+                Greater(Is("biome", ["tundra", "bog_tundra", "upland_heath", "cold_steppe"]), Constant(0.5))]),
+            (name: "ice_shrine", priority: 5, quota: 1, tries: 80, when: [
+                Greater(Is("biome", ["glacier", "ice_peaks"]), Constant(0.5))]),
+            (name: "sunken_temple", priority: 5, quota: 1, size: 3, tries: 80, when: [
+                Greater(Is("biome", ["swamp", "mangrove", "fen", "muskeg"]), Constant(0.5))]),
+            (name: "witch_hut", priority: 4, quota: 2, apart: 160.0, tries: 80, when: [
+                Greater(Is("biome", ["bog_tundra", "muskeg", "upland_bog", "cold_mire", "upland_mire", "frost_marsh"]), Constant(0.5))]),
+            (name: "hot_spring", priority: 4, quota: 1, tries: 80, when: [
+                Greater(Is("biome", ["cloud_forest", "alpine_meadow", "scree"]), Constant(0.5))]),
+            (name: "shipwreck", priority: 4, quota: 2, apart: 200.0, tries: 80, when: [
+                Greater(Is("biome", ["beach", "shingle", "shallows"]), Constant(0.5))]),
+            (name: "bandit_camp", priority: 3, quota: 2, apart: 160.0, tries: 80, when: [
+                Greater(Is("biome", ["chaparral", "shrubland", "dry_scrub", "thorn_highland", "savanna"]), Constant(0.5))]),
+            (name: "ruined_keep", priority: 3, quota: 2, apart: 160.0, tries: 80, when: [
+                Greater(Is("biome", ["hill_pasture", "upland_heath", "oak_hills", "upland_bog"]), Constant(0.5))]),
+            (name: "crypt", priority: 2, quota: 3, size: 4, apart: 128.0, tries: 120, when: [
+                Greater(Input("carved"), Constant(2.0)), Less(Input("roughness"), Constant(4.0))]),
+        ])),
+        // The ground levelled over every place and blended back over four cells around it.
+        (name: "flattened", kind: Flatten(height: "carved", sites: "places", blend: 4)),
+        // The history's settlements, each a site of two to six chunks a side where its row puts
+        // it, levelled into the ground over six cells around it.
+        (name: "settlements", kind: TableSites(table: "settlements", height: "flattened", at: ("x", "y"), size: "size", max_size: 6)),
+        (name: "settled", kind: Flatten(height: "flattened", sites: "settlements", blend: 6)),
+        // Roads joining the places of each region of 64 chunks, round the ridges and never through
+        // the sea or a lake, levelled across their width into the ground a player walks.
+        (name: "roads", kind: Network(sites: "places", height: "settled", region: 64, width: 1.5, climb: 4.0, dry: Some(0.5))),
+        (name: "ground", kind: Apply(height: "settled", curves: "roads", max_radius: 2, blend: 2, profile: Level)),
+        // Rocks placed first, which trees and shrubs give way to.
+        // Debris shed by steep ground gathers at its foot (docs/reference/packs.md, "Talus"), at
+        // about 35 degrees for columns twice as wide as a cell of height is tall; where it lies half
+        // a cell deep or more, boulders stand, the scree at the foot of every steep slope.
+        (name: "weathered", kind: Talus(height: "height", region: 8, slope: 1.4, passes: 20, fade: 8)),
+        (name: "debris", kind: Field(Max(Sub(Input("weathered"), Input("height")), Constant(0.0)))),
+        // How thick the boulders stand: sparse over the rocky biomes, and gathering where the debris
+        // lies deeper, as thick as it gets where it lies 2 cells deep.
+        (name: "boulder_density", kind: Field(Max(
+            Mul(Is("biome", ["scree", "rock_plateau", "upland_heath", "lichen_highland", "alpine_tundra", "badlands", "mesa"]), Constant(0.12)),
+            Clamp(Remap(Input("debris"), (0.5, 2.0), (0.1, 1.0)), 0.0, 1.0),
+        ))),
+        (name: "boulders", kind: Scatter(kind: "boulder", height: "ground", spacing: 4, count: (1, 2), apart: 3, density: Some("boulder_density"), scale: (0.7, 1.8), tilt: (0.0, 20.0), align: 0.5, avoid: Some(("places", 2)), when: [Greater(Max(Is("biome", ["scree", "rock_plateau", "upland_heath", "lichen_highland", "alpine_tundra", "badlands", "mesa"]), Input("debris")), Constant(0.5))])),
+        (name: "stone_piles", kind: Scatter(kind: "stone_pile", height: "ground", spacing: 10, chance: 0.6, apart: 5, scale: (0.8, 1.3), avoid: Some(("places", 2)), when: [Greater(Is("biome", ["hill_pasture", "upland_steppe", "cold_steppe", "tundra"]), Constant(0.5))])),
+        (name: "tide_rocks", kind: Scatter(kind: "tide_rock", height: "ground", spacing: 8, apart: 4, scale: (0.6, 1.6), tilt: (0.0, 15.0), when: [Greater(Is("biome", ["shingle", "shallows"]), Constant(0.5))])),
+        (name: "ice_blocks", kind: Scatter(kind: "ice_block", height: "ground", spacing: 10, count: (1, 2), apart: 5, scale: (0.8, 2.0), tilt: (0.0, 25.0), when: [Greater(Is("biome", ["glacier", "ice_peaks"]), Constant(0.5))])),
+        // Trees by biome, clear of the towns, on ground gentle enough.
+        (name: "oaks", kind: Scatter(kind: "oak", height: "ground", spacing: 8, count: (1, 2), apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["broadleaf_forest", "oak_hills", "mixed_woodland"]), Constant(0.5))])),
+        (name: "beeches", kind: Scatter(kind: "beech", height: "ground", spacing: 8, count: (1, 2), apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["broadleaf_forest"]), Constant(0.5))])),
+        (name: "birch_groves", kind: Scatter(kind: "birch", height: "ground", spacing: 20, count: (1, 1), chance: 0.7, apart: 4, max_slope: Some(1.2), group: Some((size: (3, 6), radius: 4.0)), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["meadow", "hill_pasture", "taiga"]), Constant(0.5))])),
+        (name: "pines", kind: Scatter(kind: "pine", height: "ground", spacing: 7, count: (1, 2), apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["pine_highland", "taiga", "upland_steppe"]), Constant(0.5))])),
+        (name: "spruces", kind: Scatter(kind: "spruce", height: "ground", spacing: 6, count: (1, 2), apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["spruce_forest", "fir_highland", "taiga"]), Constant(0.5))])),
+        (name: "firs", kind: Scatter(kind: "fir", height: "ground", spacing: 7, count: (1, 2), apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["fir_highland", "alpine_meadow"]), Constant(0.5))])),
+        (name: "larches", kind: Scatter(kind: "larch", height: "ground", spacing: 9, count: (1, 2), chance: 0.6, apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["taiga", "cold_steppe", "lichen_highland"]), Constant(0.5))])),
+        (name: "willows", kind: Scatter(kind: "willow", height: "ground", spacing: 9, count: (1, 2), apart: 4, max_slope: Some(0.5), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Max(Is("biome", ["fen", "swamp", "muskeg", "upland_bog"]), Input("wet")), Constant(0.5))])),
+        (name: "cypresses", kind: Scatter(kind: "cypress", height: "ground", spacing: 8, count: (1, 2), apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["swamp", "mangrove", "highland_marsh"]), Constant(0.5))])),
+        (name: "mangrove_trees", kind: Scatter(kind: "mangrove_tree", height: "ground", spacing: 5, count: (1, 2), apart: 3, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["mangrove"]), Constant(0.5))])),
+        (name: "palms", kind: Scatter(kind: "palm", height: "ground", spacing: 9, count: (1, 2), chance: 0.6, apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["beach", "rainforest"]), Constant(0.5))])),
+        (name: "date_palms", kind: Scatter(kind: "date_palm", height: "ground", spacing: 14, count: (1, 2), chance: 0.5, apart: 4, max_slope: Some(1.2), group: Some((size: (2, 5), radius: 3.0)), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["desert", "dry_scrub"]), Constant(0.5)), Greater(Is("biome_area", ["median"]), Constant(0.5))])),
+        (name: "acacias", kind: Scatter(kind: "acacia", height: "ground", spacing: 14, count: (1, 2), chance: 0.7, apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["savanna", "dry_scrub"]), Constant(0.5))])),
+        (name: "baobabs", kind: Scatter(kind: "baobab", height: "ground", spacing: 28, count: (1, 2), chance: 0.4, apart: 10, max_slope: Some(1.2), scale: (1.0, 1.6), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["savanna", "dry_scrub"]), Constant(0.5))])),
+        (name: "jungle_giants", kind: Scatter(kind: "jungle_giant", height: "ground", spacing: 9, count: (1, 2), apart: 5, max_slope: Some(1.2), scale: (1.0, 1.6), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["rainforest", "jungle_hills"]), Constant(0.5))])),
+        (name: "cloud_trees", kind: Scatter(kind: "cloud_tree", height: "ground", spacing: 8, count: (1, 2), apart: 4, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["cloud_forest"]), Constant(0.5))])),
+        (name: "tree_ferns", kind: Scatter(kind: "tree_fern", height: "ground", spacing: 6, count: (1, 2), apart: 3, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["cloud_forest", "rainforest"]), Constant(0.5))])),
+        (name: "bamboo_stands", kind: Scatter(kind: "bamboo", height: "ground", spacing: 16, count: (1, 1), apart: 4, max_slope: Some(1.2), group: Some((size: (4, 9), radius: 3.0)), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["jungle_hills", "rainforest"]), Constant(0.5))])),
+        (name: "bottle_trees", kind: Scatter(kind: "bottle_tree", height: "ground", spacing: 20, count: (1, 2), chance: 0.5, apart: 8, max_slope: Some(1.2), scale: (0.8, 1.3), tilt: (0.0, 4.0), avoid: Some(("settlements", 2)), block: [("boulders", 2.0)], when: [Greater(Is("biome", ["dry_scrub", "thorn_highland"]), Constant(0.5))])),
+        // Shrubs, giving way to the trees and rocks.
+        (name: "hazels", kind: Scatter(kind: "hazel", height: "ground", spacing: 5, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["broadleaf_forest", "mixed_woodland", "meadow"]), Constant(0.5))])),
+        (name: "brambles", kind: Scatter(kind: "bramble", height: "ground", spacing: 4, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["broadleaf_forest", "hill_pasture", "oak_hills"]), Constant(0.5))])),
+        (name: "junipers", kind: Scatter(kind: "juniper", height: "ground", spacing: 5, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["upland_heath", "chaparral", "pine_highland"]), Constant(0.5))])),
+        (name: "heather_bushes", kind: Scatter(kind: "heather_bush", height: "ground", spacing: 3, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["upland_heath", "alpine_tundra"]), Constant(0.5))])),
+        (name: "sagebrush", kind: Scatter(kind: "sagebrush", height: "ground", spacing: 4, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["cold_steppe", "shrubland", "upland_steppe"]), Constant(0.5))])),
+        (name: "creosote_bushes", kind: Scatter(kind: "creosote", height: "ground", spacing: 6, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["desert", "dry_scrub"]), Constant(0.5))])),
+        (name: "fern_clumps", kind: Scatter(kind: "fern_clump", height: "ground", spacing: 3, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["rainforest", "broadleaf_forest", "spruce_forest"]), Constant(0.5))])),
+        (name: "bog_myrtles", kind: Scatter(kind: "bog_myrtle", height: "ground", spacing: 4, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["fen", "bog_tundra", "upland_bog", "cold_mire"]), Constant(0.5))])),
+        (name: "dwarf_willows", kind: Scatter(kind: "dwarf_willow", height: "ground", spacing: 4, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["tundra", "lichen_highland", "alpine_tundra"]), Constant(0.5))])),
+        (name: "thornbushes", kind: Scatter(kind: "thornbush", height: "ground", spacing: 5, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["thorn_highland", "savanna", "chaparral"]), Constant(0.5))])),
+        (name: "berry_bushes", kind: Scatter(kind: "berry_bush", height: "ground", spacing: 6, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["mixed_woodland", "taiga", "meadow"]), Constant(0.5))])),
+        (name: "saltbushes", kind: Scatter(kind: "saltbush", height: "ground", spacing: 5, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["shingle", "beach"]), Constant(0.5))])),
+        (name: "agaves", kind: Scatter(kind: "agave", height: "ground", spacing: 7, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["mesa", "badlands", "desert"]), Constant(0.5))])),
+        (name: "cacti", kind: Scatter(kind: "cactus", height: "ground", spacing: 8, count: (1, 3), apart: 2, max_slope: Some(1.5), scale: (0.7, 1.2), tilt: (0.0, 8.0), avoid: Some(("settlements", 1)), block: [("boulders", 1.5), ("oaks", 1.5), ("pines", 1.5), ("spruces", 1.5)], when: [Greater(Is("biome", ["desert", "mesa", "dry_scrub"]), Constant(0.5))])),
+        // Ground cover and clutter, which a save never holds, and the logs, stumps and bones it does.
+        (name: "grass_tufts", persist: Ephemeral, kind: Scatter(kind: "grass_tuft", height: "ground", spacing: 2, count: (1, 3), scale: (0.6, 1.4), when: [Greater(Is("biome", ["meadow", "prairie", "hill_pasture", "savanna", "mixed_woodland"]), Constant(0.5))])),
+        (name: "tall_grass", persist: Ephemeral, kind: Scatter(kind: "tall_grass", height: "ground", spacing: 2, count: (1, 3), scale: (0.6, 1.4), when: [Greater(Is("biome", ["prairie", "savanna", "cold_steppe"]), Constant(0.5))])),
+        (name: "wildflowers", persist: Ephemeral, kind: Scatter(kind: "wildflower", height: "ground", spacing: 3, count: (1, 3), scale: (0.6, 1.4), when: [Greater(Is("biome", ["meadow", "hill_pasture", "alpine_meadow"]), Constant(0.5))])),
+        (name: "poppies", persist: Ephemeral, kind: Scatter(kind: "poppy", height: "ground", spacing: 5, count: (1, 3), chance: 0.5, group: Some((size: (3, 8), radius: 2.0)), scale: (0.6, 1.4), when: [Greater(Is("biome", ["meadow", "prairie"]), Constant(0.5))])),
+        (name: "lupines", persist: Ephemeral, kind: Scatter(kind: "lupine", height: "ground", spacing: 5, count: (1, 3), chance: 0.5, group: Some((size: (3, 8), radius: 2.0)), scale: (0.6, 1.4), when: [Greater(Is("biome", ["alpine_meadow", "hill_pasture"]), Constant(0.5))])),
+        (name: "cotton_grass", persist: Ephemeral, kind: Scatter(kind: "cotton_grass", height: "ground", spacing: 3, count: (1, 3), scale: (0.6, 1.4), when: [Greater(Is("biome", ["bog_tundra", "muskeg", "cold_mire"]), Constant(0.5))])),
+        (name: "moss_patches", persist: Ephemeral, kind: Scatter(kind: "moss_patch", height: "ground", spacing: 3, count: (1, 3), scale: (0.6, 1.4), when: [Greater(Is("biome", ["spruce_forest", "taiga", "cloud_forest"]), Constant(0.5))])),
+        (name: "lichen_patches", persist: Ephemeral, kind: Scatter(kind: "lichen_patch", height: "ground", spacing: 3, count: (1, 3), scale: (0.6, 1.4), when: [Greater(Is("biome", ["tundra", "lichen_highland", "polar_desert"]), Constant(0.5))])),
+        (name: "mushrooms", persist: Ephemeral, kind: Scatter(kind: "mushroom", height: "ground", spacing: 6, count: (1, 3), chance: 0.4, group: Some((size: (2, 6), radius: 1.5)), scale: (0.6, 1.4), when: [Greater(Is("biome", ["broadleaf_forest", "mixed_woodland", "spruce_forest"]), Constant(0.5))])),
+        (name: "dune_grass", persist: Ephemeral, kind: Scatter(kind: "dune_grass", height: "ground", spacing: 3, count: (1, 3), scale: (0.6, 1.4), when: [Greater(Is("biome", ["beach", "desert"]), Constant(0.5))])),
+        (name: "fallen_logs", kind: Scatter(kind: "fallen_log", height: "ground", spacing: 12, count: (1, 3), chance: 0.6, scale: (0.6, 1.4), tilt: (0.0, 5.0), when: [Greater(Is("biome", ["broadleaf_forest", "spruce_forest", "taiga"]), Constant(0.5))])),
+        (name: "stumps", kind: Scatter(kind: "stump", height: "ground", spacing: 10, count: (1, 3), chance: 0.5, scale: (0.6, 1.4), when: [Greater(Is("biome", ["broadleaf_forest", "mixed_woodland", "taiga"]), Constant(0.5))])),
+        (name: "driftwood", kind: Scatter(kind: "driftwood", height: "ground", spacing: 10, count: (1, 3), chance: 0.6, scale: (0.6, 1.4), when: [Greater(Is("biome", ["beach", "shingle"]), Constant(0.5))])),
+        (name: "shells", persist: Ephemeral, kind: Scatter(kind: "shell", height: "ground", spacing: 4, count: (1, 3), scale: (0.6, 1.4), when: [Greater(Is("biome", ["beach"]), Constant(0.5))])),
+        (name: "bones", kind: Scatter(kind: "bones", height: "ground", spacing: 16, count: (1, 3), chance: 0.4, scale: (0.6, 1.4), when: [Greater(Is("biome", ["desert", "badlands", "polar_desert"]), Constant(0.5))])),
+        (name: "termite_mounds", kind: Scatter(kind: "termite_mound", height: "ground", spacing: 14, count: (1, 3), chance: 0.5, scale: (0.6, 1.4), when: [Greater(Is("biome", ["savanna", "dry_scrub"]), Constant(0.5))])),
+        (name: "snow_drifts", persist: Ephemeral, kind: Scatter(kind: "snow_drift", height: "ground", spacing: 6, count: (1, 3), scale: (0.6, 1.4), tilt: (0.0, 10.0), when: [Greater(Is("biome", ["tundra", "glacier", "polar_desert"]), Constant(0.5))])),
+        // In the water: reeds and cattails in the shallows of marshes and lakes, lilies floating, kelp and coral in the sea.
+        (name: "reeds", persist: Ephemeral, kind: Scatter(kind: "reed", height: "ground", spacing: 3, count: (1, 3), group: Some((size: (3, 7), radius: 1.5)), water: Some((depth: (0.0, 1.2))), when: [Greater(Is("biome", ["fen", "swamp", "mangrove", "muskeg", "beach", "meadow"]), Constant(0.5))])),
+        (name: "cattails", persist: Ephemeral, kind: Scatter(kind: "cattail", height: "ground", spacing: 4, count: (1, 2), water: Some((depth: (0.0, 0.8))), when: [Greater(Is("biome", ["fen", "swamp", "upland_bog", "highland_marsh"]), Constant(0.5))])),
+        (name: "lily_pads", persist: Ephemeral, kind: Scatter(kind: "lily_pad", height: "ground", spacing: 4, chance: 0.6, water: Some((depth: (0.3, 2.5), float: true)), when: [Greater(Is("biome", ["fen", "swamp", "highland_marsh", "meadow"]), Constant(0.5))])),
+        (name: "kelp", persist: Ephemeral, kind: Scatter(kind: "kelp", height: "ground", spacing: 4, count: (1, 2), scale: (0.8, 2.0), water: Some((depth: (2.0, 12.0))), when: [Greater(Is("biome", ["shallows", "ocean"]), Constant(0.5))])),
+        (name: "coral", kind: Scatter(kind: "coral", height: "ground", spacing: 6, chance: 0.6, scale: (0.6, 1.5), water: Some((depth: (1.0, 6.0))), when: [Greater(Is("biome", ["shallows"]), Constant(0.5))])),
+        // The buildings and dungeons of the larger places, each an Assemble stage of its own pieces.
+        // Burial vaults under each crypt: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "crypt_dungeon", persist: Frozen, kind: Assemble(sites: "places", kinds: ["crypt"], start: "crypt_entry", lift: -24.0,
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "crypt_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "crypt_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "crypt_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "crypt_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "crypt_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "crypt_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "crypt_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "crypt_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "crypt_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "crypt_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "ossuary", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "tomb", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "sarcophagus_hall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "chapel_of_bones", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "catacomb", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "reliquary", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "guardian_chamber", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "crypt_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "crypt_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // Galleries under each mine's head: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "mine_tunnels", persist: Frozen, kind: Assemble(sites: "places", kinds: ["mine_entrance"], start: "mine_entry", lift: -16.0,
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "mine_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "mine_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "mine_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "mine_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "mine_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "mine_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "mine_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "mine_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "mine_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "mine_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "ore_chamber", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "cart_depot", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "flooded_gallery", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "timbered_shaft", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "crystal_grotto", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "foremans_office", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "collapsed_seam", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "mine_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "mine_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // A keep and its baileys on each castle's site: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "castle_grounds", persist: Frozen, kind: Assemble(sites: "places", kinds: ["castle"], start: "castle_entry",
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "castle_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "castle_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "castle_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "castle_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "castle_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "castle_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "castle_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "castle_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "castle_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "castle_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "great_hall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "armoury", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "barracks", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "chapel", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "kitchen", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "stables", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "treasury", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "castle_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "castle_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // Cloisters and halls of each monastery: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "monastery_cloister", persist: Frozen, kind: Assemble(sites: "places", kinds: ["monastery"], start: "monastery_entry",
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "monastery_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "monastery_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "monastery_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "monastery_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "monastery_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "monastery_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "monastery_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "monastery_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "monastery_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "monastery_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "chapter_house", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "refectory", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "scriptorium", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "dormitory", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "herb_garden", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "bell_tower", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "infirmary", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "monastery_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "monastery_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // The market square and its guild halls: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "market_quarter", persist: Frozen, kind: Assemble(sites: "places", kinds: ["market_town"], start: "market_entry",
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "market_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "market_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "market_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "market_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "market_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "market_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "market_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "market_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "market_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "market_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "guildhall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "cloth_hall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "tavern", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "counting_house", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "smithy", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "bakehouse", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "town_well", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "market_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "market_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // Quays and warehouses of each harbour: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "harbour_front", persist: Frozen, kind: Assemble(sites: "places", kinds: ["harbour_town"], start: "harbour_entry",
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "harbour_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "harbour_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "harbour_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "harbour_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "harbour_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "harbour_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "harbour_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "harbour_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "harbour_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "harbour_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "warehouse", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "net_loft", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "customs_house", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "boatyard", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "fish_market", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "chandlery", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "harbour_masters_house", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "harbour_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "harbour_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // The longhalls behind each frost fort's palisade: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "frost_hold", persist: Frozen, kind: Assemble(sites: "places", kinds: ["frost_fort"], start: "frost_entry",
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "frost_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "frost_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "frost_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "frost_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "frost_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "frost_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "frost_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "frost_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "frost_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "frost_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "longhall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "smokehouse", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "ice_cellar", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "sled_shed", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "hearth_hall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "watch_platform", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "fur_store", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "frost_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "frost_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // The halls inside each ziggurat: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "ziggurat_halls", persist: Frozen, kind: Assemble(sites: "places", kinds: ["jungle_ziggurat"], start: "ziggurat_entry", lift: -8.0,
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "ziggurat_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "ziggurat_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "ziggurat_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "ziggurat_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "ziggurat_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "ziggurat_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "ziggurat_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "ziggurat_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "ziggurat_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "ziggurat_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "sun_court", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "offering_hall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "priests_cell", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "serpent_gallery", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "water_shrine", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "observatory", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "sealed_vault", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "ziggurat_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "ziggurat_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // Courts of each ruined city in the sand: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "ruined_courts", persist: Frozen, kind: Assemble(sites: "places", kinds: ["desert_ruins"], start: "ruined_entry",
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "ruined_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "ruined_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "ruined_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "ruined_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "ruined_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "ruined_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "ruined_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "ruined_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "ruined_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "ruined_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "broken_colonnade", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "sunken_court", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "fallen_palace", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "dry_cistern", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "gatehouse_ruin", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "buried_shrine", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "sand_filled_hall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "ruined_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "ruined_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // The flooded halls of each sunken temple: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "drowned_halls", persist: Frozen, kind: Assemble(sites: "places", kinds: ["sunken_temple"], start: "drowned_entry", lift: -6.0,
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "drowned_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "drowned_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "drowned_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "drowned_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "drowned_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "drowned_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "drowned_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "drowned_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "drowned_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "drowned_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "tide_pool_hall", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "eel_shrine", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "coral_chamber", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "drowned_altar", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "silt_gallery", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "bell_crypt", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "pearl_vault", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "drowned_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "drowned_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // Rooms cut into the cliff behind each dwelling: 19 pieces grown from an entry, rerolled until it has six.
+        (name: "cliff_rooms", persist: Frozen, kind: Assemble(sites: "places", kinds: ["cliff_dwelling"], start: "cliff_entry", lift: -4.0,
+            max: 24, min: 6, rerolls: 16, tries: 40, pieces: [
+                (name: "cliff_entry", size: (3, 3, 1), doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "cliff_corridor", size: (1, 3, 1), weight: 6, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 2, 0), facing: North, kind: "hall")]),
+                (name: "cliff_long_corridor", size: (1, 5, 1), weight: 4, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (0, 4, 0), facing: North, kind: "hall")]),
+                (name: "cliff_turn", size: (2, 2, 1), weight: 3, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 1, 0), facing: East, kind: "hall")]),
+                (name: "cliff_junction", size: (3, 3, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "cliff_crossing", size: (3, 3, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 0), facing: North, kind: "hall"), (at: (2, 1, 0), facing: East, kind: "hall"), (at: (0, 1, 0), facing: West, kind: "hall")]),
+                (name: "cliff_small_room", size: (3, 3, 1), weight: 3, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "cliff_room", size: (5, 5, 1), weight: 2, doors: [(at: (2, 0, 0), facing: South, kind: "hall"), (at: (2, 4, 0), facing: North, kind: "hall")]),
+                (name: "cliff_hall", size: (3, 6, 1), weight: 2, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (1, 5, 0), facing: North, kind: "hall"), (at: (2, 2, 0), facing: East, kind: "hall"), (at: (0, 3, 0), facing: West, kind: "hall")]),
+                (name: "cliff_stair", size: (2, 3, 2), weight: 1, doors: [(at: (0, 0, 0), facing: South, kind: "hall"), (at: (1, 2, 1), facing: North, kind: "hall")]),
+                (name: "granary", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "kiva", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "ladder_court", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "cliff_hearth", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "painted_cave", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "water_seep", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall")]),
+                (name: "lookout_niche", size: (4, 4, 1), weight: 1, doors: [(at: (1, 0, 0), facing: South, kind: "hall"), (at: (3, 2, 0), facing: East, kind: "hall")]),
+                (name: "cliff_cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+                (name: "cliff_rubble", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+            ])),
+        // Every settlement's town, of its culture's module set: streets on the levelled ground,
+        // buildings with one roof each, air above.
+        (name: "towns", kind: Solve(sites: "settlements", rules: "woodlanders",
+            by: Some(("culture", [
+                ("coastfolk", "coastfolk"), ("steppe_riders", "steppe_riders"),
+                ("sand_dwellers", "sand_dwellers"), ("highlanders", "highlanders"),
+                ("marsh_folk", "marsh_folk"), ("jungle_folk", "jungle_folk"), ("frostfolk", "frostfolk"),
+            ])),
+            bottom: Some(Tagged("street_level")), top: Some(Named("air")))),
+        // How much a column is cliff: none on ground that climbs under 3 cells within two, all of
+        // it from 8.
+        (name: "cliffs", kind: Field(Smoothstep(3.0, 8.0, Input("roughness")))),
+        // The rock under the ground, as a density volume: solid from three cells under the
+        // ground's surface down, so the ground a player walks stays the height field's; cheese
+        // caves where the cave noise is high, from eight to forty cells down; and on cliffs, blobs
+        // of rock that overhang the ground. Far from the surface a voxel is air above it and rock
+        // below, so the noises are read only near it. It reaches 64 cells up: the peaks above
+        // have no overhangs, and their ground is the height field's.
+        (name: "rock", kind: Volume(
+            density: Select(
+                when: Greater(Z, Add(Input("ground"), Constant(10.0))),
+                then: Sub(Input("ground"), Z),
+                otherwise: Select(
+                    when: Less(Z, Sub(Input("ground"), Constant(40.0))),
+                    then: Sub(Sub(Input("ground"), Constant(3.0)), Z),
+                    otherwise: Select(
+                        when: Less(Z, Sub(Input("ground"), Constant(8.0))),
+                        then: Sub(Constant(3.0), Mul(FastNoise("caves"), Constant(10.0))),
+                        otherwise: Select(
+                            when: Greater(Input("cliffs"), Constant(0.0)),
+                            then: Max(
+                                Sub(Sub(Input("ground"), Constant(3.0)), Z),
+                                Mul(Input("cliffs"), Sub(Mul(FastNoise("overhangs"), Constant(12.0)), Add(Constant(3.0), Abs(Sub(Z, Input("ground")))))),
+                            ),
+                            otherwise: Sub(Sub(Input("ground"), Constant(3.0)), Z),
+                        ),
+                    ),
+                ),
+            ),
+            bottom: -40,
+            top: 64,
+            materials: Some((rules: [
+                (category: "granite", when: [Greater(Is("biome", ["ice_peaks", "snow_peaks", "scree", "alpine_meadow"]), Constant(0.5))]),
+                (category: "sandstone", when: [Greater(Is("biome", ["mesa", "badlands", "desert", "dry_scrub"]), Constant(0.5))]),
+                (category: "limestone", when: [Greater(Z, Sub(Input("ground"), Constant(30.0)))]),
+            ], otherwise: "basalt")),
+        )),
+        // Ore in the rock: coal near the surface, iron and copper deeper, gold deepest and rarest.
+        (name: "coal", kind: Embed(kind: "coal", volume: "rock", spacing: 6, count: (1, 3), between: (-30.0, 60.0),
+            when: [Less(Z, Sub(Input("ground"), Constant(4.0)))])),
+        (name: "iron", kind: Embed(kind: "iron", volume: "rock", spacing: 8, count: (1, 2), between: (-40.0, 40.0),
+            when: [Less(Z, Sub(Input("ground"), Constant(10.0)))])),
+        (name: "copper", kind: Embed(kind: "copper", volume: "rock", spacing: 10, between: (-40.0, 30.0),
+            when: [Less(Z, Sub(Input("ground"), Constant(12.0)))])),
+        (name: "gold", kind: Embed(kind: "gold", volume: "rock", spacing: 16, between: (-40.0, 0.0),
+            when: [Less(Z, Sub(Input("ground"), Constant(20.0)))])),
+    ],
+)

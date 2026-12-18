@@ -1,0 +1,152 @@
+// A round island whose biomes lie in rings (docs/product/user-stories.md, G7): the land rises from
+// products of noises, is flattened around the centre where a player starts, and falls into the sea
+// past the island's edge, 90 to 96 cells out. Biomes are first-match rules over height, distance
+// from the centre and noise, with a wobble that keeps the rings from being perfect circles; ore and
+// groves of birches are scattered by biome, height and how uneven the ground is, and shrines and
+// crypts are placed per ring from a location table, each crypt with a dungeon of rooms grown above
+// it; lakes stand in the hollows, and rivers run from the high ground to the sea or a lake and are
+// carved into the ground. Locations are frozen, kept in a save as first placed; grass is clutter,
+// never saved. The test pack for G7's biome rules, per-biome height, lakes, rivers, placement rules,
+// location table, dungeons and persistence; heights run from about -0.3 to 1 before the biomes
+// shape them.
+(
+    version: 1,
+    // A finite island: nothing is generated beyond the sea around it.
+    bound: Some(Disk(centre: (0.0, 0.0), radius: 110.0)),
+    // The sea, which rivers run to, and the lakes that stand in the island's hollows.
+    water: Some((level: 0.05, lakes: Some("lakes"))),
+    stages: [
+        // Broad continents times rolling hills, with detail added where there is land.
+        (name: "land", kind: Field(Sub(
+            Mul(
+                Mul(Noise(frequency: 0.04, octaves: 1, name: Some("continent")), Noise(frequency: 0.09, octaves: 1, name: Some("hills"))),
+                Add(Constant(1.0), Mul(Constant(0.8), Noise(frequency: 0.2, octaves: 2, name: Some("detail")))),
+            ),
+            Constant(0.1),
+        ))),
+        // How much of the land is flattened: all of it within 6 cells of the centre, fading out by 9,
+        // and only where a smoothing noise is low, so the flat start area has an irregular rim.
+        (name: "flatten", kind: Field(Mul(
+            Sub(Constant(1.0), Smoothstep(6.0, 9.0, Distance((0.0, 0.0)))),
+            Sub(Constant(1.0), Smoothstep(0.55, 0.75, Noise(frequency: 0.03, octaves: 1, name: Some("rim")))),
+        ))),
+        // The land, flattened towards a low plain near the centre, and falling to -0.3 past the edge.
+        (name: "height", kind: Field(Add(
+            Add(Mul(Input("land"), Sub(Constant(1.0), Input("flatten"))), Mul(Constant(0.1), Input("flatten"))),
+            Mul(
+                Sub(Constant(-0.3), Add(Mul(Input("land"), Sub(Constant(1.0), Input("flatten"))), Mul(Constant(0.1), Input("flatten")))),
+                Clamp(Remap(Distance((0.0, 0.0)), (90.0, 96.0), (0.0, 1.0)), 0.0, 1.0),
+            ),
+        ))),
+        // A wobble of one and a half cells, seven times around the island.
+        (name: "wobble", kind: Field(Mul(Constant(1.5), Sin(Mul(Angle((0.0, 0.0)), Constant(43.982297)))))),
+        (name: "biome", kind: Rules(
+            rules: [
+                (category: "sea", when: [Less(Input("height"), Constant(0.05))]),
+                (category: "glacier", when: [Greater(Distance((0.0, -35.0)), Add(Constant(110.0), Input("wobble")))]),
+                (category: "volcanic", when: [Greater(Distance((0.0, 35.0)), Add(Constant(110.0), Input("wobble")))]),
+                (category: "peaks", when: [Greater(Input("height"), Constant(0.45))]),
+                (category: "marsh", when: [
+                    Greater(Noise(frequency: 0.08, octaves: 1, name: Some("wet")), Constant(0.62)),
+                    Between(Distance((0.0, 0.0)), 15.0, 70.0),
+                    Between(Input("height"), 0.06, 0.2),
+                ]),
+                (category: "moor", when: [
+                    Greater(Noise(frequency: 0.08, octaves: 1, name: Some("moor")), Constant(0.55)),
+                    Greater(Distance((0.0, 0.0)), Add(Constant(55.0), Input("wobble"))),
+                ]),
+                (category: "steppe", when: [
+                    Greater(Noise(frequency: 0.08, octaves: 1, name: Some("dry")), Constant(0.45)),
+                    Greater(Distance((0.0, 0.0)), Add(Constant(25.0), Input("wobble"))),
+                    Less(Distance((0.0, 0.0)), Constant(75.0)),
+                ]),
+                (category: "woods", when: [Greater(Distance((0.0, 0.0)), Add(Constant(40.0), Input("wobble")))]),
+            ],
+            otherwise: "grassland",
+        )),
+        // The ground each biome shapes from the island's height, blended over three cells where
+        // biomes meet: the sea deepens, peaks steepen, marshes lie nearly flat.
+        (name: "terrain", kind: Field(Match(
+            input: "biome",
+            cases: [
+                ("sea", Mul(Input("height"), Constant(2.0))),
+                ("peaks", Add(Constant(0.45), Mul(Sub(Input("height"), Constant(0.45)), Constant(2.5)))),
+                ("marsh", Add(Constant(0.1), Mul(Sub(Input("height"), Constant(0.1)), Constant(0.3)))),
+            ],
+            otherwise: Input("height"),
+            blend: 3,
+        ))),
+        // Lakes in the terrain's hollows, in every region of 16 chunks, at least six columns each.
+        (name: "lakes", kind: Lakes(height: "terrain", region: 16, min_columns: 6)),
+        // Rivers from the high ground to the sea or a lake, three in every region of 16 chunks,
+        // carved into the terrain as the ground a player walks.
+        (name: "rivers", kind: Rivers(height: "terrain", region: 16, sources: 3,
+            width: (0.6, 2.0), step: 2)),
+        (name: "ground", kind: Apply(height: "terrain", curves: "rivers", max_radius: 3, blend: 2,
+            profile: Carve(0.1))),
+        // How uneven the ground is within two cells, and where each biome ends: ore and trees keep
+        // off steep ground, and ore off the edge of its biome.
+        (name: "roughness", kind: Delta(input: "terrain", radius: 2)),
+        (name: "edges", kind: Area(input: "biome", distance: 2)),
+        // Ore rocks in the woods, one or two per block of 16 cells, on gentle ground in the middle
+        // of the woods, each a little larger or smaller and leaning a little.
+        (name: "woods_ore", kind: Scatter(kind: "ore_rock", height: "terrain", spacing: 16, count: (2, 3),
+            apart: 8, scale: (0.8, 1.4), tilt: (0.0, 12.0),
+            when: [
+                Greater(Is("biome", ["woods"]), Constant(0.5)),
+                Greater(Is("edges", ["median"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(0.25)),
+            ])),
+        // Ore veins high in the peaks, rarer and larger, standing along the slope.
+        (name: "peak_ore", kind: Scatter(kind: "ore_vein", height: "terrain", spacing: 16, chance: 0.6,
+            apart: 12, scale: (1.0, 1.6), align: 1.0,
+            when: [
+                Greater(Is("biome", ["peaks"]), Constant(0.5)),
+                Greater(Input("terrain"), Constant(0.8)),
+            ])),
+        // Birches in groves of three to six on the grassland's flatter ground.
+        (name: "birch_groves", kind: Scatter(kind: "birch", height: "terrain", spacing: 20, chance: 0.7,
+            apart: 10, group: Some((size: (3, 6), radius: 4.0)), max_slope: Some(0.1),
+            scale: (0.85, 1.15), tilt: (0.0, 4.0),
+            when: [Greater(Is("biome", ["grassland"]), Constant(0.5))])),
+        // Shrines per ring: in every region of 24 chunks, two in the woods at least 48 cells
+        // apart on gentle ground, one in the peaks and one on the grassland, the woods' first;
+        // then a crypt in the woods, two chunks a side.
+        (name: "locations", persist: Frozen, kind: Locations(height: "terrain", region: 24, kinds: [
+            (name: "woods_shrine", priority: 2, quota: 2, apart: 48.0, tries: 80, when: [
+                Greater(Is("biome", ["woods"]), Constant(0.5)),
+                Less(Input("roughness"), Constant(0.25)),
+            ]),
+            (name: "peak_shrine", priority: 1, quota: 1, tries: 80,
+                when: [Greater(Is("biome", ["peaks"]), Constant(0.5))]),
+            (name: "meadow_shrine", quota: 1, tries: 80,
+                when: [Greater(Is("biome", ["grassland"]), Constant(0.5))]),
+            (name: "crypt", priority: -1, quota: 1, size: 2, tries: 80,
+                when: [Greater(Is("biome", ["woods"]), Constant(0.5))]),
+        ])),
+        // A dungeon above each crypt, which a game reaches through the crypt's door: rooms and
+        // corridors grown from the entry, dead ends capped, rerolled until it has eight pieces.
+        (name: "dungeon", persist: Frozen, kind: Assemble(sites: "locations", kinds: ["crypt"],
+            start: "entry", lift: 40.0, max: 16, min: 8, rerolls: 8, pieces: [
+            (name: "entry", size: (3, 3, 2), doors: [(at: (1, 2, 0), facing: North, kind: "hall")]),
+            (name: "room", size: (5, 5, 2), weight: 2, doors: [
+                (at: (2, 0, 0), facing: South, kind: "hall"),
+                (at: (2, 4, 0), facing: North, kind: "hall"),
+                (at: (4, 2, 0), facing: East, kind: "hall"),
+                (at: (0, 2, 0), facing: West, kind: "hall"),
+            ]),
+            (name: "corridor", size: (1, 4, 1), weight: 3, doors: [
+                (at: (0, 0, 0), facing: South, kind: "hall"),
+                (at: (0, 3, 0), facing: North, kind: "hall"),
+            ]),
+            (name: "turn", size: (2, 2, 1), doors: [
+                (at: (0, 0, 0), facing: South, kind: "hall"),
+                (at: (1, 1, 0), facing: East, kind: "hall"),
+            ]),
+            (name: "cap", size: (1, 1, 1), end: true, doors: [(at: (0, 0, 0), facing: South, kind: "hall")]),
+        ])),
+        // Grass on all the land: cut grass grows back, and a save never holds it.
+        (name: "grass", persist: Ephemeral, kind: Scatter(kind: "grass", height: "terrain", spacing: 2,
+            when: [Greater(Input("terrain"), Constant(0.05))])),
+    ],
+)

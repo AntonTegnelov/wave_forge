@@ -14,5 +14,15 @@ description = "Wave Forge as a Godot GDExtension: chunks generated around a focu
 crate-type = ["cdylib"]
 
 [dependencies]
-godot = "0.5.5"
+# register-docs turns the doc comments into Godot's own help and inspector tooltips.
+# experimental-godot-api exposes the classes Godot's documentation marks experimental, which include
+# all of navigation (NavigationServer3D, NavigationMesh and its source geometry): the node bakes each
+# chunk's navigation mesh through them. It changes no behaviour; it is how godot-rust labels API that
+# Godot may still change between versions.
+# api-4-7 builds against Godot 4.7's API, the newest godot-rust 0.5.6 knows; the extension loads
+# from Godot 4.8 (`compatibility_minimum` in wave_forge.gdextension), whose API contains it.
+godot = { version = "0.5.6", features = ["register-docs", "experimental-godot-api", "api-4-7"] }
 wave_forge = { path = ".." }
+# A pack as plain data for GDScript goes through serde_json's values between Godot's Variants and
+# the library's serde types; the version the library already tests with.
+serde_json = "1.0.151"

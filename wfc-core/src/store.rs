@@ -76,6 +76,16 @@ impl WorldExtent {
             .map_or(0, |range| range.start * self.shape.z as i32)
     }
 
+    /// The chunks the world spans along `axis` (0 for x, 1 for y, 2 for z), or `None` if it is
+    /// unbounded along it.
+    ///
+    /// # Panics
+    /// If `axis` is not 0, 1 or 2.
+    #[must_use]
+    pub fn chunks_along(&self, axis: usize) -> Option<Range<i32>> {
+        self.chunks[axis].clone()
+    }
+
     /// Halo widths for a region, `halo` cells on every axis that has neighbouring chunks. An axis
     /// only one chunk wide gets none: there is nothing on the other side to agree with.
     #[must_use]
@@ -112,6 +122,7 @@ impl WorldExtent {
 /// One solved chunk.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chunk {
+    /// Where the chunk is in the world, in chunk coordinates.
     pub coord: ChunkCoord,
     /// One tile per cell, in row-major order.
     pub tiles: Box<[u16]>,
@@ -219,7 +230,7 @@ impl ChunkStore {
     }
 
     /// Drops a chunk. A world regenerates it identically as long as no repair has rewritten its
-    /// neighbours since (docs/architecture.md, determinism).
+    /// neighbours since (docs/architecture/world.md, "What determinism means here").
     pub fn remove(&mut self, coord: ChunkCoord) -> Option<Chunk> {
         self.chunks.remove(&coord)
     }
@@ -289,16 +300,29 @@ pub fn region_init(
     region: &Region,
     release: bool,
 ) -> Domains {
-    let extent = store.extent();
     let shape = store.shape();
     let parity = region.chunk().parity();
-    let readable = |at: WorldCell| -> Option<u16> {
+    region_init_by(store.extent(), prior, ruleset, region, release, |at| {
         let same_parity = ChunkCoord::of_cell(at, shape).parity() == parity;
         if same_parity && !release {
             return None;
         }
         store.tile(at)
-    };
+    })
+}
+
+/// The starting domains of a region in `extent`, reading decided cells through `readable`: the
+/// tile a cell holds, or `None` for a cell to leave open. [`region_init`] reads a store this way; a
+/// caller that reads cells as they were at an earlier point of generation passes its own.
+#[must_use]
+pub fn region_init_by(
+    extent: &WorldExtent,
+    prior: &Prior,
+    ruleset: &Ruleset,
+    region: &Region,
+    release: bool,
+    readable: impl Fn(WorldCell) -> Option<u16>,
+) -> Domains {
     let masks = region.cells().map(|(at, _)| {
         if !extent.contains_cell(at) {
             return prior.open_domain(at, extent);
