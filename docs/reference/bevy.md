@@ -82,8 +82,8 @@ itself, and holds no shapes for a town's modules: a game adds its towns' collide
   `failure()`. `set_facts(facts)` and `focus(table,
   id)` hand the stages new tables of facts and a focused row ([packs.md](packs.md#tables-of-facts)):
   a game keeps its own `Facts`, gives it rows, and hands a copy here; the runtime `build` makes is
-  given its first facts and focus there. `give_painting(name, painting)` gives the Painted stages
-  that read `name` a map the game paints ([packs.md](packs.md#painted)), which `build` can give its
+  given its first facts and focus there. `give_painting(name, painting)` gives the Painted and Wang
+  stages that read `name` a map the game paints or a sheet of tiles ([packs.md](packs.md#painted)), which `build` can give its
   runtime first too. A location's `Site::name()` is a translation key with
   arguments ([packs.md](packs.md#locations)), for a game's localisation, a Fluent bundle say
   ([Sound and names](#sound-and-names)). The
@@ -109,7 +109,7 @@ itself, and holds no shapes for a town's modules: a game adds its towns' collide
   entity also gets a `MeshTag` of its look (`Point::look`), which the vegetation shader reads
   ([Wind](#wind)). Insert it before the stages it binds arrive.
 - `.with_ground_materials(stage)` gives the ground the categories of a Rules, Nearest, Painted,
-  Wfc or Area stage as materials ([Ground materials](#ground-materials)); `WaveForgeStages::ground_materials(chunk)`
+  Wfc, Wang or Area stage as materials ([Ground materials](#ground-materials)); `WaveForgeStages::ground_materials(chunk)`
   gives them per ground vertex, and `settings()` how chunks and cells sit in Bevy's world.
 - `.with_radius(stage, radius)` generates one target within a radius of its own around every
   `GenerationFocus`, the others keeping each focus's radius.

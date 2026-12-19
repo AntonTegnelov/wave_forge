@@ -169,8 +169,8 @@ pub struct WaveForgeStages {
     /// The material the ground is drawn with; none draws it with Godot's default.
     #[export]
     ground_material: Option<Gd<Material>>,
-    /// A Rules, Nearest, Painted, Wfc or Area stage at the ground's scale whose categories are the
-    /// ground's materials; empty for none. Each chunk's ground then gets its own copy of
+    /// A Rules, Nearest, Painted, Wfc, Wang or Area stage at the ground's scale whose categories
+    /// are the ground's materials; empty for none. Each chunk's ground then gets its own copy of
     /// `ground_material`, which has to be a `ShaderMaterial` taking `wave_forge_materials`,
     /// `wave_forge_cell` and `wave_forge_palette`, or of the reference ground shader when
     /// `ground_material` is empty.
@@ -2124,8 +2124,8 @@ impl WaveForgeStages {
         true
     }
 
-    /// Gives the Painted stages that read painting `name` its pixels, a map the game paints say,
-    /// laid on the ground as the top view shows it: the image's x along +x and its rows along +z.
+    /// Gives the Painted and Wang stages that read painting `name` its pixels, a map the game
+    /// paints or a sheet of tiles say, laid on the ground as the top view shows it: the image's x along +x and its rows along +z.
     /// Its colours have to be the ones painted, so a VRAM-compressed import is refused; mipmaps
     /// are not read. The stages that read the painting are generated again, with `stage_dropped`
     /// and `stage_ready` for their chunks. Returns whether it was taken; why not, a colour a legend
@@ -5523,7 +5523,7 @@ impl WaveForgeStages {
             (
                 "ground_material_stage",
                 &self.ground_material_stage,
-                "Rules, Nearest, Painted, Wfc or Area ",
+                "Rules, Nearest, Painted, Wfc, Wang or Area ",
                 &|_, kind| {
                     matches!(
                         kind,
@@ -5531,6 +5531,7 @@ impl WaveForgeStages {
                             | StageKind::Nearest { .. }
                             | StageKind::Painted { .. }
                             | StageKind::Wfc { .. }
+                            | StageKind::Wang { .. }
                             | StageKind::Area { .. }
                     )
                 },

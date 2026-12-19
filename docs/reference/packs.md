@@ -455,6 +455,7 @@ sites, tiles, points, curves or stamps), and loading refuses a stage that reads 
 | `Nearest` | Categories | what its climate reads, 0 cells |
 | `Painted` | Categories | a painting the game gives |
 | `Wfc` | Categories | the rule sets the town solver holds; with `by`, a categories stage, over its region |
+| `Wang` | Categories | paintings the game gives; with `by`, a categories stage, 0 cells |
 | `Passages` | Field | a field, over its region |
 | `Blur` | Field | one field, `radius` cells |
 | `Delta` | Field | one field, `radius` cells |
@@ -731,6 +732,37 @@ pixels that do not fill the picture and a colour a reading stage's legend does n
 pixel, and keeps the painting it had; generating a Painted stage whose painting was never given
 fails with `StageError::NoPainting`. Loading refuses a cell that is not above 0 and a colour listed
 twice (`tests/painted.rs`).
+
+### Wang
+
+`Wang(tiles: "caves", size: 8, legend: [((0, 0, 0), "rock"), ((255, 255, 255), "air"), ((200, 0,
+0), "bat")])`: a category per column from tiles the game paints, laid as Wang tiles, as a 2D game
+fills a biome with hand-painted rooms and passages. The lattice is cut into tiles of `size`
+columns a side. Each edge between two tiles takes one of two colours, the first or the second, from
+a hash of the edge that the tiles on both sides compute, and each tile is the one painted for the
+colours its four edges took, so two touching tiles always agree on their shared edge. No solve is
+run: a column depends on its tile's edges alone, so chunks generate in any order and the stage can
+be sampled.
+
+The tiles come as a painting the game gives, as a [Painted](#painted) stage's does, a sheet `4 *
+size` pixels wide. Its top `4 * size` rows hold 16 tiles, four to a row, one for each way of
+colouring a tile's edges: the tile in slot `i`, counted row by row from the top left, has the second
+colour on its top edge (towards -y) when bit 0 of `i` is set, on its right edge (towards +x) for
+bit 1, its bottom edge for bit 2 and its left edge for bit 3. A painter makes each edge of a
+colour look the same, an opening in its middle for the second colour say, so tiles join wherever
+they meet. Each further block of 16 tiles below is a variant, and each tile draws one of them by a
+hash of its place. Each pixel's colour is a category through `legend`, as a Painted stage's is: a
+marker colour, a bat's say, becomes a category a [Scatter](#scatter) stage with `spacing: 1` turns
+into a point on every such column, with a stable id.
+
+With `by: Some(("biome", [("jungle", "jungle caves")]))`, a column of a category of that categories
+stage takes its tiles from the painting named beside it, and every other column from `tiles`; the
+sheets share the stage's `size` and edges, so tiles of two biomes join along their border too.
+
+Giving a sheet that is not `4 * size` pixels wide and a whole number of times `4 * size` high is
+refused, as is a colour the legend does not name; loading refuses tiles of 0 columns, a colour
+listed twice, more than 256 categories, and a `by` category given twice or not among its stage's
+(`tests/wang.rs`).
 
 ### Blur
 
@@ -1451,7 +1483,7 @@ let trees = runtime.points("trees", chunk);
   which leaves the other cores to the game.
 - `sample(stage, at)` gives a stage's value at a point in WFC cells, and `atlas(stage, min, size)`
   its values over an area of its own columns, row by row with x fastest, without generating any
-  chunk: exactly what the chunks would hold. Field, Rules, Nearest, Painted, Blur, Delta, Horizon, Erode and Area stages whose
+  chunk: exactly what the chunks would hold. Field, Rules, Nearest, Painted, Wang, Blur, Delta, Horizon, Erode and Area stages whose
   inputs are too can be sampled, and so can Lakes, Droplets, Talus, Connected and Passages stages, each computed once over the
   whole region a sample lies in from samples of its input, the latest eight kept for later
   samples; the others need neighbouring chunks and fail with `StageError::NotSampled`. Sampling

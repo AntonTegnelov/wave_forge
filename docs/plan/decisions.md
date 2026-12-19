@@ -21,6 +21,28 @@ release candidates, the last step of the queue.
 causes it, at the cost of slower pull requests and more jobs to keep green. D, nothing until the
 release, would let platform breaks pile up.
 
+## 2026-12-19: how G4's painted tiles are laid
+
+**Problem.** G4 fills each biome of a painted map with hand-painted tiles recombined into caves,
+as Noita does with Sean Barrett's herringbone Wang tiles. The library's WFC solves one cell per
+column, so a tile many pixels wide is no module of it.
+
+**Choice:** a Wang stage. Each edge between two square tiles takes one of two colours from a hash
+of the edge, and each tile is the one the game painted for its four edges' colours, from a sheet of
+16 tiles per variant. With a complete sheet no solve is needed: a column depends on its tile alone,
+so the stage generates in any order and can be sampled, as Barrett's method does. Marker colours
+are categories a Scatter stage at spacing 1 turns into points, pixel scenes are Painted stages at
+their places, and Passages makes a biome passable, as for G5.
+
+**Not taken.** Herringbone layout, Noita's own: rectangles of two squares in a staggered lattice,
+which hides the grid better but needs a second lattice and sheet layout; square tiles meet the
+criteria and can grow into it. Whole tiles as modules of a coarse Wfc solve expanded to pixels:
+the solver's plane is in whole chunks, which would tie a tile's size to the region's. Tiles cut
+into single-cell modules: within the 256 modules a cell holds, only four tiles of 8 by 8. The
+overlapping model over painted tiles, already built: keeps small motifs but loses whole rooms. A
+path check with rerolls per region, as Noita's: Passages digs a deterministic passage instead, with
+nothing to retry.
+
 ## 2026-12-19: how G5's levels and stairs are expressed
 
 **Problem.** G5's stairs join a zone to the zone below it at places both find from edge-keyed

@@ -637,6 +637,20 @@ pub enum StageKind {
         legend: Vec<([u8; 3], String)>,
         otherwise: String,
     },
+    /// Painted tiles laid as Wang tiles (docs/reference/packs.md, "Wang"): the lattice is cut into
+    /// tiles of `size` columns a side, each edge between two tiles takes one of two colours from a
+    /// hash of the edge, which the tiles on both sides compute, and each tile is the one of the
+    /// painting `tiles` whose edges have its edges' colours, its variant drawn by a hash of the
+    /// tile. Each column takes the category its pixel's colour stands for in `legend`. With `by`, a
+    /// column of a category that categories stage names takes its tiles from the painting named
+    /// beside it.
+    Wang {
+        tiles: String,
+        size: u32,
+        legend: Vec<([u8; 3], String)>,
+        #[serde(default)]
+        by: Option<(String, Vec<(String, String)>)>,
+    },
     /// A location table: sites of several kinds, placed once per square region of `region` chunks,
     /// the kinds in order of their `priority`, highest first. Each kind tries `tries` hashed
     /// footprints of `size` chunks a side in the region, one chunk in from its edge, and keeps one
@@ -1345,10 +1359,11 @@ impl StageKind {
             Self::Area { .. } => return vec!["median", "edge"],
             Self::Painted {
                 legend, otherwise, ..
-            } => return legend_names(legend, otherwise),
+            } => return legend_names(legend, Some(otherwise)),
             Self::Wfc {
                 legend, otherwise, ..
-            } => return legend_names(legend, otherwise),
+            } => return legend_names(legend, Some(otherwise)),
+            Self::Wang { legend, .. } => return legend_names(legend, None),
             Self::Nearest { biomes, .. } => {
                 return biomes.iter().map(|biome| biome.category.as_str()).collect();
             }
@@ -1411,7 +1426,8 @@ impl StageKind {
             | Self::Area { .. }
             | Self::Nearest { .. }
             | Self::Painted { .. }
-            | Self::Wfc { .. } => Output::Categories,
+            | Self::Wfc { .. }
+            | Self::Wang { .. } => Output::Categories,
             Self::Region { .. }
             | Self::Rivers { .. }
             | Self::Network { .. }
@@ -3002,21 +3018,38 @@ impl Pack {
                     // It reads the rule sets the town solver holds, and with `by` which rule set
                     // each column of the region takes.
                     match by {
-                        Some((input, cases)) => {
-                            if let Some((name, _)) =
-                                cases.iter().enumerate().find_map(|(at, case)| {
-                                    cases[..at]
-                                        .iter()
-                                        .any(|(known, _)| *known == case.0)
-                                        .then_some(case)
-                                })
-                            {
-                                return Err(invalid(format!("`by` gives category {name:?} twice")));
-                            }
-                            let names = cases.iter().map(|(name, _)| name.as_str()).collect();
-                            check_categories(&categories, &by_name, &[(input.as_str(), names)])
-                                .map_err(invalid)?;
-                            vec![(input.as_str(), Reach::region(*region), Output::Categories)]
+                        Some(by) => {
+                            check_by(by, &categories, &by_name).map_err(invalid)?;
+                            vec![(by.0.as_str(), Reach::region(*region), Output::Categories)]
+                        }
+                        None => Vec::new(),
+                    }
+                }
+                StageKind::Wang {
+                    size, legend, by, ..
+                } => {
+                    if *size == 0 {
+                        return Err(invalid("tiles of 0 columns".to_owned()));
+                    }
+                    let count = def.kind.categories().len();
+                    if count > MAX_CATEGORIES {
+                        return Err(invalid(format!(
+                            "{count} categories; at most {MAX_CATEGORIES} are allowed"
+                        )));
+                    }
+                    if let Some((colour, _)) = legend
+                        .iter()
+                        .enumerate()
+                        .find(|(at, (colour, _))| legend[..*at].iter().any(|(c, _)| c == colour))
+                        .map(|(_, entry)| entry)
+                    {
+                        return Err(invalid(format!("the legend gives colour {colour:?} twice")));
+                    }
+                    // It reads the game's paintings, and with `by` which one each column takes.
+                    match by {
+                        Some(by) => {
+                            check_by(by, &categories, &by_name).map_err(invalid)?;
+                            vec![(by.0.as_str(), Reach::Cells(0), Output::Categories)]
                         }
                         None => Vec::new(),
                     }
@@ -4097,6 +4130,7 @@ impl Pack {
                 | StageKind::Passages { .. }
                 | StageKind::Painted { .. }
                 | StageKind::Wfc { .. }
+                | StageKind::Wang { .. }
                 | StageKind::Carve { .. }
                 | StageKind::Top { .. }
                 | StageKind::Aquifer { .. }
@@ -4367,18 +4401,37 @@ pub(crate) const fn point_stage_id(salt: u32) -> u16 {
 
 /// A legend's category names in the order of their indices, `otherwise` last unless the legend
 /// names it, each once.
-fn legend_names<'a, K>(legend: &'a [(K, String)], otherwise: &'a str) -> Vec<&'a str> {
+fn legend_names<'a, K>(legend: &'a [(K, String)], otherwise: Option<&'a str>) -> Vec<&'a str> {
     let mut names: Vec<&str> = Vec::new();
     for name in legend
         .iter()
         .map(|(_, name)| name.as_str())
-        .chain([otherwise])
+        .chain(otherwise)
     {
         if !names.contains(&name) {
             names.push(name);
         }
     }
     names
+}
+
+/// Why `by`, a categories stage and a case per category, cannot be read: a category given twice,
+/// or one its stage lacks.
+fn check_by(
+    (input, cases): &(String, Vec<(String, String)>),
+    categories: &[Vec<String>],
+    by_name: &BTreeMap<String, usize>,
+) -> Result<(), String> {
+    if let Some((name, _)) = cases.iter().enumerate().find_map(|(at, case)| {
+        cases[..at]
+            .iter()
+            .any(|(known, _)| *known == case.0)
+            .then_some(case)
+    }) {
+        return Err(format!("`by` gives category {name:?} twice"));
+    }
+    let names = cases.iter().map(|(name, _)| name.as_str()).collect();
+    check_categories(categories, by_name, &[(input.as_str(), names)])
 }
 
 /// Each stage an expression reads, once for each kind it reads it as, at the widest reach any part

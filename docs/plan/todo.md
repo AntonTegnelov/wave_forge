@@ -183,39 +183,38 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
-1. **G4's painted tiles and markers.** Painted tiles with marker colours and pixel scenes, as G4's
-   criteria say, through the Painted stage.
-2. **G4's Wang tiles** over the Wfc stage.
-3. **G4's region jobs with path checks and stamps**, and G4's test pack and verification.
-4. **Checkpoint.** Run every suite and `verify.sh release`, read status.md, story-coverage.md and
+1. **G4's test pack.** A painted biome map, a sheet of Wang tiles per biome with marker colours
+   that a Scatter stage turns into points, pixel scenes stamped at their places by Painted stages,
+   and Passages making every biome region passable, checked by a path search; then G4 is verified.
+2. **Checkpoint.** Run every suite and `verify.sh release`, read status.md, story-coverage.md and
    the reference pages against the code, fix what drifted.
-5. **The maximal continent's look (#310).** Bind scenes to the cultures' modules so towns are
+3. **The maximal continent's look (#310).** Bind scenes to the cultures' modules so towns are
     drawn, and draw the ground with the texture sets instead of index colours.
-6. **The maximal continent's time (#319).** Make the costliest stages (`rock`, `terrain`) faster,
+4. **The maximal continent's time (#319).** Make the costliest stages (`rock`, `terrain`) faster,
     measured in the container against the 526 s it took there; the desktop's 10 minutes wait for the
     owner.
-7. **Flying over the playback (#442).** Find where the 0.3 to 1.1 s frames go when flying over the
+5. **Flying over the playback (#442).** Find where the 0.3 to 1.1 s frames go when flying over the
     baked continent, reproduce them in the container, and spread or remove the work; the desktop's
     bar waits for the owner.
-8. **Shaders as files (#277).** Ship the grass, ground and fluid shaders as `.gdshader` files
+6. **Shaders as files (#277).** Ship the grass, ground and fluid shaders as `.gdshader` files
     loaded by path; the export measurement waits for the owner.
-9. **N5 and N6 in the editor (#48).** A point's attributes on hover for N5 in Godot; the artist's
+7. **N5 and N6 in the editor (#48).** A point's attributes on hover for N5 in Godot; the artist's
     confirming and renaming of proposed connectors for N6. Bevy's parts wait for Bevy's editor.
-10. **Videos of the solve (#499).** A devtools command that renders a solve's rounds as a sequence
+8. **Videos of the solve (#499).** A devtools command that renders a solve's rounds as a sequence
     of frames, and a video when `ffmpeg` is on the machine.
-11. **Sediment transport (#348)** for the Droplets stage, from the MIT geotransport kernel only.
-12. **Checkpoint**, as the first checkpoint above.
-13. **The stories left in progress.** For each of N1, N2, N11, P1, P2, P3, P5, P6, M1 and M2, read
+9. **Sediment transport (#348)** for the Droplets stage, from the MIT geotransport kernel only.
+10. **Checkpoint**, as the first checkpoint above.
+11. **The stories left in progress.** For each of N1, N2, N11, P1, P2, P3, P5, P6, M1 and M2, read
     its criteria against the code and the measurements, build what is buildable here, and split
     what waits for the owner into "For the owner". P5 needs an integrated GPU: prepare its
     measurement in the desktop script.
-14. **gdext's `api-4-8` (#271).** If a gdext release has it, build against it and close #271; if
+12. **gdext's `api-4-8` (#271).** If a gdext release has it, build against it and close #271; if
     not, leave #271 open with the date checked.
-15. **Approachability (#190).** The checks agents can run: an agent with no context follows each
+13. **Approachability (#190).** The checks agents can run: an agent with no context follows each
     README and example from a clean checkout and records where it got stuck; fix what it finds.
     The walkthroughs by people go to the owner.
-16. **Release candidates.** A manual release-build workflow that builds and packages the addon with
+14. **Release candidates.** A manual release-build workflow that builds and packages the addon with
     all three platforms' libraries and uploads nothing; `cargo package` for the crates; a release
     checklist in [contributing.md](../guides/contributing.md#publishing-is-human-only).
-17. **Final checkpoint and summary.** As the first checkpoint above, then rewrite
+15. **Final checkpoint and summary.** As the first checkpoint above, then rewrite
     [progress.md](progress.md) as the run's summary.
