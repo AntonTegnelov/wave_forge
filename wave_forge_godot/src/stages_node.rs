@@ -169,11 +169,11 @@ pub struct WaveForgeStages {
     /// The material the ground is drawn with; none draws it with Godot's default.
     #[export]
     ground_material: Option<Gd<Material>>,
-    /// A Rules, Nearest, Painted or Area stage at the ground's scale whose categories are the ground's
-    /// materials; empty for none. Each chunk's ground then gets its own copy of `ground_material`,
-    /// which has to
-    /// be a `ShaderMaterial` taking `wave_forge_materials`, `wave_forge_cell` and
-    /// `wave_forge_palette`, or of the reference ground shader when `ground_material` is empty.
+    /// A Rules, Nearest, Painted, Wfc or Area stage at the ground's scale whose categories are the
+    /// ground's materials; empty for none. Each chunk's ground then gets its own copy of
+    /// `ground_material`, which has to be a `ShaderMaterial` taking `wave_forge_materials`,
+    /// `wave_forge_cell` and `wave_forge_palette`, or of the reference ground shader when
+    /// `ground_material` is empty.
     #[export]
     ground_material_stage: GString,
     /// A colour per category of `ground_material_stage`, by index; categories past its end take
@@ -1519,9 +1519,12 @@ impl WaveForgeStages {
             godot_error!("wave forge: {problem}");
             return false;
         }
-        let solves = pack
-            .stage_names()
-            .any(|name| matches!(pack.kind(name), Some(StageKind::Solve { .. })));
+        let solves = pack.stage_names().any(|name| {
+            matches!(
+                pack.kind(name),
+                Some(StageKind::Solve { .. } | StageKind::Wfc { .. })
+            )
+        });
         let cells = self.chunk_cells;
         let shape = ChunkShape {
             x: cells.x.max(1) as u32,
@@ -5520,13 +5523,14 @@ impl WaveForgeStages {
             (
                 "ground_material_stage",
                 &self.ground_material_stage,
-                "Rules, Nearest, Painted or Area ",
+                "Rules, Nearest, Painted, Wfc or Area ",
                 &|_, kind| {
                     matches!(
                         kind,
                         StageKind::Rules { .. }
                             | StageKind::Nearest { .. }
                             | StageKind::Painted { .. }
+                            | StageKind::Wfc { .. }
                             | StageKind::Area { .. }
                     )
                 },

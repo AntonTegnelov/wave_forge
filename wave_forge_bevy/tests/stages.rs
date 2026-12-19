@@ -394,6 +394,82 @@ fn the_grounds_materials_are_the_librarys_categories_of_its_vertices() {
     }
 }
 
+/// Rooms laid out by a Wfc stage from a template on the CPU reference solver, on flat ground.
+const ROOMS_PACK: &str = r#"(
+    version: 1,
+    stages: [
+        (name: "height", kind: Field(Constant(0.0))),
+        (name: "rooms", kind: Wfc(rules: "rooms", region: 2,
+            legend: [(0, "wall"), (1, "floor")], otherwise: "wall")),
+    ],
+)"#;
+
+fn rooms_runtime() -> Runtime {
+    let rooms = wave_forge::template::Template {
+        width: 4,
+        height: 4,
+        cells: &[0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1],
+    };
+    let file = wave_forge::loader::parse_rule_file(
+        &wave_forge::template::learn(rooms, 2, true).expect("a template"),
+    )
+    .expect("a module set");
+    let towns = wave_forge::towns::WfcTowns::new(ChunkShape {
+        x: SETTINGS.chunk[0],
+        y: SETTINGS.chunk[1],
+        z: 1,
+    })
+    .with_rules("rooms", file, |ruleset| {
+        Ok(wfc_core::reference::ReferenceSolver::new(ruleset))
+    })
+    .expect("the rules compile");
+    Runtime::new(
+        Arc::new(Pack::parse(ROOMS_PACK).expect("a valid pack")),
+        4,
+        SETTINGS.chunk,
+    )
+    .with_towns(Box::new(towns))
+    .expect("matching chunks")
+}
+
+#[test]
+fn a_wfc_stages_categories_are_the_grounds_materials() {
+    let mut app = app_with(
+        WaveForgeStagesPlugin::new(&["height", "rooms"], SETTINGS, || Ok(rooms_runtime()))
+            .with_ground("height")
+            .with_ground_materials("rooms")
+            // The ground reads the height and materials of the chunks beyond its far edges too,
+            // and nothing else here pulls the height that far.
+            .with_radius("height", 2)
+            .with_radius("rooms", 2),
+    );
+    let mut direct = rooms_runtime();
+    direct
+        .request(
+            &[FocusPoint::new(ChunkCoord::new(0, 0, 0), 2)],
+            &["height", "rooms"],
+        )
+        .expect("stages");
+    direct.run_until_idle().expect("the stages run");
+
+    run_until(&mut app, |app| {
+        let stages = app.world().resource::<WaveForgeStages>();
+        around_origin()
+            .iter()
+            .all(|&c| stages.ground_materials(c).is_some())
+    });
+
+    let stages = app.world().resource::<WaveForgeStages>();
+    for chunk in around_origin() {
+        let expected = ground_materials(chunk, |at| direct.categories("rooms", at));
+        assert_eq!(
+            stages.ground_materials(chunk),
+            expected.as_deref(),
+            "chunk {chunk:?}"
+        );
+    }
+}
+
 #[test]
 fn the_grounds_channels_are_the_librarys_values_of_its_vertices() {
     // The pack and a cavity of 0 to 1 that rises with the ground.

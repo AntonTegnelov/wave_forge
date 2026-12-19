@@ -53,7 +53,7 @@ nothing blocks.
 `WaveForgeStagesPlugin::new(targets, settings, build)` runs a pack of stages
 ([packs.md](packs.md)) on a thread of its own through `StageWorker`. `build` is a closure that makes
 the `Runtime` on that thread, so a town solver builds its GPU device there: a device of its own, not
-Bevy's. Whether towns should share Bevy's device is the same measurement as the solver's
+Bevy's. Solve and [Wfc](packs.md#wfc) stages need one, given with `Runtime::with_towns`. Whether towns should share Bevy's device is the same measurement as the solver's
 ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)). A Region stage's job is registered
 there too, with `Runtime::with_region_job`. To sample a stage, read an atlas or locate a site
 without chunks, a game builds a `Runtime` of the same pack and seed and calls `sample`, `atlas` or
@@ -107,8 +107,8 @@ itself, and holds no shapes for a town's modules: a game adds its towns' collide
   ([packs.md](packs.md#scatter)), so a game's own models bind as variants as any do. A point's
   entity also gets a `MeshTag` of its look (`Point::look`), which the vegetation shader reads
   ([Wind](#wind)). Insert it before the stages it binds arrive.
-- `.with_ground_materials(stage)` gives the ground the categories of a Rules or Area stage as
-  materials ([Ground materials](#ground-materials)); `WaveForgeStages::ground_materials(chunk)`
+- `.with_ground_materials(stage)` gives the ground the categories of a Rules, Nearest, Painted,
+  Wfc or Area stage as materials ([Ground materials](#ground-materials)); `WaveForgeStages::ground_materials(chunk)`
   gives them per ground vertex, and `settings()` how chunks and cells sit in Bevy's world.
 - `.with_radius(stage, radius)` generates one target within a radius of its own around every
   `GenerationFocus`, the others keeping each focus's radius.

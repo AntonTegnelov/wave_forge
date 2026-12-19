@@ -962,7 +962,10 @@ layer: a learnt module set stacks freely, so each layer is a plane of its own, a
 solving layers nothing reads. A chunk of a region arrives once its plane is back, and a stage that
 reads the plane waits for it too, so `run_until_idle` waits only when nothing else is left. The
 categories need the solver, so the stage cannot be sampled. Loading refuses a region of 0 chunks,
-a legend that gives one value twice, and more than 256 categories (`tests/wfc_planes.rs`).
+a legend that gives one value twice, and more than 256 categories (`tests/wfc_planes.rs`). The
+Godot node gives its town solver the rule sets `rules_files` names, and both engines draw a Wfc
+stage's categories as the ground's materials (`verify_wfc.gd`, and Bevy's
+`a_wfc_stages_categories_are_the_grounds_materials`).
 
 ### Assemble
 
