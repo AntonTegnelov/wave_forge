@@ -85,6 +85,17 @@ fn main() -> Result<()> {
     };
     std::fs::create_dir_all(&args.out)
         .with_context(|| format!("creating {}", args.out.display()))?;
+    // A longer earlier run's frames would otherwise run on into this one's video.
+    for entry in std::fs::read_dir(&args.out)? {
+        let path = entry?.path();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if name.starts_with("frame_") && path.extension().is_some_and(|ext| ext == "png") {
+            std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+        }
+    }
     for (index, frame) in frames.iter().enumerate() {
         let grid = TileGrid::new(
             args.width as usize,
@@ -103,10 +114,6 @@ fn main() -> Result<()> {
     }
     println!("wrote {} frames to {}", frames.len(), args.out.display());
 
-    if Command::new("ffmpeg").arg("-version").output().is_err() {
-        println!("no ffmpeg on the PATH, so no video; the frames are the solve");
-        return Ok(());
-    }
     let video = args.out.join("solve.mp4");
     let encoded = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-y", "-framerate"])
@@ -121,8 +128,14 @@ fn main() -> Result<()> {
             "yuv420p",
         ])
         .arg(&video)
-        .output()
-        .context("running ffmpeg")?;
+        .output();
+    let encoded = match encoded {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            println!("no ffmpeg on the PATH, so no video; the frames are the solve");
+            return Ok(());
+        }
+        encoded => encoded.context("running ffmpeg")?,
+    };
     ensure!(
         encoded.status.success(),
         "ffmpeg failed: {}",
