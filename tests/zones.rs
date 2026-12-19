@@ -304,6 +304,7 @@ fn each_segment_is_laid_out_from_its_kinds_template() {
     let runtime = generated();
     let kinds = categories(&runtime, "segment_kind");
     let layout = categories(&runtime, "layout");
+    // As the pack's `by` gives them: the two change together.
     let template_of = |kind: &str| match kind {
         "low" => "warrens",
         "middle" => "pillars",
@@ -328,10 +329,12 @@ fn each_segment_is_laid_out_from_its_kinds_template() {
         );
         *checked.entry(name).or_default() += 1;
     }
-    assert!(
-        checked.values().all(|&n| n > 100),
-        "windows checked: {checked:?}"
-    );
+    for (name, ..) in TEMPLATES {
+        assert!(
+            checked.get(name).is_some_and(|&n| n > 100),
+            "{name}'s windows checked: {checked:?}"
+        );
+    }
 }
 
 /// Every 2 by 2 window of template `name`, wrapping, as wall (0) and floor (1).
