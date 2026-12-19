@@ -154,7 +154,8 @@ in release on each push to `develop`: on Windows, and on macOS for Apple Silicon
 into one universal `.dylib` with `lipo`, which is what Godot loads there. Those runners have no
 Vulkan device, so it tests only `wfc-core` and `wfc-rules`, which need no GPU. It uploads nothing.
 It does not run on pull requests, except one that changes the workflow itself, so a platform break
-shows up on `develop` within a day rather than on the pull request that caused it.
+shows up on the merge into `develop` that caused it rather than on its pull request. A change to
+nothing but Markdown, `docs/` or `LICENSE` does not run it, as for CI.
 
 CI does not run the `#[ignore]`d suites (benchmarks, streaming, hole census, the game session, and
 the two Bevy tests on a device) or `render_city.sh`. Run those by hand when a change can affect them.

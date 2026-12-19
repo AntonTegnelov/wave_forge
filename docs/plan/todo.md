@@ -193,7 +193,7 @@ Each task is one pull request unless it lists steps. Issues carry the details an
    5. both engines draw the tiles.
 2. **G4's painted tiles and markers.** Painted tiles with marker colours and pixel scenes, as G4's
    criteria say, through the Painted stage.
-3. **G4's Wang tiles** over the stage of task 2.
+3. **G4's Wang tiles** over the stage of task 1.
 4. **G4's region jobs with path checks and stamps**, and G4's test pack and verification.
 5. **Checkpoint.** Run every suite and `verify.sh release`, read status.md, story-coverage.md and
    the reference pages against the code, fix what drifted.
@@ -212,7 +212,7 @@ Each task is one pull request unless it lists steps. Issues carry the details an
 11. **Videos of the solve (#499).** A devtools command that renders a solve's rounds as a sequence
     of frames, and a video when `ffmpeg` is on the machine.
 12. **Sediment transport (#348)** for the Droplets stage, from the MIT geotransport kernel only.
-13. **Checkpoint**, as task 6.
+13. **Checkpoint**, as task 5.
 14. **The stories left in progress.** For each of N1, N2, N11, P1, P2, P3, P5, P6, M1 and M2, read
     its criteria against the code and the measurements, build what is buildable here, and split
     what waits for the owner into "For the owner". P5 needs an integrated GPU: prepare its
@@ -225,5 +225,5 @@ Each task is one pull request unless it lists steps. Issues carry the details an
 17. **Release candidates.** A manual release-build workflow that builds and packages the addon with
     all three platforms' libraries and uploads nothing; `cargo package` for the crates; a release
     checklist in [contributing.md](../guides/contributing.md#publishing-is-human-only).
-18. **Final checkpoint and summary.** As task 6, then rewrite [progress.md](progress.md) as the run's
+18. **Final checkpoint and summary.** As task 5, then rewrite [progress.md](progress.md) as the run's
     summary.
