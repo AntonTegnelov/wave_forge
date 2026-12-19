@@ -179,3 +179,57 @@ fn loading_refuses_a_cell_of_no_size_and_a_colour_given_twice() {
         Err(PackError::Invalid { .. })
     ));
 }
+
+/// A picture of `width` by `height` pixels, all `colour`.
+fn blank(width: u32, height: u32, colour: [u8; 4]) -> Painting {
+    Painting {
+        width,
+        height,
+        pixels: vec![colour; (width * height) as usize],
+    }
+}
+
+#[test]
+fn a_stroke_paints_every_pixel_whose_centre_lies_within_its_radius_of_the_path_and_no_other() {
+    let mut picture = blank(16, 12, SEA);
+    let path = [[2.0, 3.0], [12.5, 9.0]];
+    let radius = 1.5;
+
+    picture.paint_stroke(&path, radius, FOREST);
+
+    for y in 0..12 {
+        for x in 0..16 {
+            let centre = [x as f32 + 0.5, y as f32 + 0.5];
+            let [a, b] = path;
+            let along = [b[0] - a[0], b[1] - a[1]];
+            let t = (((centre[0] - a[0]) * along[0] + (centre[1] - a[1]) * along[1])
+                / (along[0] * along[0] + along[1] * along[1]))
+                .clamp(0.0, 1.0);
+            let near = [a[0] + t * along[0], a[1] + t * along[1]];
+            let within =
+                (centre[0] - near[0]).powi(2) + (centre[1] - near[1]).powi(2) <= radius * radius;
+            let expected = if within { FOREST } else { SEA };
+            assert_eq!(
+                picture.pixels[(y * 16 + x) as usize],
+                expected,
+                "({x}, {y})"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_dab_paints_a_disc_and_a_stroke_beyond_the_picture_paints_nothing() {
+    let mut dabbed = blank(8, 8, SEA);
+    let mut beyond = blank(8, 8, SEA);
+
+    dabbed.paint_stroke(&[[4.0, 4.0]], 1.0, FOREST);
+    beyond.paint_stroke(&[[-20.0, -20.0], [-10.0, 30.0]], 2.0, FOREST);
+
+    let painted: Vec<(u32, u32)> = (0..64)
+        .filter(|i| dabbed.pixels[*i as usize] == FOREST)
+        .map(|i| (i % 8, i / 8))
+        .collect();
+    assert_eq!(painted, vec![(3, 3), (4, 3), (3, 4), (4, 4)]);
+    assert!(beyond.pixels.iter().all(|&pixel| pixel == SEA));
+}

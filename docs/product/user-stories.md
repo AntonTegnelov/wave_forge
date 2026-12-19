@@ -510,7 +510,9 @@ stage's mask keeps the town inside the painted columns, every other column of th
 ground under air. Erasing part of the mask solves that town again, the site staying where it was,
 while every chunk the eraser does not reach keeps its districts exactly (`tests/masks.rs`). The
 editor's plugin paints with the same brushes, and rings the ground a brush reaches with a decal
-cursor (`verify_paint.gd`); painting with the mouse in the editor is not automated.
+cursor (`verify_paint.gd`); its Map brush paints a Painted stage's map, a district or biome map,
+in the legend's colours, and the scene saves it (`verify_paint_map.gd`). Painting with the mouse
+in the editor is not automated.
 
 ### N5. Understand why nothing spawned
 
