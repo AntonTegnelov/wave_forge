@@ -1,11 +1,13 @@
 The Wave Forge extension's library (wave_forge_godot, the .so, .dll or .dylib the extension
 loads) is built from Wave Forge's own source, under the MIT License in the repository's LICENSE,
 and links godot-rust (gdext) 0.5.6: the crates godot, godot-bindings, godot-cell, godot-codegen,
-godot-core, godot-ffi and godot-macros.
+godot-core, godot-ffi and godot-macros, and godot-rust's gdextension-api 0.5.1, the
+Godot API those crates are generated from.
 
 godot-rust is licensed under the Mozilla Public License 2.0:
 https://www.mozilla.org/en-US/MPL/2.0/
 
 Its source code is available at https://github.com/godot-rust/gdext, tag v0.5.6
 (https://github.com/godot-rust/gdext/tree/v0.5.6), and as the same crates' packages on crates.io,
-https://crates.io/crates/godot/0.5.6.
+https://crates.io/crates/godot/0.5.6. gdextension-api's source is its package on crates.io,
+https://crates.io/crates/gdextension-api/0.5.1.
