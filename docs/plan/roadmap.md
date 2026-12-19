@@ -54,7 +54,10 @@ so far:
   ([#98](https://github.com/AntonTegnelov/wave_forge/issues/98)), with N11's example project
   (`examples/history`); its first town arrives in about 5 to 6 s, most of it compiling the town's
   kernels ([measurements.md](../research/measurements.md) E39, E42). With region jobs
-  ([#69](https://github.com/AntonTegnelov/wave_forge/issues/69)) the strategy game is possible.
+  ([#69](https://github.com/AntonTegnelov/wave_forge/issues/69)) the strategy game is possible;
+- zones and 2D worlds ([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)): a Wfc stage
+  solving a plane a region at a time with a template per segment, Passages levels with stairs, and
+  a Wang stage laying painted tiles; the zone test pack verifies G5 and the tiled caves verify G4.
 
 [story-coverage.md](story-coverage.md) has what each story still lacks.
 
