@@ -1,7 +1,7 @@
 # Roadmap
 
-Where Wave Forge is heading, and in what order. This page is the only place the order of work is
-kept; design pages say what and why, and link here for when. Phases come from
+Where Wave Forge is heading, and in what order. The order of tasks is kept in [todo.md](todo.md);
+design pages say what and why, and link here for the phases. Phases come from
 [vision.md](../product/vision.md), where things stand now is in [status.md](status.md), and a phase
 is done when its exit criteria hold, not when its task list is empty.
 
@@ -58,34 +58,19 @@ so far:
 
 [story-coverage.md](story-coverage.md) has what each story still lacks.
 
-## Open work, in order
+## Open work
 
-Each step is a verified pull request that updates the stories it moves.
-
-1. **Engine depth.** Built in both engines: ground materials, grass from a cover field,
-   plants in a global wind, and ground levels of detail with skirts
-   ([#46](https://github.com/AntonTegnelov/wave_forge/issues/46)); region tags for sound and
-   place names as translation keys ([#43](https://github.com/AntonTegnelov/wave_forge/issues/43));
-   far proxies, occluders and GI by content class
-   ([#47](https://github.com/AntonTegnelov/wave_forge/issues/47)); a far ground from a coarse
-   height stage ([#183](https://github.com/AntonTegnelov/wave_forge/issues/183)); Bevy's sound and
-   place names through `bevy_kira_audio` and Fluent
-   ([#174](https://github.com/AntonTegnelov/wave_forge/issues/174)); density volumes with
-   Godot's 3D noise, materials, carved tunnels and rooms, surfaces and colliders, and digs and fills
-   through the edits log ([#71](https://github.com/AntonTegnelov/wave_forge/issues/71)); fluid
-   from aquifers drawn beside the rock ([#231](https://github.com/AntonTegnelov/wave_forge/issues/231))
-   and scenes bound to cave rooms ([#233](https://github.com/AntonTegnelov/wave_forge/issues/233)).
-   Left: reverb and buses for interiors
-   in Bevy, once a crate exposes them on the tracked Bevy
-   ([#195](https://github.com/AntonTegnelov/wave_forge/issues/195)).
-2. **Authoring:** presets, the stage stack, viewers, brushes and bake, in Godot first because Bevy
-   has no editor ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)).
-3. **Maximal worlds** (M1, M2): a whole finite world generated ahead of time with nearly every
-   technique, then played from what it wrote. It needs the bake, and a whole-world run
-   with progress, cancelling and resuming, with baked content streamed from disk
-   ([#197](https://github.com/AntonTegnelov/wave_forge/issues/197)), over the store for chunks
-   outside memory that is built ([#142](https://github.com/AntonTegnelov/wave_forge/issues/142));
-   then the maximal preset.
+The order of open work is the queue in [todo.md](todo.md), which a continuous run works from the
+top. Since 2026-12-19 the owner has delegated the open decisions to that run, which records each
+with the path not taken in [decisions.md](decisions.md). In outline: G5's and G4's WFC regions
+([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)), the maximal continent's look, time
+and playback ([#310](https://github.com/AntonTegnelov/wave_forge/issues/310),
+[#319](https://github.com/AntonTegnelov/wave_forge/issues/319),
+[#442](https://github.com/AntonTegnelov/wave_forge/issues/442)), the editor's remaining authoring
+pieces ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)), the stories still in
+progress, approachability ([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)) and
+release candidates that are prepared and never published. Bevy's reverb and buses wait for a crate
+on the tracked Bevy ([#195](https://github.com/AntonTegnelov/wave_forge/issues/195)).
 
 **Waiting on other hardware:** the frame-time measurement of own against shared devices on a GPU
 of another vendor than NVIDIA ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)), which

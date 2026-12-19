@@ -58,7 +58,7 @@ trade-off is only acceptable if the reasoning is written down.
   - `architecture/` is the design and why.
   - `reference/` is what is built, and is updated in the same pull request as the code it
     describes.
-  - `plan/` is status and order of work. A change that fixes or introduces a known limit updates
+  - `plan/` is status, the phases, and the queue of work in [todo.md](../plan/todo.md). A change that fixes or introduces a known limit updates
     [status.md](../plan/status.md) in the same pull request.
   - `research/` is evidence.
 - **Numbers live with their protocol.** Every measurement is recorded once, in
