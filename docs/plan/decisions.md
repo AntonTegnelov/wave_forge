@@ -21,6 +21,21 @@ release candidates, the last step of the queue.
 causes it, at the cost of slower pull requests and more jobs to keep green. D, nothing until the
 release, would let platform breaks pile up.
 
+## 2026-12-19: how masks and maps are painted in the editor (#48)
+
+**Problem.** #48's done-when paints masks with `DrawableTexture2D`. Since the Painted stage, a
+painted map is what a mask or a zone map feeds, and that stage refuses any colour its legend does not
+name, which a GPU blit's filtered edge produces.
+
+**Choice: B,** the same tool on the CPU: the dock paints a Painted stage's map into an `Image` in the
+legend's exact colours with a round hard brush, gives it to the stage, keeps it with the scene, and
+undoes a stroke at a time. It is exact and checked headless; G4's and G5's maps are a few hundred
+pixels, so the CPU is fast enough.
+
+**Not taken.** A, `DrawableTexture2D` as written: an experimental API whose filtering fights exact
+colours, and which only a display can check. C, no new tool: the field brushes already paint masks
+(N4), but a designer could then not hand-paint a Painted stage's map in the editor.
+
 ## 2026-12-19: how G4's painted tiles are laid
 
 **Problem.** G4 fills each biome of a painted map with hand-painted tiles recombined into caves,

@@ -183,26 +183,24 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
-1. **Shaders as files (#277).** Ship the grass, ground and fluid shaders as `.gdshader` files
-    loaded by path; the export measurement waits for the owner.
-2. **N5 and N6 in the editor (#48).** A point's attributes on hover for N5 in Godot; the artist's
-    confirming and renaming of proposed connectors for N6. Bevy's parts wait for Bevy's editor.
-3. **Videos of the solve (#499).** A devtools command that renders a solve's rounds as a sequence
+1. **Maps painted in the editor (#48, option B).** The dock paints a Painted stage's map into an
+    `Image` in its legend's exact colours with a round hard brush, gives it to the stage, keeps it
+    with the scene and undoes a stroke at a time. Bevy's parts wait for Bevy's editor.
+2. **Videos of the solve (#499).** A devtools command that renders a solve's rounds as a sequence
     of frames, and a video when `ffmpeg` is on the machine.
-4. **Sediment transport (#348)** for the Droplets stage, from the MIT geotransport kernel only.
-5. **Checkpoint.** Run every suite and `verify.sh release`, read status.md, story-coverage.md and
+3. **Checkpoint.** Run every suite and `verify.sh release`, read status.md, story-coverage.md and
    the reference pages against the code, fix what drifted.
-6. **The stories left in progress.** For each of N1, N2, N11, P1, P2, P3, P5, P6, M1 and M2, read
+4. **The stories left in progress.** For each of N1, N2, N11, P1, P2, P3, P5, P6, M1 and M2, read
     its criteria against the code and the measurements, build what is buildable here, and split
     what waits for the owner into "For the owner". P5 needs an integrated GPU: prepare its
     measurement in the desktop script.
-7. **gdext's `api-4-8` (#271).** If a gdext release has it, build against it and close #271; if
+5. **gdext's `api-4-8` (#271).** If a gdext release has it, build against it and close #271; if
     not, leave #271 open with the date checked.
-8. **Approachability (#190).** The checks agents can run: an agent with no context follows each
+6. **Approachability (#190).** The checks agents can run: an agent with no context follows each
     README and example from a clean checkout and records where it got stuck; fix what it finds.
     The walkthroughs by people go to the owner.
-9. **Release candidates.** A manual release-build workflow that builds and packages the addon with
+7. **Release candidates.** A manual release-build workflow that builds and packages the addon with
     all three platforms' libraries and uploads nothing; `cargo package` for the crates; a release
     checklist in [contributing.md](../guides/contributing.md#publishing-is-human-only).
-10. **Final checkpoint and summary.** As task 5's checkpoint, then rewrite
+8. **Final checkpoint and summary.** As task 3's checkpoint, then rewrite
     [progress.md](progress.md) as the run's summary.
