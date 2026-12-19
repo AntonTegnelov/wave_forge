@@ -37,15 +37,40 @@ const PACK: &str = r#"(
 // Three layers, as towns have: a learnt set stacks freely, so the lowest layer is a plane of its own.
 const CHUNK: ChunkShape = ChunkShape { x: 8, y: 8, z: 3 };
 
-fn runtime(pack: &str) -> Runtime {
-    let rooms = Template {
-        width: 8,
-        height: 8,
-        cells: &ROOMS,
+/// A hall of floor alone: a template of one pattern.
+const HALL: [u32; 4] = [1, 1, 1, 1];
+
+/// Rooms on the west half of every region and a hall on the east, each half solved with its own
+/// template.
+const SEGMENTS: &str = r#"(
+    version: 1,
+    stages: [
+        (name: "half", kind: Rules(rules: [
+            (category: "west", when: [Less(Sub(X, Mul(Floor(Mul(X, Constant(0.0625))), Constant(16.0))), Constant(8.0))]),
+        ], otherwise: "east")),
+        (name: "rooms", kind: Wfc(rules: "rooms", by: Some(("half", [("east", "hall")])), region: 2,
+            legend: [(0, "wall"), (1, "floor"), (2, "door")], otherwise: "wall")),
+    ],
+)"#;
+
+fn rule_file(cells: &[u32], side: usize) -> wave_forge::loader::RuleFile {
+    let template = Template {
+        width: side,
+        height: side,
+        cells,
     };
-    let file = parse_rule_file(&learn(rooms, 2, true).expect("a template")).expect("a module set");
+    parse_rule_file(&learn(template, 2, true).expect("a template")).expect("a module set")
+}
+
+fn runtime(pack: &str) -> Runtime {
     let towns = WfcTowns::new(CHUNK)
-        .with_rules("rooms", file, |ruleset| Ok(ReferenceSolver::new(ruleset)))
+        .with_rules("rooms", rule_file(&ROOMS, 8), |ruleset| {
+            Ok(ReferenceSolver::new(ruleset))
+        })
+        .expect("the rules compile")
+        .with_rules("hall", rule_file(&HALL, 2), |ruleset| {
+            Ok(ReferenceSolver::new(ruleset))
+        })
         .expect("the rules compile");
     Runtime::new(
         Arc::new(Pack::parse(pack).expect("a valid pack")),
@@ -84,17 +109,22 @@ fn values(
     out
 }
 
-#[test]
-fn every_window_of_a_region_is_one_of_the_templates() {
-    let mut runtime = runtime(PACK);
-    // Categories in legend order: wall 0, floor 1, door 2, which are the template's values.
-    let template: BTreeSet<[u8; 4]> = (0..8)
+/// Every 2 by 2 window of the rooms, wrapping, as categories in legend order: wall 0, floor 1 and
+/// door 2, which are the template's values.
+fn windows_of_rooms() -> BTreeSet<[u8; 4]> {
+    (0..8)
         .flat_map(|y| (0..8).map(move |x| (x, y)))
         .map(|(x, y)| {
             let at = |dx: usize, dy: usize| ROOMS[(y + dy) % 8 * 8 + (x + dx) % 8] as u8;
             [at(0, 0), at(1, 0), at(0, 1), at(1, 1)]
         })
-        .collect();
+        .collect()
+}
+
+#[test]
+fn every_window_of_a_region_is_one_of_the_templates() {
+    let mut runtime = runtime(PACK);
+    let template = windows_of_rooms();
 
     let plane = values(&mut runtime, "rooms", &[area()]);
 
@@ -175,4 +205,64 @@ fn a_region_of_no_chunks_is_refused() {
     let error = Pack::parse(pack).expect_err("refused").to_string();
 
     assert!(error.contains("a region of 0 chunks"), "{error}");
+}
+
+#[test]
+fn each_segment_takes_its_tiles_from_its_own_template() {
+    let mut runtime = runtime(SEGMENTS);
+    let template = windows_of_rooms();
+
+    let plane = values(&mut runtime, "rooms", &[area()]);
+
+    for (&(x, y), &value) in &plane {
+        if x.rem_euclid(16) >= 8 {
+            assert_eq!(value, 1, "an east column ({x}, {y}) is hall floor");
+        }
+    }
+    // The hall has no wall, so walls in every west half come from the rooms.
+    for region in [(0, 0), (16, 0), (0, 16), (16, 16)] {
+        let walls = (region.1..region.1 + 16)
+            .flat_map(|y| (region.0..region.0 + 8).map(move |x| (x, y)))
+            .filter(|column| plane[column] == 0)
+            .count();
+        assert!(walls > 0, "the west half of region {region:?} has no wall");
+    }
+    // Windows wholly in a west half are windows of the rooms.
+    for region in [(0, 0), (16, 0), (0, 16), (16, 16)] {
+        for y in region.1..region.1 + 15 {
+            for x in region.0..region.0 + 7 {
+                let window = [
+                    plane[&(x, y)],
+                    plane[&(x + 1, y)],
+                    plane[&(x, y + 1)],
+                    plane[&(x + 1, y + 1)],
+                ];
+                assert!(template.contains(&window), "{window:?} at ({x}, {y})");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_segment_naming_a_category_its_stage_lacks_is_refused() {
+    let pack = SEGMENTS.replace(r#"("east", "hall")"#, r#"("north", "hall")"#);
+
+    let error = Pack::parse(&pack).expect_err("refused").to_string();
+
+    assert!(
+        error.contains(r#""half" has no category "north""#),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_segment_given_twice_is_refused() {
+    let pack = SEGMENTS.replace(
+        r#"("east", "hall")"#,
+        r#"("east", "hall"), ("east", "rooms")"#,
+    );
+
+    let error = Pack::parse(&pack).expect_err("refused").to_string();
+
+    assert!(error.contains(r#"gives category "east" twice"#), "{error}");
 }

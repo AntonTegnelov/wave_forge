@@ -454,7 +454,7 @@ sites, tiles, points, curves or stamps), and loading refuses a stage that reads 
 | `Rules` | Categories | what its conditions read, 0 cells |
 | `Nearest` | Categories | what its climate reads, 0 cells |
 | `Painted` | Categories | a painting the game gives |
-| `Wfc` | Categories | a rule set the town solver holds |
+| `Wfc` | Categories | the rule sets the town solver holds; with `by`, a categories stage, over its region |
 | `Passages` | Field | a field, over its region |
 | `Blur` | Field | one field, `radius` cells |
 | `Delta` | Field | one field, `radius` cells |
@@ -948,6 +948,14 @@ its pattern's value, `value <n>`, so with a template the legend names what the t
 mean, and every window of a region is one of the template's. In Godot a template learnt from an
 `Image` has each pixel's colour as its value, as `Color.to_rgba32()` gives it, so a legend entry for
 white is `(4294967295, "floor")`.
+
+`by: Some(("segment", [("hall", "halls"), ("cave", "caves")]))` gives each part of a region its own
+template: a column whose category in the `segment` stage is `hall` takes its tile from a plane
+solved with `halls`, one in `cave` from a plane of `caves`, and a column of a category the list does
+not give from a plane of `rules`. Each region is solved once per rule set, whole, so a segment's
+tiles agree with each other but not with the next segment's, as Caves of Qud's segments do; the
+`segment` stage is read over the region, so its categories have to arrive first. Loading refuses a
+category the stage does not have, and one given twice.
 
 The town solver solves a plane in chunks as tall as its towns' and the stage takes their lowest
 layer: a learnt module set stacks freely, so each layer is a plane of its own, at the cost of

@@ -27,7 +27,7 @@ use super::regions::{Attempt, Curve, CurveId, Edge, RegionInput, RegionJob, edge
 use super::rivers::DownhillRivers;
 use super::save::{FrozenChunk, Save};
 use super::talus::{Talus, slump};
-use super::town_thread::{Done, Job, Masked, Stopped, TownKey, TownThread};
+use super::town_thread::{Done, Job, Masked, Solved, Stopped, TownKey, TownThread};
 use crate::ambience::chunk_ambience;
 use crate::frozen::{FrozenStore, StoreError};
 use crate::noise::NoiseConfig;
@@ -4196,7 +4196,7 @@ impl Runtime {
                 site: site.id.clone(),
                 ticket: self.ticket,
             },
-            rules,
+            rules: vec![rules],
             seed: (u64::from(high) << 32) | u64::from(low),
             size: (
                 (site.max.0 - site.min.0) as u32,
@@ -4263,7 +4263,7 @@ impl Runtime {
     /// unless it is held or asked for already.
     fn request_plane_of(&mut self, index: usize, chunk: ChunkCoord) -> Result<(), StageError> {
         let stage = &self.pack.stages[index];
-        let StageKind::Wfc { rules, region, .. } = &stage.kind else {
+        let StageKind::Wfc { region, .. } = &stage.kind else {
             return Ok(());
         };
         let at = region_of(chunk, *region);
@@ -4293,7 +4293,7 @@ impl Runtime {
                 site: id.clone(),
                 ticket: self.ticket,
             },
-            rules: rules.clone(),
+            rules: self.plane_rules(index),
             seed: (u64::from(high) << 32) | u64::from(low),
             size: (*region, *region),
             bottom: None,
@@ -4305,12 +4305,32 @@ impl Runtime {
         Ok(())
     }
 
-    /// The categories of Wfc stage `index` over a region, row by row with x fastest, from its
-    /// solved plane: the lowest layer of each chunk, each tile taking the category its template
-    /// value stands for in the stage's legend.
-    fn plane_categories(&self, index: usize, town: &Town, values: &[Option<u32>]) -> Vec<f32> {
+    /// The rule sets Wfc stage `index` solves each region with, in the order the town thread
+    /// solves them: its `rules`, then each other one its `by` names, once each.
+    fn plane_rules(&self, index: usize) -> Vec<String> {
+        let StageKind::Wfc { rules, by, .. } = &self.pack.stages[index].kind else {
+            unreachable!("only Wfc stages solve planes")
+        };
+        let mut all = vec![rules.clone()];
+        for (_, rules) in by.iter().flat_map(|(_, cases)| cases) {
+            if !all.contains(rules) {
+                all.push(rules.clone());
+            }
+        }
+        all
+    }
+
+    /// The categories of Wfc stage `index` over `region`, row by row with x fastest, from its
+    /// planes, one per rule set as [`Runtime::plane_rules`] lists them: each column takes the
+    /// lowest layer's tile of the plane its `by` category chooses, and the category that tile's
+    /// template value stands for in the stage's legend.
+    fn plane_categories(&self, index: usize, region: (i32, i32), planes: &[Solved]) -> Vec<f32> {
         let StageKind::Wfc {
-            legend, otherwise, ..
+            by,
+            legend,
+            otherwise,
+            region: size,
+            ..
         } = &self.pack.stages[index].kind
         else {
             unreachable!("only Wfc stages solve planes")
@@ -4327,25 +4347,70 @@ impl Runtime {
                 .expect("at most 256 categories"),
             )
         };
-        let by_tile: Vec<f32> = values
+        let by_tile: Vec<Vec<f32>> = planes
             .iter()
-            .map(|value| {
-                let name = value
-                    .and_then(|value| legend.iter().find(|(known, _)| *known == value))
-                    .map_or(otherwise.as_str(), |(_, name)| name.as_str());
-                category(name)
+            .map(|plane| {
+                plane
+                    .values
+                    .iter()
+                    .map(|value| {
+                        let name = value
+                            .and_then(|value| legend.iter().find(|(known, _)| *known == value))
+                            .map_or(otherwise.as_str(), |(_, name)| name.as_str());
+                        category(name)
+                    })
+                    .collect()
             })
             .collect();
         let [sx, sy] = self.size.map(|size| size as usize);
-        let (w, h) = (town.size.0 as usize, town.size.1 as usize);
-        let mut field = vec![0.0; w * sx * h * sy];
-        for (at, tiles) in town.chunks.iter().enumerate() {
-            let (cx, cy) = (at % w, at / w);
-            for y in 0..sy {
-                for x in 0..sx {
-                    field[(cy * sy + y) * w * sx + cx * sx + x] =
-                        by_tile[usize::from(tiles[y * sx + x])];
-                }
+        let side = *size as usize;
+        let (width, depth) = (side * sx, side * sy);
+        let min = [
+            i64::from(region.0) * width as i64,
+            i64::from(region.1) * depth as i64,
+        ];
+        // Which plane each column takes, by its category in `by`'s stage.
+        let rules = self.plane_rules(index);
+        let chosen: Option<(FieldView<'_>, Vec<usize>)> = by.as_ref().map(|(input, cases)| {
+            let input = self.pack.index(input).expect("linked when loaded");
+            let view = self.view_over(
+                index,
+                input,
+                (min, [min[0] + width as i64 - 1, min[1] + depth as i64 - 1]),
+                0,
+            );
+            let slots = self.categories[input]
+                .iter()
+                .map(|name| {
+                    let named = cases
+                        .iter()
+                        .find(|(case, _)| case == name)
+                        .map(|(_, rules)| rules);
+                    named.map_or(0, |named| {
+                        rules
+                            .iter()
+                            .position(|known| known == named)
+                            .expect("listed")
+                    })
+                })
+                .collect();
+            (view, slots)
+        });
+        let mut field = vec![0.0; width * depth];
+        for y in 0..depth {
+            for x in 0..width {
+                let slot = match &chosen {
+                    Some((view, slots)) => {
+                        let category = view
+                            .get(min[0] + x as i64, min[1] + y as i64)
+                            .expect("a column of the region");
+                        slots[category as usize]
+                    }
+                    None => 0,
+                };
+                let plane = &planes[slot].town;
+                let chunk = &plane.chunks[(y / sy) * side + x / sx];
+                field[y * width + x] = by_tile[slot][usize::from(chunk[(y % sy) * sx + x % sx])];
             }
         }
         field
@@ -4360,13 +4425,7 @@ impl Runtime {
         let done = towns
             .take(wait)
             .map_err(|Stopped| StageError::TownsStopped)?;
-        for Done {
-            key,
-            town,
-            values,
-            ms,
-        } in done
-        {
+        for Done { key, town, ms } in done {
             let at = (key.stage, key.site.clone());
             if self
                 .solving
@@ -4385,10 +4444,14 @@ impl Runtime {
             timing.ms += ms;
             timing.slowest_ms = timing.slowest_ms.max(ms);
             if let StageKind::Wfc { region, .. } = self.pack.stages[at.0].kind {
-                let field = self.plane_categories(at.0, &town, &values);
                 let region = region_of(ChunkCoord::new(site.min.0, site.min.1, 0), region);
+                let field = self.plane_categories(at.0, region, &town);
                 self.region_fields.insert((at.0, region), Arc::from(field));
             } else {
+                let Solved { town, .. } = town
+                    .into_iter()
+                    .next()
+                    .expect("a town's job has one rule set");
                 self.solved.insert(at, (site, Arc::new(town)));
             }
         }
