@@ -187,7 +187,8 @@ dictionary.
 
 ### 8. Look at the world
 
-A rendered world answers questions that no counter does. `wfc-render` draws a text grid, the
+A rendered world answers questions that no counter does. `wfc-render` draws a text grid,
+`wfc-solve-video` draws a chunk's solve round by round, the
 streaming tests write an isometric voxel model of the whole world they generated, the city towns
 test draws each town, and `render_city.sh` draws a city in Godot. A seam shows up as a straight line
 of wrong modules at a chunk boundary; a repair shows up as a patch that does not match its

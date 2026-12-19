@@ -12,7 +12,8 @@ task applies it. Choices the run made are in [decisions.md](decisions.md).
   #459). Default: merged as written, with gdextension-api added; read it before a release.
 - **A screen saver repository** (#498): a new repository with a screen saver that places a city
   block by block. Creating a repository is the owner's (through voice Claude), not the run's.
-  Default: left open; the solve's frames from #499 are what it would build on.
+  Default: left open; `wfc-solve-video`'s frames (`wfc_devtools::solve_frames`) are what it would
+  build on.
 
 ## For the owner
 

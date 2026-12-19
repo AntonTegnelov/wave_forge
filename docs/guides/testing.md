@@ -54,6 +54,7 @@ for correctness ([environment.md](environment.md)). CI runs every layer that is 
 | Kernel units | `wfc-gpu/src/`: `kernel`, `block_solver` | The generated kernel source has every constant substituted, a rule set wider than four words uses two vectors, the workgroup budget counts what the kernel declares, a kernel that does not fit says so in numbers | No |
 | Library units | `src/`: `scheduler`, `space`, `products`, `stages/pack`, `stages/runtime` | Parities and repair classes, batches that never share a face, nearest chunks first; the Y-up mapping of the lattice; instance sets, navigation sources and instance ids; pack loading, ordering and reach; the stage runtime's reach, blur and dropping | No |
 | Devtools units | `wfc-devtools/src/`: `city`, `fixtures`, `invariants`, `models`, `render` | The city module set's structure (roofs on buildings, stairs with headroom, walkways that never end at walls); the fixtures; the invariant checker; voxel models and glTF export; the renderers | No |
+| Solve frames | `wfc-devtools/tests/solve_frames.rs` | A city chunk's solve on the GPU, frame by frame as `wfc-solve-video` renders it: the frames start with undecided cells and end on the chunk a single solve gives, and a stride of three gives every third frame of a stride of one, so each frame is a state the full solve passed through | Yes |
 | GPU integration | `wfc-gpu/tests/block_solver.rs` | The kernel on a real device: propagation against the reference fixpoint, validity and reproducibility, the same result at 64 and 256 invocations, a portfolio that stops seeds above its winner, weights, rule sets two and five words wide, impossible borders, regions and invocation counts the device cannot take, polling, malformed batches, and one pipeline compiled per region shape whatever the batch sizes | Yes |
 | Dropped dispatch | `wfc-gpu/tests/dropped_dispatch.rs` | A backend that copies buffers but never runs the kernel, over buffers holding a plausible stale result: waiting and polling both give `SolverError::NoReport`, never solved regions | No, a fake backend |
 | Library contract | `tests/facade.rs` | The same requests give the same world, the order they are asked in does not matter, a chunk evicted with its neighbours comes back the same, no batch holds two chunks that share a face, second-parity chunks solve without a halo, repairs try several seeds and keep the lowest that solves, report every chunk they rewrote and give a chunk up when no seed solves, a worker generates the same world on its own thread; an imported chunk is reported updated with the tiles it was given, by the generator and through a worker; a chunk's tiles hash agrees between two worlds that generated it in other orders, changes with any tile, and is FNV-1a over its tiles' little-endian bytes | No, the CPU reference |
@@ -348,6 +349,17 @@ models as glTF for the engines:
 cargo run -p wfc-devtools --release --bin wave-forge -- --rule-file examples/simple-pattern.ron --width 12 --height 12 --depth 6 --output grid.txt
 cargo run -p wfc-devtools --bin wfc-render -- grid.txt --out grid.png --empty-tile 0
 cargo run -p wfc-devtools --bin wfc-render -- grid.txt --view layer --z 0 --out layer0.png
+```
+
+`wfc-solve-video` solves the chunk `wave-forge` would, on the GPU, and draws its solve round by
+round: each frame is the state after another `--stride` steps of the solver's work, undecided cells
+left out of the 3D views, as `frame_0000.png` on in `--out`. A region's work counts only what the
+region and its seed decide, so a solve stopped after a number of steps holds the state the full
+solve passed through there, and each frame is a solve with a step budget one stride larger. With
+`ffmpeg` on the PATH it also encodes `solve.mp4` at `--fps`:
+
+```bash
+cargo run -p wfc-devtools --release --bin wfc-solve-video -- --rule-file examples/simple-pattern.ron --width 12 --height 12 --depth 6 --stride 2 --empty-tile 0 --out solve
 ```
 
 `wfc-relief` draws a pack's height field from straight above as shaded relief, a pixel per column,
