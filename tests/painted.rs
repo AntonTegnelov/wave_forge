@@ -219,12 +219,14 @@ fn a_stroke_paints_every_pixel_whose_centre_lies_within_its_radius_of_the_path_a
 }
 
 #[test]
-fn a_dab_paints_a_disc_and_a_stroke_beyond_the_picture_paints_nothing() {
+fn a_dab_paints_a_disc_and_a_stroke_beyond_or_on_an_empty_picture_paints_nothing() {
     let mut dabbed = blank(8, 8, SEA);
     let mut beyond = blank(8, 8, SEA);
+    let mut empty = blank(0, 0, SEA);
 
     dabbed.paint_stroke(&[[4.0, 4.0]], 1.0, FOREST);
     beyond.paint_stroke(&[[-20.0, -20.0], [-10.0, 30.0]], 2.0, FOREST);
+    empty.paint_stroke(&[[0.0, 0.0]], 4.0, FOREST);
 
     let painted: Vec<(u32, u32)> = (0..64)
         .filter(|i| dabbed.pixels[*i as usize] == FOREST)
@@ -232,4 +234,5 @@ fn a_dab_paints_a_disc_and_a_stroke_beyond_the_picture_paints_nothing() {
         .collect();
     assert_eq!(painted, vec![(3, 3), (4, 3), (3, 4), (4, 4)]);
     assert!(beyond.pixels.iter().all(|&pixel| pixel == SEA));
+    assert!(empty.pixels.is_empty());
 }

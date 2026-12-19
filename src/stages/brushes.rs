@@ -346,6 +346,9 @@ impl Painting {
     /// picture is left out.
     pub fn paint_stroke(&mut self, path: &[[f32; 2]], radius: f32, colour: [u8; 4]) {
         let segments = path.windows(2).map(|pair| (pair[0], pair[1]));
+        if self.width == 0 || self.height == 0 {
+            return;
+        }
         let dab = (path.len() == 1).then(|| (path[0], path[0]));
         for (a, b) in segments.chain(dab) {
             if a.iter().chain(&b).any(|value| !value.is_finite()) {

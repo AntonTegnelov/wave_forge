@@ -6407,8 +6407,6 @@ impl Canvas for NodeCanvas<'_> {
     }
 }
 
-/// The brush a GDScript Dictionary describes ([`WaveForgeStages::paint`]); none if it names no
-/// brush or lacks what its brush needs.
 /// A key of `paintings` as a painting's name, if it is a String or a StringName.
 fn painting_name(key: &Variant) -> Option<String> {
     matches!(
@@ -6439,6 +6437,8 @@ fn painting_of(name: &str, image: &Gd<Image>) -> Option<Painting> {
     })
 }
 
+/// The brush a GDScript Dictionary describes ([`WaveForgeStages::paint`]); none if it names no
+/// brush or lacks what its brush needs.
 fn brush_of(brush: &VarDictionary) -> Option<Brush> {
     let text = |key: &str| Some(brush.get(key)?.try_to::<GString>().ok()?.to_string());
     let number = |key: &str| {
