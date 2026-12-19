@@ -419,7 +419,8 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   `stats()["stages"]`, `world_run_finished(done, total)` the end, and `cancel_world_run()` stops
   it within about a second, which running again resumes. A run that fails, its thread's panic
   included, logs why and finishes with `world_run_finished(0, 0)`. `is_world_running()` says
-  whether a run is under way, from `run_world` until `world_run_finished`. The process waits for a run under way,
+  whether a run is under way, from `run_world` until `world_run_finished`. The process waits for a
+  run under way,
   and for the node's generating thread, before it exits. It runs as the node generates, with the tables given, the edits made and the parameters set since it started, so the node has to have started; in the editor,
   with `preview_in_editor`, it is the bake of M1. A node whose `play_directory` is that directory
   then plays the world with nothing generated.
