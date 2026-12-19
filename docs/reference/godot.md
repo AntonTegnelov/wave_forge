@@ -9,6 +9,28 @@ The extension adds two nodes. `WaveForgeWorld` streams one WFC world, the infini
 their own, with a GPU device of their own, so nothing on Godot's thread waits for the device and the
 extension needs none of godot-rust's thread-safety features.
 
+## Getting started
+
+On Linux, with Godot 4.8 and Rust (<https://rustup.rs>; `rust-toolchain.toml` pins the version):
+
+1. Make a Godot 4.8 project in Godot's project manager, if you have none.
+2. From the repository root, run `bash wave_forge_godot/install.sh <your project folder> release`.
+   It builds the extension, which takes a few minutes the first time, and copies into the project
+   the library (`bin/`), the `wave_forge.gdextension` that loads it, and the Wave Forge addon
+   (`addons/wave_forge`, with its presets and nature kit).
+3. Open the project and turn the addon on in Project Settings, Plugins. The Wave Forge dock
+   appears.
+4. Add a `WaveForgeStages` node to a 3D scene and select it: a node with nothing set takes the
+   default preset, islands. Pick another in the dock's Preset list.
+5. Add a camera, and press the node's "Add sun and sky" in the inspector if the scene has no light.
+   Press play: the world generates around the camera, which the node follows.
+
+The node lists what is missing in the scene tree's warnings: a sun or sky, or Jolt Physics, which
+the bodies it builds need (Project Settings, Physics, 3D, Physics Engine). A game script hears of
+the world through `stage_ready` and reads `stats()`. godot-rust's start-up line names API 4.7: the
+extension is built against Godot 4.7's API, which 4.8 runs
+([#271](https://github.com/AntonTegnelov/wave_forge/issues/271)).
+
 ## WaveForgeWorld
 
 ### Properties
