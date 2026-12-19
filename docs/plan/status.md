@@ -1,6 +1,6 @@
 # Status
 
-Where Wave Forge stands, area by area, as of 2026-10-09. Where it is heading is in
+Where Wave Forge stands, area by area, as of 2026-12-19. Where it is heading is in
 [roadmap.md](roadmap.md), and how far each user story has got is in
 [story-coverage.md](story-coverage.md). Update this page in the pull request that changes what it
 says.
@@ -14,7 +14,8 @@ stages) has its runtime and a first slice.
 **Build.** The workspace builds on Rust 1.98.1 (edition 2024) with wgpu 30. No library crate needs
 an async runtime. Continuous integration on GitHub Actions runs formatting, clippy with warnings as
 errors, every test including the GPU tests on Mesa's lavapipe, the per-crate feature builds, the
-Godot checks in a real Godot and the Bevy tests, on every pull request
+Godot checks in a real Godot and the Bevy tests, on every pull request; every push to `develop`
+also builds the Godot extension for Windows and macOS and runs the solver's tests there
 ([environment.md](../guides/environment.md)).
 
 **Solver.** One workgroup solves one region per dispatch with the region resident in workgroup
@@ -88,8 +89,9 @@ modules, an invariant checker, the streaming, game-session, order-diff and golde
 
 ## Headline numbers
 
-All from the dev container's NVIDIA RTX 3070 through Mesa's dozen (Vulkan on Direct3D 12), release
-builds, the city rule set unless a row says otherwise; protocols and history in [measurements.md](../research/measurements.md).
+Release builds of the city rule set unless a row says otherwise, on the earlier dev container's
+NVIDIA RTX 3070 through Mesa's dozen (Vulkan on Direct3D 12) unless a row names the GTX 1080.
+Protocols and history are in [measurements.md](../research/measurements.md).
 
 | What | Result | Test |
 |---|---|---|
