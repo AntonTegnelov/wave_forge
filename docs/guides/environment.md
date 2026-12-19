@@ -157,6 +157,13 @@ It does not run on pull requests, except one that changes the workflow itself, s
 shows up on the merge into `develop` that caused it rather than on its pull request. A change to
 nothing but Markdown, `docs/` or `LICENSE` does not run it, as for CI.
 
+[`.github/workflows/release-candidate.yml`](../../.github/workflows/release-candidate.yml) runs by
+hand, and on a pull request that changes it or what it packages. On Linux, Windows and macOS it
+builds the extension in release and assembles the addon with that library
+(`tools/package_addon.sh`), and it packages the library crates with `cargo package`, each built
+from its package. It uploads nothing; the release checklist is in
+[contributing.md](contributing.md#release-checklist).
+
 CI does not run the `#[ignore]`d suites (benchmarks, streaming, hole census, the game session, and
 the two Bevy tests on a device) or `render_city.sh`. Run those by hand when a change can affect them.
 
