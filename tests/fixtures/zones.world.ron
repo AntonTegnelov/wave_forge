@@ -1,8 +1,9 @@
 // A world of zones (docs/product/user-stories.md, G5): an authored
 // map, a pixel per zone of 32 by 32 columns, says what each zone is; each zone is cut into segments
-// along the cells of a jittered grid with warped borders, its open ground is joined so that every
-// open column reaches every other and the paths of neighbouring zones meet, and its people are
-// drawn from its kind's table by weight. Painted by the test (tests/zones.rs) as 4 by 3 zones.
+// along the cells of a jittered grid with warped borders, each segment is laid out by WFC from its
+// kind's template, its open ground is joined so that every open column reaches every other and the
+// paths of neighbouring zones meet, and its people are drawn from its kind's table by weight.
+// Painted by the test (tests/zones.rs) as 4 by 3 zones, which also gives the templates.
 (
     version: 1,
     bound: Some(Rect(min: (0.0, 0.0), max: (127.0, 95.0))),
@@ -23,10 +24,13 @@
         ], otherwise: "high")),
         // Each zone's segments: a zone is a region of 4 chunks a side.
         (name: "segments", kind: Connected(input: "segment_kind", region: 4)),
-        // Rock, thinner in the jungle; ground above 0.6 is open before the passages.
-        (name: "rock", kind: Field(Add(Noise(frequency: 0.12, octaves: 2),
-            Mul(Is("zone", ["jungle"]), Constant(0.12))))),
-        (name: "open", persist: Frozen, kind: Passages(open: "rock", above: 0.6, region: 4)),
+        // Each segment laid out from its kind's template: warrens of rooms, pillared halls, and
+        // caverns elsewhere; floor is open before the passages.
+        (name: "layout", kind: Wfc(rules: "caverns",
+            by: Some(("segment_kind", [("low", "warrens"), ("middle", "pillars")])), region: 4,
+            legend: [(0, "wall"), (1, "floor")], otherwise: "wall")),
+        (name: "ground", kind: Field(Is("layout", ["floor"]))),
+        (name: "open", persist: Frozen, kind: Passages(open: "ground", above: 0.5, region: 4)),
         (name: "floor", kind: Field(Constant(0.0))),
         // The people of each kind of zone, by weight, only on open ground.
         (name: "jungle_folk", persist: Frozen, kind: Scatter(height: "floor", spacing: 4, apart: 2,
