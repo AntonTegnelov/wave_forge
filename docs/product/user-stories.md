@@ -229,23 +229,19 @@ connects every open area, then populations from weighted XML tables and hand-mad
   on first emit.
 
 **Needs.** Import (maps and templates), Region jobs per zone, Filter (segmentation, connectivity),
-Solve inside masks, Scatter from tables, per-stage persistence. **Status:** started (2026-10-13): an
-authored map imports through a [Painted](../reference/packs.md#painted) stage, and a
-[Passages](../reference/packs.md#passages) stage makes every open cell of a zone reachable, its paths
-lining up with the neighbouring zones'. A template image teaches a module set of its patterns
-([constraints.md](../architecture/constraints.md#what-adjacency-can-express)), and a
-[Wfc](../reference/packs.md#wfc) stage solves one over a plane a region at a time, each column named
-by its tile's template value, every window of a region one of the template's, and each segment of a region from its own template
-(`tests/wfc_planes.rs`); the zone test pack solving its segments that way is next
-([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)). The test pack
-(`tests/fixtures/zones.world.ron`, `tests/zones.rs`) has everything else of the first two criteria
-over 4 by 3 zones of an authored map: each zone cut into segments along the cells of a jittered
-grid with warped borders (Cellular noise's cell value through a Rules and a Connected stage), every
-open column reaching every other within its zone and across the world, the paths of neighbouring
-zones meeting at their shared edge, each zone's people drawn from its kind's table by weight on
-open ground, the same world whatever order its chunks come in, and a zone frozen on first emit
-coming back from its snapshot unchanged under a changed pack. Not yet: WFC in the segments, and
-stairs between zones, which a world one level deep has none of.
+Solve inside masks, Scatter from tables, per-stage persistence. **Status:** in progress (2026-12-19):
+the first criterion and the paths of the second are checked; stairs are not built. The test pack
+(`tests/fixtures/zones.world.ron`, `tests/zones.rs`) generates 4 by 3 zones of an authored map
+imported through a [Painted](../reference/packs.md#painted) stage: each zone cut into segments along
+the cells of a jittered grid with warped borders (Cellular noise's cell value through a Rules and a
+Connected stage), each segment laid out by a [Wfc](../reference/packs.md#wfc) stage from its kind's
+template, learnt as WFC's overlapping model learns ([constraints.md](../architecture/constraints.md#what-adjacency-can-express)),
+every window of a segment one of its template's, every open column reaching every other within its
+zone and across the world through a [Passages](../reference/packs.md#passages) stage, the paths of
+neighbouring zones meeting at their shared edge, each zone's people drawn from its kind's table by
+weight on open ground, the same world whatever order its chunks come in, and a zone frozen on first
+emit coming back from its snapshot unchanged under a changed pack. Not yet: stairs between zones of
+different levels, which a world one level deep has none of.
 
 ### G6. An Elite Dangerous-like galaxy of systems and planets
 
