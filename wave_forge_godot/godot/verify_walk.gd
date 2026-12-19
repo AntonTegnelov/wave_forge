@@ -17,11 +17,12 @@ extends SceneTree
 const Presets := preload("res://addons/wave_forge/presets.gd")
 const TIMEOUT_S := 90.0
 const WALK_S := 3.0
-## How far ahead a heading's path is checked, in units, a step at a time, more than the walk must
-## cover; the most its height may
-## change in a step, which a walker climbs; and how near a scattered point may come to it.
+## How far ahead a heading's path is checked, in units, a unit at a time: more than the walk must
+## cover.
 const PATH_UNITS := 8
+## The most the path's height may change in a unit, which the walker climbs.
 const STEEPEST := 0.8
+## How near the path a scattered point may stand.
 const CLEARANCE := 1.5
 ## How far below its start a walker on a volume may go: into a hollow, not through the world.
 const FALL_LIMIT := 20.0
@@ -128,8 +129,8 @@ func _process(_delta: float) -> bool:
 	_next()
 	return false
 
-## Where the walker starts: the point it is trying. A preset with a sea with no land that has a
-## path of land within 200 units of the origin fails.
+## Where the walker starts: the point it is trying. A preset with a sea fails when no land within
+## 200 units of the origin has a path of land.
 func _start() -> Vector3:
 	var ground := String(stages.ground_stage)
 	var sea := not String(stages.water_stage).is_empty()
@@ -201,8 +202,8 @@ func _points_near(position: Vector3) -> Array[Vector2]:
 	for target: String in stages.targets:
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
-				for set: Dictionary in stages.point_sets(target, Vector3i(centre.x + dx, centre.y + dy, 0)):
-					var transforms: PackedFloat32Array = set["transforms"]
+				for point_set: Dictionary in stages.point_sets(target, Vector3i(centre.x + dx, centre.y + dy, 0)):
+					var transforms: PackedFloat32Array = point_set["transforms"]
 					for at in range(0, transforms.size(), 12):
 						found.append(Vector2(transforms[at + 3], transforms[at + 11]))
 	return found
