@@ -39,7 +39,7 @@
 # `godot/verify_typed_maps.gd`, which loads a scene saved with untyped maps into the typed ones, then
 # `godot/verify_presets.gd`, which takes every preset the plugin ships as a new node and checks it
 # stands a lit, walkable world with nothing printed, then `godot/verify_walk.gd`, which walks
-# the default preset with the plugin's walker and no code, then `godot/verify_demo.gd`, which runs
+# every preset with the checks' walker and no code, then `godot/verify_demo.gd`, which runs
 # the addon's demo scene, lit by its sun and sky, with nothing printed, then
 # `godot/verify_scene_paths.gd`, which loads many scenes bound by path with nothing printed, then
 # the editor itself, headless,

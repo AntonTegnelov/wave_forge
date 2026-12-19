@@ -376,7 +376,7 @@ of five variants, bushes and rocks from the plugin's nature kit
 ([#372](https://github.com/AntonTegnelov/wave_forge/issues/372)), bodies and navigation; given to a fresh node in a lit scene, it starts on its
 own, stands that world and prints no error or warning (`verify_presets.gd`). The node follows the camera
 with no code, and a walker standing in for a game's player (the checks' own, `walker.tscn` in the
-verification project) walks the default preset, standing on its ground, with nothing printed
+verification project) walks every preset, standing on its ground, with nothing printed
 (`verify_walk.gd`). The ground is drawn asset free by the procedural reference shader, its
 materials meeting along broken lines and steep ground turning to rock, on every renderer
 (`render_presets.sh`'s contact sheets, [#322](https://github.com/AntonTegnelov/wave_forge/issues/322)).
@@ -431,7 +431,7 @@ it: a Droplets stage gives the flow of its droplets as well as the ground they w
 (`tests/droplets.rs`, [measurements.md](../research/measurements.md) L53,
 [#362](https://github.com/AntonTegnelov/wave_forge/issues/362)).
 Left: the timed walkthrough with five newcomers, near the release
-([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)), and the four other presets.
+([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)).
 
 ### N2. Pick a preset and tweak it with a live preview
 
