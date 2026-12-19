@@ -19,7 +19,9 @@ Done this session:
 - G4, a 2D cave world from painted tiles, is verified. A Wang stage lays painted tiles by their
   edges' colours with no solve, marker colours become points through Scatter stages, and a pixel
   scene is stamped by a Painted stage.
+- A checkpoint ran every suite (the root workspace, Bevy, and `verify.sh release` in Godot 4.8 on
+  the GTX 1080) green, and brought status.md and the roadmap up to date.
 
 Each decision taken on the owner's behalf, with the paths not taken, is in
 [decisions.md](decisions.md); what waits on the owner is in [questions.md](questions.md). Next in
-the queue: the checkpoint, then the maximal continent's look (#310).
+the queue: the continent's time (#319); its look (#310) waits on the owner's models.

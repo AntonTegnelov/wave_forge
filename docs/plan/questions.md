@@ -18,6 +18,9 @@ task applies it. Choices the run made are in [decisions.md](decisions.md).
 
 Work that needs the owner's machines or a person. Each line names the issue and what to run.
 
+- **The continent's town models** (#310, M1, M2): the 255 models from the Design 3D prompts in the
+  issue, saved as `examples/continent/kits/<batch>/<piece>.glb`; the binding tool, the render of each
+  culture and the playback with towns drawn follow when they arrive.
 - **Another vendor's GPU** (#39): the desktop script's device measurement on an AMD or Intel GPU
   ([desktop-measurements.md](../guides/desktop-measurements.md)).
 - **The maximal continent on the reference desktop** (#319, M1, M2): the whole-world time against
