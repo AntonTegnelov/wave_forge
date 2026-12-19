@@ -1368,8 +1368,8 @@ a column a hash of the world, the region and the shaft puts it, which both level
 down always lands on the stair up beneath it. A level's two stairs never share a column: one shaft
 lies in the region's west half and the next in its east half. The shaft does not depend on the
 stage, so the levels of a stack are Passages stages of their own, each over its own open field, and
-loading refuses levels whose regions or scales differ, a level past the last and a stack of one
-level. A reader that asks for open ground with `Greater(Input("open"), Constant(0.5))` sees the
+a pack holds one stack. Loading refuses levels whose regions, scales or stack heights differ, a
+level given twice or missing, a level past the last and a stack of one level. A reader that asks for open ground with `Greater(Input("open"), Constant(0.5))` sees the
 stairs as open; `Greater(Input("open"), Constant(2.5))` finds the stair down.
 
 A passage is one column wide and the field depends on `open` alone, so chunks generate in any order

@@ -293,14 +293,28 @@ fn the_top_has_no_stair_up_and_the_bottom_no_stair_down() {
 }
 
 #[test]
-fn a_level_between_two_has_both_its_stairs_never_on_one_column() {
+fn a_level_between_two_has_its_stair_up_in_the_west_half_and_its_stair_down_in_the_east() {
     let levels = levels(LEVELS);
 
     let up = stairs(&levels["middle"], UP);
     let down = stairs(&levels["middle"], DOWN);
 
-    assert_eq!(up.len(), 16);
-    assert_eq!(down.len(), 16);
+    assert_eq!((up.len(), down.len()), (16, 16));
+    for (region, columns) in up.iter().chain(&down) {
+        assert_eq!(columns.len(), 1, "region {region:?}: {columns:?}");
+    }
+    for (region, columns) in &up {
+        assert!(
+            columns[0].0 - region.0 * REGION < REGION / 2,
+            "up {columns:?}"
+        );
+    }
+    for (region, columns) in &down {
+        assert!(
+            columns[0].0 - region.0 * REGION >= REGION / 2,
+            "down {columns:?}"
+        );
+    }
 }
 
 #[test]
@@ -326,4 +340,15 @@ fn loading_refuses_a_level_past_the_last_a_single_level_and_levels_of_other_regi
     assert!(Pack::parse(&past).is_err(), "a level past the last");
     assert!(Pack::parse(&single).is_err(), "a single level");
     assert!(Pack::parse(&other).is_err(), "levels of other regions");
+}
+
+#[test]
+fn loading_refuses_levels_of_stacks_of_other_heights_a_level_twice_and_a_missing_level() {
+    let heights = LEVELS.replace("level: 1, levels: 3", "level: 1, levels: 2");
+    let twice = LEVELS.replace("level: 2, levels: 3", "level: 1, levels: 3");
+    let missing = LEVELS.replace("levels: 3", "levels: 4");
+
+    assert!(Pack::parse(&heights).is_err(), "stacks of other heights");
+    assert!(Pack::parse(&twice).is_err(), "a level twice");
+    assert!(Pack::parse(&missing).is_err(), "level 3 of 4 missing");
 }

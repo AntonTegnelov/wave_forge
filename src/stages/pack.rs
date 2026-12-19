@@ -4124,28 +4124,44 @@ impl Pack {
                 inputs,
             });
         }
-        // The levels of a stack put their stairs at the same columns of the same regions.
-        let mut levels = stages.iter().filter(|stage| {
-            matches!(
-                stage.kind,
+        // A pack's levels make one stack, each level once, whose stairs lie at the same columns
+        // of the same regions.
+        let levels: Vec<(&Stage, Stairs)> = stages
+            .iter()
+            .filter_map(|stage| match stage.kind {
                 StageKind::Passages {
-                    stairs: Some(_),
+                    stairs: Some(stairs),
                     ..
-                }
-            )
-        });
-        if let Some(first) = levels.next()
-            && let Some(other) = levels.find(|stage| {
-                stage.scale != first.scale || stage.kind.field_region() != first.kind.field_region()
+                } => Some((stage, stairs)),
+                _ => None,
             })
-        {
-            return Err(PackError::Invalid {
-                stage: other.name.clone(),
-                message: format!(
-                    "its stairs' regions are not those of {:?}, another level",
-                    first.name
-                ),
-            });
+            .collect();
+        if let Some(&(first, Stairs { levels: count, .. })) = levels.first() {
+            let refused = |stage: &Stage, message: String| PackError::Invalid {
+                stage: stage.name.clone(),
+                message,
+            };
+            if let Some((other, _)) = levels.iter().find(|(stage, stairs)| {
+                stage.scale != first.scale
+                    || stage.kind.field_region() != first.kind.field_region()
+                    || stairs.levels != count
+            }) {
+                return Err(refused(
+                    other,
+                    format!(
+                        "its stairs' regions or levels are not those of {:?}, another level",
+                        first.name
+                    ),
+                ));
+            }
+            let mut held: Vec<u32> = levels.iter().map(|(_, stairs)| stairs.level).collect();
+            held.sort_unstable();
+            if held != (0..count).collect::<Vec<u32>>() {
+                return Err(refused(
+                    first,
+                    format!("its stack of {count} levels holds the levels {held:?}"),
+                ));
+            }
         }
         let mut point_ids: BTreeMap<u16, &str> = BTreeMap::new();
         for stage in &stages {

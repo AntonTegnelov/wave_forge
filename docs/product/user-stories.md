@@ -239,7 +239,8 @@ template, learnt as WFC's overlapping model learns ([constraints.md](../architec
 every window of a segment one of its template's, every open column reaching every other within its
 zone and across the world through a [Passages](../reference/packs.md#passages) stage, the paths of
 neighbouring zones meeting at their shared edge, each zone's stair down meeting the stair up of the
-caverns below it, a level of their own, both reached from all their level's open ground, each zone's people drawn from its kind's table by
+caverns below it, which are a level of their own, every stair reached from all the open ground of its
+level, each zone's people drawn from its kind's table by
 weight on open ground, the same world whatever order its chunks come in, and a zone frozen on first
 emit coming back from its snapshot unchanged under a changed pack. Both engines draw a Wfc stage
 (`verify_wfc.gd` on the GPU solver in Godot, and Bevy's stages test).
