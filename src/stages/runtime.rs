@@ -20,7 +20,8 @@ use super::lakes::lake_surface;
 use super::network::SitePaths;
 use super::pack::{
     Column, DropletsGive, Expr, LocationKind, MAX_APPEARANCE, MAX_CATEGORIES, MAX_SCATTER_SLOTS,
-    Output, Pack, Persist, Profile, Reach, Rule, Stage, StageKind, TableKind, point_stage_id, salt,
+    Output, Pack, Persist, Profile, Reach, Rule, Stage, StageKind, Stairs, TableKind,
+    point_stage_id, salt,
 };
 use super::passages::passages;
 use super::regions::{Attempt, Curve, CurveId, Edge, RegionInput, RegionJob, edge_hash, region_of};
@@ -3517,7 +3518,15 @@ impl Runtime {
                 columns,
             ),
             StageKind::Passages { above, .. } => {
-                passages(heights, columns, above, &self.crossings(index, region))
+                // A stair is dug to as a crossing is, then marked.
+                let stairs = self.stairs(index, region);
+                let mut crossings = self.crossings(index, region);
+                crossings.extend(stairs.iter().map(|&(column, _)| column));
+                let mut field = passages(heights, columns, above, &crossings);
+                for (column, value) in stairs {
+                    field[column] = value;
+                }
+                field
             }
             _ => unreachable!(
                 "only Lakes, Droplets, Talus, Connected and Passages stages compute a region's field"
@@ -3568,6 +3577,52 @@ impl Runtime {
             }
         })
         .collect()
+    }
+
+    /// The columns of `region` where Passages stage `index` has its stairs, by their index in the
+    /// region row by row, each with its value: 2 for the stair up and 3 for the stair down. The
+    /// shaft between level `l` and the level below lies where a hash of the world, the region and
+    /// `l` puts it, so both levels find it. An even shaft lies in the region's west half and an odd
+    /// one in its east half, so a level's two stairs never share a column.
+    fn stairs(&self, index: usize, region: (i32, i32)) -> Vec<(usize, f32)> {
+        // Which hash a shaft's column comes from.
+        const SHAFT: u32 = 0x7368_6166;
+        let stage = &self.pack.stages[index];
+        let StageKind::Passages {
+            stairs: Some(Stairs { level, levels }),
+            ..
+        } = stage.kind
+        else {
+            return Vec::new();
+        };
+        let size = stage.kind.field_region().expect("a region field stage");
+        let [width, depth] = [
+            (size * self.size[0]) as usize,
+            (size * self.size[1]) as usize,
+        ];
+        let world = (self.seed as u32) ^ ((self.seed >> 32) as u32);
+        let west = width / 2;
+        let column = |shaft: u32| {
+            let [x, y, _] = pcg3d([
+                world ^ SHAFT,
+                (region.0 as u32) ^ shaft.wrapping_mul(0x9E37_79B9),
+                region.1 as u32,
+            ]);
+            let (start, span) = if shaft.is_multiple_of(2) {
+                (0, west)
+            } else {
+                (west, width - west)
+            };
+            y as usize % depth * width + start + x as usize % span
+        };
+        let mut out = Vec::new();
+        if level > 0 {
+            out.push((column(level - 1), 2.0));
+        }
+        if level + 1 < levels {
+            out.push((column(level), 3.0));
+        }
+        out
     }
 
     /// The field of stage `index`, computed a region at a time, over `region`, for sampling: the

@@ -21,6 +21,23 @@ release candidates, the last step of the queue.
 causes it, at the cost of slower pull requests and more jobs to keep green. D, nothing until the
 release, would let platform breaks pile up.
 
+## 2026-12-19: how G5's levels and stairs are expressed
+
+**Problem.** G5's stairs join a zone to the zone below it at places both find from edge-keyed
+hashes. A stage's fields are two-dimensional and a region has no level, so there is nothing below a
+zone to join.
+
+**Choice:** a level is a Passages stage of its own, and `stairs: Some((level, levels))` makes it one
+level of a stack. Each region's shaft to the level below lies where a hash of the world, the region
+and the shaft puts it, which both levels compute, and the field marks a stair up with 2 and a stair
+down with 3, so the readers of open ground (`> 0.5`) keep working. Shafts alternate between the
+region's west and east halves, so a level's two stairs never share a column.
+
+**Not taken.** Shafts named by the pack: two names can hash to one column, and a level cannot move
+one aside without the other level knowing. A separate Stairs stage of points that Passages reads:
+more machinery for the same columns, and the field already carries them. Levels as chunk layers in
+z: fields are planes, and making them volumes is a rewrite for one story.
+
 ## 2026-12-19: where G5's per-segment template WFC runs (#440)
 
 **Problem.** G5 solves each segment of a zone with WFC from its own template, then joins the open

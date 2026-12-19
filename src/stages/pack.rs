@@ -346,6 +346,15 @@ pub struct StageDef {
     pub kind: StageKind,
 }
 
+/// Which level of a stack of Passages stages a stage is (docs/reference/packs.md, "Passages").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Stairs {
+    /// The stage's level, 0 at the top.
+    pub level: u32,
+    /// How many levels the stack has, at least 2.
+    pub levels: u32,
+}
+
 /// What a save keeps of a stage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Persist {
@@ -588,11 +597,15 @@ pub enum StageKind {
     /// `open`'s columns above `above` with passages dug between them (docs/reference/packs.md,
     /// "Passages"): 1 at every open column and 0 elsewhere. In every square region of `region`
     /// chunks, passages one column wide join every open column to every other and to a crossing on
-    /// each of the region's edges, which the neighbour across the edge digs to too.
+    /// each of the region's edges, which the neighbour across the edge digs to too. With `stairs`,
+    /// the stage is one level of a stack, and each region also has a stair up (2) and a stair down
+    /// (3) at the columns where the levels above and below put theirs.
     Passages {
         open: String,
         above: f32,
         region: u32,
+        #[serde(default)]
+        stairs: Option<Stairs>,
     },
     /// A plane solved by WFC a square region of `region` chunks at a time
     /// (docs/reference/packs.md, "Wfc"): every region solved whole, one cell per column, with the
@@ -3136,11 +3149,17 @@ impl Pack {
                     open,
                     above,
                     region,
+                    stairs,
                 } => {
                     if *region == 0 || !above.is_finite() {
                         return Err(invalid(format!(
                             "a region of {region} chunks, open above {above}"
                         )));
+                    }
+                    if let Some(Stairs { level, levels }) = stairs
+                        && (*levels < 2 || level >= levels)
+                    {
+                        return Err(invalid(format!("level {level} of {levels}")));
                     }
                     // The passages are dug over the whole region, from its open columns alone.
                     vec![(open.as_str(), Reach::region(*region), Output::Field)]
@@ -4103,6 +4122,29 @@ impl Pack {
                 name: def.name,
                 kind: def.kind,
                 inputs,
+            });
+        }
+        // The levels of a stack put their stairs at the same columns of the same regions.
+        let mut levels = stages.iter().filter(|stage| {
+            matches!(
+                stage.kind,
+                StageKind::Passages {
+                    stairs: Some(_),
+                    ..
+                }
+            )
+        });
+        if let Some(first) = levels.next()
+            && let Some(other) = levels.find(|stage| {
+                stage.scale != first.scale || stage.kind.field_region() != first.kind.field_region()
+            })
+        {
+            return Err(PackError::Invalid {
+                stage: other.name.clone(),
+                message: format!(
+                    "its stairs' regions are not those of {:?}, another level",
+                    first.name
+                ),
             });
         }
         let mut point_ids: BTreeMap<u16, &str> = BTreeMap::new();

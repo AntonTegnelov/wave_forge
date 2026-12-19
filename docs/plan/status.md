@@ -40,7 +40,9 @@ behind the `TownSolver` seam, solved on the GPU, and a Wfc stage solves a plane 
 a time through the same seam, as categories other stages read. Edits and saves with persistence per stage keep
 what a player changed. `StageWorker` runs it on a thread. The valley test pack
 (`examples/valley.world.ron`) generates rolling ground, towns on levelled sites and trees kept apart,
-and the ring world (`examples/rings.world.ron`) a bounded island that verifies G7
+and the ring world (`examples/rings.world.ron`) a bounded island that verifies G7; the zone test
+pack (`tests/fixtures/zones.world.ron`) verifies G5 with zones of segments laid out by templates,
+joined by passages and by stairs to the level below
 ([reference/packs.md](../reference/packs.md)). The stage runtime runs on the CPU. A chunk's ground
 comes as a mesh and a height grid from any height field stage, seamless across chunks.
 

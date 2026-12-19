@@ -33,7 +33,7 @@ pub use pack::{
     MAX_CAVE_ROOMS, MAX_CHILDREN, MAX_DEPOSITS, MAX_PIECES, MAX_SCATTER_SLOTS, MAX_SPAWN_BUDGET,
     MAX_TRIES, MAX_VARIANTS, Materials, PACK_VERSION, Pack, PackError, PackFile, PackWater,
     ParamDef, Pattern, Persist, Piece, Profile, Room, Rule, ScatterKind, SolveMask, Spawnable,
-    StageDef, StageKind, TableDef, TableKind, Water,
+    StageDef, StageKind, Stairs, TableDef, TableKind, Water,
 };
 pub use runtime::{
     Categories, Field, FieldView, Judgement, MAX_CURVE_EXTENT, Painting, PlaceName, Point, Product,

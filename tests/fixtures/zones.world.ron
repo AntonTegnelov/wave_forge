@@ -2,7 +2,8 @@
 // map, a pixel per zone of 32 by 32 columns, says what each zone is; each zone is cut into segments
 // along the cells of a jittered grid with warped borders, each segment is laid out by WFC from its
 // kind's template, its open ground is joined so that every open column reaches every other and the
-// paths of neighbouring zones meet, and its people are drawn from its kind's table by weight.
+// paths of neighbouring zones meet, and its people are drawn from its kind's table by weight. Below
+// the zones lie caverns, a level of their own, which each zone reaches by a stair.
 // Painted by the test (tests/zones.rs) as 4 by 3 zones, which also gives the templates.
 (
     version: 1,
@@ -30,7 +31,12 @@
             by: Some(("segment_kind", [("low", "warrens"), ("middle", "pillars")])), region: 4,
             legend: [(0, "wall"), (1, "floor")], otherwise: "wall")),
         (name: "ground", kind: Field(Is("layout", ["floor"]))),
-        (name: "open", persist: Frozen, kind: Passages(open: "ground", above: 0.5, region: 4)),
+        (name: "open", persist: Frozen, kind: Passages(open: "ground", above: 0.5, region: 4,
+            stairs: Some((level: 0, levels: 2)))),
+        // The caverns below, joined as the zones are, with a stair up into each zone above.
+        (name: "rock", kind: Field(Noise(frequency: 0.12, octaves: 2))),
+        (name: "depths", persist: Frozen, kind: Passages(open: "rock", above: 0.55, region: 4,
+            stairs: Some((level: 1, levels: 2)))),
         (name: "floor", kind: Field(Constant(0.0))),
         // The people of each kind of zone, by weight, only on open ground.
         (name: "jungle_folk", persist: Frozen, kind: Scatter(height: "floor", spacing: 4, apart: 2,
