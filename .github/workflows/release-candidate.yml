@@ -7,8 +7,8 @@ name: Release candidate
 
 on:
   workflow_dispatch:
-  # A pull request that changes this workflow or what it packages runs it, so it is checked before
-  # it lands.
+  # A pull request that changes this workflow or its scripts runs it, so they are checked before
+  # they land; other changes meet it when the owner runs it for a release.
   pull_request:
     branches: [develop]
     paths:
