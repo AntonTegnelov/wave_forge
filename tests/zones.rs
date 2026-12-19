@@ -22,11 +22,12 @@ const ZONES: [i64; 2] = [4, 3];
 const JUNGLE: [u8; 4] = [40, 140, 40, 255];
 const DESERT: [u8; 4] = [200, 180, 90, 255];
 const RUINS: [u8; 4] = [120, 120, 130, 255];
-const STAGES: [&str; 7] = [
+const STAGES: [&str; 8] = [
     "zone",
     "segments",
     "layout",
     "open",
+    "depths",
     "jungle_folk",
     "desert_folk",
     "ruins_folk",
@@ -221,10 +222,24 @@ fn areas(members: &BTreeSet<Column>) -> Vec<BTreeSet<Column>> {
     out
 }
 
-fn open(runtime: &Runtime) -> BTreeSet<Column> {
-    field(runtime, "open")
+/// The open columns of a level, stairs among them.
+fn open_of(runtime: &Runtime, level: &str) -> BTreeSet<Column> {
+    field(runtime, level)
         .into_iter()
-        .filter(|&(_, value)| value == 1.0)
+        .filter(|&(_, value)| value > 0.5)
+        .map(|(column, _)| column)
+        .collect()
+}
+
+fn open(runtime: &Runtime) -> BTreeSet<Column> {
+    open_of(runtime, "open")
+}
+
+/// The columns of a level whose value is `value`, a stair's.
+fn stairs_of(runtime: &Runtime, level: &str, value: f32) -> BTreeSet<Column> {
+    field(runtime, level)
+        .into_iter()
+        .filter(|&(_, at)| at == value)
         .map(|(column, _)| column)
         .collect()
 }
@@ -274,6 +289,22 @@ fn the_paths_of_neighbouring_zones_meet_at_their_shared_edge() {
             assert!(meets, "zones ({zx}, {zy}) and ({zx}, {})", zy + 1);
         }
     }
+}
+
+#[test]
+fn each_zones_stair_down_meets_the_stair_up_of_the_level_below_reached_from_both() {
+    let runtime = generated();
+    let down = stairs_of(&runtime, "open", 3.0);
+    let up = stairs_of(&runtime, "depths", 2.0);
+    let (open, depths) = (open(&runtime), open_of(&runtime, "depths"));
+
+    assert_eq!(down, up, "the stairs down and up");
+    for zone in zones() {
+        let stairs: Vec<&Column> = down.iter().filter(|&&c| zone_of(c) == zone).collect();
+        assert_eq!(stairs.len(), 1, "zone {zone:?}: {stairs:?}");
+    }
+    assert_eq!(areas(&open).len(), 1, "the zones, stairs among them");
+    assert_eq!(areas(&depths).len(), 1, "the depths, stairs among them");
 }
 
 #[test]

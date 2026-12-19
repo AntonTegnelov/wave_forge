@@ -1361,6 +1361,17 @@ two crossings face each other and the passages of neighbouring regions meet. A w
 regions is one network, with a way from every zone into each of its neighbours. An edge whose neighbouring region lies wholly outside the [world bound](#world-bound) has no
 crossing, so a finite world placed as one region digs no passage to its rim.
 
+With `stairs: Some((level: 1, levels: 3))` the stage is one level of a stack, level 0 the top, and
+each of its regions has a stair up to the level above (value 2) and a stair down to the level below
+(3), which are open and dug to as crossings are. The shaft between a level and the one below lies at
+a column a hash of the world, the region and the shaft puts it, which both levels compute, so a stair
+down always lands on the stair up beneath it. A level's two stairs never share a column: one shaft
+lies in the region's west half and the next in its east half. The shaft does not depend on the
+stage, so the levels of a stack are Passages stages of their own, each over its own open field, and
+a pack holds one stack. Loading refuses levels whose regions, scales or stack heights differ, a
+level given twice or missing, a level past the last and a stack of one level. A reader that asks for open ground with `Greater(Input("open"), Constant(0.5))` sees the
+stairs as open; `Greater(Input("open"), Constant(2.5))` finds the stair down.
+
 A passage is one column wide and the field depends on `open` alone, so chunks generate in any order
 and the stage can be sampled. A Rules stage reads it with `Greater(Input("open"), Constant(0.5))`.
 Loading refuses a region of 0 chunks, an `above` that is not finite, and an input that is no field

@@ -229,8 +229,8 @@ connects every open area, then populations from weighted XML tables and hand-mad
   on first emit.
 
 **Needs.** Import (maps and templates), Region jobs per zone, Filter (segmentation, connectivity),
-Solve inside masks, Scatter from tables, per-stage persistence. **Status:** in progress (2026-12-19):
-the first criterion and the paths of the second are checked; stairs are not built. The test pack
+Solve inside masks, Scatter from tables, per-stage persistence. **Status:** verified by automated checks
+(2026-12-19). The test pack
 (`tests/fixtures/zones.world.ron`, `tests/zones.rs`) generates 4 by 3 zones of an authored map
 imported through a [Painted](../reference/packs.md#painted) stage: each zone cut into segments along
 the cells of a jittered grid with warped borders (Cellular noise's cell value through a Rules and a
@@ -238,10 +238,12 @@ Connected stage), each segment laid out by a [Wfc](../reference/packs.md#wfc) st
 template, learnt as WFC's overlapping model learns ([constraints.md](../architecture/constraints.md#what-adjacency-can-express)),
 every window of a segment one of its template's, every open column reaching every other within its
 zone and across the world through a [Passages](../reference/packs.md#passages) stage, the paths of
-neighbouring zones meeting at their shared edge, each zone's people drawn from its kind's table by
+neighbouring zones meeting at their shared edge, each zone's stair down meeting the stair up of the
+caverns below it, which are a level of their own, every stair reached from all the open ground of its
+level, each zone's people drawn from its kind's table by
 weight on open ground, the same world whatever order its chunks come in, and a zone frozen on first
-emit coming back from its snapshot unchanged under a changed pack. Not yet: stairs between zones of
-different levels, which a world one level deep has none of.
+emit coming back from its snapshot unchanged under a changed pack. Both engines draw a Wfc stage
+(`verify_wfc.gd` on the GPU solver in Godot, and Bevy's stages test).
 
 ### G6. An Elite Dangerous-like galaxy of systems and planets
 
