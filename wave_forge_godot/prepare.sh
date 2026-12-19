@@ -27,12 +27,8 @@ cp "$here/../tests/fixtures/water.world.ron" "$here/godot/water.world.ron"
 mkdir -p "$here/godot/continent/cultures"
 cp "$here/../examples/continent/continent.world.ron" "$here/../examples/continent/history.json" "$here/godot/continent/"
 cp "$here/../examples/continent/cultures/"*.ron "$here/godot/continent/cultures/"
-# The presets the editor plugin lists, shipped with it.
-mkdir -p "$here/godot/addons/wave_forge/presets"
-cp "$here/../examples/presets/"*.world.ron "$here/godot/addons/wave_forge/presets/"
-cp "$here/presets/"*.tscn "$here/godot/addons/wave_forge/presets/"
-# The module set of the city kit the small city preset draws, shipped with it.
-cp "$here/../examples/city.ron" "$here/godot/addons/wave_forge/city/city.ron"
+# The addon's presets and the city kit's module set, shipped with it.
+"$here/fill_addon.sh" "$here/godot/addons/wave_forge"
 cargo run --quiet --manifest-path "$here/../Cargo.toml" -p wfc-devtools --bin wfc-export-models -- \
 	--out "$here/godot/models"
 

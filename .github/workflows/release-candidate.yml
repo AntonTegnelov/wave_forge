@@ -1,0 +1,87 @@
+# Builds a release candidate without releasing it: the Godot addon assembled with each platform's
+# extension library (tools/package_addon.sh), and the library crates packaged as crates.io would
+# take them. It uploads nothing, no artifact, release or package: publishing is the owner's
+# (docs/guides/contributing.md, "Publishing is human-only"), and the release checklist there says
+# how a candidate becomes a release.
+name: Release candidate
+
+on:
+  workflow_dispatch:
+  # A pull request that changes this workflow or its scripts runs it, so they are checked before
+  # they land; other changes meet it when the owner runs it for a release.
+  pull_request:
+    branches: [develop]
+    paths:
+      - ".github/workflows/release-candidate.yml"
+      - "tools/package_addon.sh"
+      - "wave_forge_godot/fill_addon.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  addon:
+    name: Addon, ${{ matrix.name }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+            library: wave_forge_godot/target/release/libwave_forge_godot.so
+          - name: Windows
+            os: windows-2025
+            library: wave_forge_godot/target/release/wave_forge_godot.dll
+          - name: macOS
+            os: macos-15
+            library: wave_forge_godot/target/libwave_forge_godot.dylib
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-toolchain.toml
+        shell: bash
+        run: |
+          rustup toolchain install
+          if [ "$RUNNER_OS" = macOS ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+          rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: wave_forge_godot
+      - name: The extension in release
+        if: runner.os != 'macOS'
+        run: cargo build --release --manifest-path wave_forge_godot/Cargo.toml
+      - name: The extension in release, one universal library for Apple Silicon and Intel
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release --manifest-path wave_forge_godot/Cargo.toml --target aarch64-apple-darwin
+          cargo build --release --manifest-path wave_forge_godot/Cargo.toml --target x86_64-apple-darwin
+          lipo -create -output wave_forge_godot/target/libwave_forge_godot.dylib \
+            wave_forge_godot/target/aarch64-apple-darwin/release/libwave_forge_godot.dylib \
+            wave_forge_godot/target/x86_64-apple-darwin/release/libwave_forge_godot.dylib
+      - name: The addon, as a game installs it
+        shell: bash
+        run: |
+          bash tools/package_addon.sh "$RUNNER_TEMP/addon" "${{ matrix.library }}"
+          ls -lR "$RUNNER_TEMP/addon/bin" "$RUNNER_TEMP/addon/addons/wave_forge/presets"
+
+  crates:
+    name: Crates
+    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustc --version
+      - uses: Swatinem/rust-cache@v2
+      # Packages each library crate and builds it from its package, as crates.io would; the
+      # developer tools and the engine integrations are not among them.
+      - name: The library crates, packaged
+        run: cargo package --workspace --exclude wfc-devtools

@@ -7,10 +7,10 @@ license = "MIT"
 description = "The model Wave Forge generates from, and the seam a solver plugs into."
 
 [dependencies]
-wfc-rules = { path = "../wfc-rules" }
+wfc-rules = { version = "0.1.0", path = "../wfc-rules" }
 thiserror = "2.0.20"
 # Saves of generated products name their chunks; the version the rest of the workspace uses.
-serde = { version = "1.0.229", features = ["derive"], optional = true }
+serde = { version = "1.0.230", features = ["derive"], optional = true }
 
 [features]
 default = []

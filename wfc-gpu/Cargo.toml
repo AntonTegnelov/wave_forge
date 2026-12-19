@@ -9,7 +9,7 @@ description = "The GPU solver for Wave Forge: one workgroup solves one region pe
 [dependencies]
 bytemuck = { version = "1.25.2", features = ["derive"] }
 thiserror = "2.0.20"
-wfc-core = { path = "../wfc-core" }
+wfc-core = { version = "0.1.0", path = "../wfc-core" }
 # wgpu's device and buffer requests are futures; this blocks on them without pulling in a runtime.
 pollster = { version = "1.0.1", optional = true }
 # The wgpu backend. A Godot extension builds without it and supplies its own ComputeBackend over

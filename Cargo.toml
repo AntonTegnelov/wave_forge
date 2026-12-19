@@ -11,12 +11,12 @@ name = "wave_forge"
 path = "src/lib.rs"
 
 [dependencies]
-wfc-core = { path = "wfc-core", features = ["serde"] }
-wfc-rules = { path = "wfc-rules" }
-wfc-gpu = { path = "wfc-gpu", default-features = false }
+wfc-core = { version = "0.1.0", path = "wfc-core", features = ["serde"] }
+wfc-rules = { version = "0.1.0", path = "wfc-rules" }
+wfc-gpu = { version = "0.1.0", path = "wfc-gpu", default-features = false }
 thiserror = "2.0.20"
 # Packs are RON files read into serde types; the same versions wfc-rules reads rule files with.
-serde = { version = "1.0.229", features = ["derive", "rc"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 ron = "0.12.2"
 # Products kept in a store: postcard is the compact binary serde format, so a product is kept
 # exactly; flate2 compresses it, in pure Rust, and is already in the tree through the tools.

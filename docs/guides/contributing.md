@@ -41,6 +41,30 @@ Releasing to the Godot Asset Store or crates.io, creating a release or a release
 and promoting `develop` to `main` are done by the owner, and so is anything like them. Agents prepare
 builds, notes and checklists, and stop there.
 
+### Release checklist
+
+The owner's steps from `develop` to a release. The workflow "Release candidate"
+(`.github/workflows/release-candidate.yml`) checks the first two on every platform and uploads
+nothing.
+
+1. **The gate.** Every user story is verified or its owner-only part signed off
+   ([user-stories.md](../product/user-stories.md), [questions.md](../plan/questions.md)); CI and the
+   Platforms workflow are green on `develop`; `verify.sh release` passes on a desktop.
+2. **The addon.** Build the extension in release on Linux, Windows and macOS (the macOS library
+   universal, as the workflow joins it), then on one machine run
+   `bash tools/package_addon.sh <folder> <the three libraries>` and zip the folder. The zip holds
+   `addons/wave_forge`, `bin/` and `wave_forge.gdextension`, which is what the Asset Library
+   installs. Open it in a fresh Godot 4.8 project and press play on the default preset.
+3. **The crates.** `cargo package --workspace --exclude wfc-devtools` packages the four library crates;
+   publish them in dependency order: `wfc-rules`, `wfc-core`, `wfc-gpu`, `wave_forge`, then
+   `wave_forge_bevy`, which packages only once `wave_forge` is on crates.io. `wfc-devtools` and
+   `wave_forge_godot` are `publish = false`. Before the first release, decide each crate's
+   `repository`, `documentation` and `keywords`, which the manifests leave out while the project is
+   unannounced.
+4. **The version.** Raise the versions together (the path dependencies name theirs), and say what
+   changed since the last release.
+5. **The release.** Merge `develop` into `main`, tag it, and publish the crates and the addon.
+
 ## Documentation and comments
 
 Runtime performance is our first priority, so parts of the code will be less obvious than the
