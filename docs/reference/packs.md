@@ -929,7 +929,8 @@ the pack does not have.
 site's height inside its footprint and blended back to the field over `b` cells around it. This is
 the adapted field of the base, sites, adapted pattern ([stages.md](../architecture/stages.md#the-execution-contract)).
 `sites` may name an [Assemble](#assemble) stage instead, and then each piece's footprint is levelled
-to its floor: a village of pieces sits on sloping ground.
+to its floor: a village of pieces sits on sloping ground. Several kinds of site chain Flattens, each
+reading the last, and the last one is the ground.
 
 ### Solve
 

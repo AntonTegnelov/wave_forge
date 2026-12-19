@@ -185,10 +185,9 @@ CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_godot/target \
   `wave_forge_godot/godot/bin`, copies `examples/city.ron` and `examples/valley.world.ron` next to it,
   exports the city's module models with `wfc-export-models`, and writes the extension list that
   Godot otherwise writes only from the editor.
-- `verify.sh` runs `prepare.sh`, then `verify.gd`, `verify_stages.gd`, `verify_tables.gd`,
-  `verify_noise.gd`, `verify_edits.gd`, `verify_assemble.gd`, `verify_scenes.gd` and
-  `verify_ground.gd` headless, then the history example's `prepare.sh` and `check.gd`. Use `release`:
-  the scripts' frame-time bars describe the extension a game would ship.
+- `verify.sh` runs `prepare.sh`, then every check its header lists, headless, then the editor and
+  the examples' own checks. Use `release`: the scripts' frame-time bars describe the extension a game
+  would ship.
 - `render_city.sh` renders a city through the Compatibility renderer and needs a display; run it
   under `xvfb-run -a`.
 

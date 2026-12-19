@@ -430,7 +430,9 @@ The water a land drains by darkens and wets its ground along the lines it runs, 
 it: a Droplets stage gives the flow of its droplets as well as the ground they wore
 (`tests/droplets.rs`, [measurements.md](../research/measurements.md) L53,
 [#362](https://github.com/AntonTegnelov/wave_forge/issues/362)).
-Left: the timed walkthrough with five newcomers, near the release
+An agent with no context reached the default preset's world in its own new project from the README
+in about 6 minutes, and what stopped it is fixed
+([walkthroughs.md](../research/walkthroughs.md)). Left: the timed walkthrough with five newcomers, near the release
 ([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)).
 
 ### N2. Pick a preset and tweak it with a live preview
@@ -621,6 +623,9 @@ container: one seed gives one history, which ran in 5 ms and made 112 river stre
 for; a road levels the ground; and a history saved to JSON and read back gives the same ground in a
 fresh node. The walk was looked at in rendered pictures only. The afternoon from a clean checkout,
 and extending the history without Rust, still need a person.
+An agent with no context ran the example from its README in 4.5 minutes and added monasteries
+without Rust in about 3 more, and what slowed it is fixed
+([walkthroughs.md](../research/walkthroughs.md)).
 
 ## P: performance
 
@@ -867,3 +872,5 @@ and resuming. Made from nothing in the dev container, the history takes 0.5 s an
 world 664 s, holding at most 1.87 GB, and the world then plays with no stage run
 ([measurements.md](../research/measurements.md) L49). On the reference desktop the history takes
 3.1 s and the whole world 645.8 s, over the 10 minutes (D26), and the playback is M1's (D25).
+An agent with no context followed the example's README to a world playing in 28 minutes, and what
+slowed it is fixed ([walkthroughs.md](../research/walkthroughs.md)).

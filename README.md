@@ -6,7 +6,7 @@ Worlds are generated in chunks around the player, on the GPU, and come out the s
 
 ## Status
 
-**In development, not published.** The library streams an infinite WFC city around moving focus points, and generates worlds from packs of stages: a valley with towns, and an island with biome rings, rivers, a location table, dungeons, ground meshes, player edits and saves. A Godot extension and a Bevy plugin serve both to a game and are checked in real engines. Paths between sites and scenes bound to points are still to come. See [docs/plan/status.md](docs/plan/status.md) for what works and its limits, and [docs/plan/roadmap.md](docs/plan/roadmap.md) for what comes next.
+**In development, not published.** The library streams an infinite WFC city around moving focus points, and generates worlds from packs of stages: a valley with towns, and an island with biome rings, rivers, a location table, dungeons, ground meshes, player edits and saves. A Godot extension and a Bevy plugin serve both to a game and are checked in real engines. See [docs/plan/status.md](docs/plan/status.md) for what works and its limits, and [docs/plan/roadmap.md](docs/plan/roadmap.md) for what comes next.
 
 ## Try it
 
@@ -25,6 +25,9 @@ for event in world.poll()? { /* a chunk's tiles are ready, or it could not be pl
 ```
 
 A pack of stages runs the same way through `wave_forge::stages::Runtime`; the format is in [docs/reference/packs.md](docs/reference/packs.md), and `examples/valley.world.ron` is a complete one.
+
+In Godot, `wave_forge_godot/install.sh` installs the extension and its addon into your project;
+the steps are in [docs/reference/godot.md](docs/reference/godot.md#getting-started).
 
 `examples/history` is a Godot project that puts a history into a world with GDScript alone: a toy
 history of a continent's rivers, villages and roads, given to the stages as tables of facts, and a
