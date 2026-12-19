@@ -183,14 +183,14 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
-1. **A 2D region WFC stage (#440, decision B).** One pull request per step:
-   1. the stage kind and its pack format: a region solved in one layer through the `TownSolver` seam,
-      its tiles a product with positional ids, the same in any order;
-   2. the prior from a categories stage: a template per category, each segment allowed only its own
-      template's modules;
-   3. a field derived from the tiles ("open" per tile) that Passages and other stages read;
-   4. the zone test pack solves its segments with templates, and G5's criteria are checked;
-   5. both engines draw the tiles.
+1. **A 2D region WFC stage (#440, decision B).** The `Wfc` stage solves a plane a region at a time
+   through the `TownSolver` seam, as categories other stages wait for and read. One pull request per
+   step left:
+   1. each segment its own template: `by` a categories stage, a rule set per category, one plane
+      per rule set per region, each column taking its own category's plane;
+   2. the zone test pack solves its segments with templates under Passages, and G5's criteria are
+      checked;
+   3. both engines draw a Wfc stage's categories, and the Godot node gives a Wfc stage its rule sets.
 2. **G4's painted tiles and markers.** Painted tiles with marker colours and pixel scenes, as G4's
    criteria say, through the Painted stage.
 3. **G4's Wang tiles** over the stage of task 1.
