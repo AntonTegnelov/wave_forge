@@ -149,6 +149,14 @@ a docs-only pull request gets no checks.
 | Godot extension | Clippy with `-D warnings` and the unit tests of `wave_forge_godot`; then `verify.sh release` in Godot 4.8, downloaded from the Godot release and checked against a pinned SHA-512. Its frame-time bars gate CI too; why that holds on lavapipe is in [measurements.md](../research/measurements.md#the-engines) |
 | Bevy plugin | the system libraries Bevy links against on Linux; Clippy with `-D warnings` and the tests of `wave_forge_bevy` that need no device |
 
+[`.github/workflows/platforms.yml`](../../.github/workflows/platforms.yml) builds the Godot extension
+in release on each push to `develop`: on Windows, and on macOS for Apple Silicon and Intel joined
+into one universal `.dylib` with `lipo`, which is what Godot loads there. Those runners have no
+Vulkan device, so it tests only `wfc-core` and `wfc-rules`, which need no GPU. It uploads nothing.
+It does not run on pull requests, except one that changes the workflow itself, so a platform break
+shows up on the merge into `develop` that caused it rather than on its pull request. A change to
+nothing but Markdown, `docs/` or `LICENSE` does not run it, as for CI.
+
 CI does not run the `#[ignore]`d suites (benchmarks, streaming, hole census, the game session, and
 the two Bevy tests on a device) or `render_city.sh`. Run those by hand when a change can affect them.
 

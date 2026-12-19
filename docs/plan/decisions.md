@@ -10,11 +10,12 @@ own their topics.
 **Problem.** CI builds and tests on Ubuntu only, so a change that breaks the Windows or macOS build
 of the extension would go unseen until a release is prepared.
 
-**Choice: B.** A workflow each night and on each push to `develop` builds the extension in release
-for Windows and both macOS architectures and runs the non-GPU tests there, uploading nothing. It
-catches a platform break within a day, keeps pull requests as fast as they are, and stays clear of
-distributing builds. A manual release-build workflow (C) comes with the release candidates, the last
-step of the queue.
+**Choice: B.** A workflow on each push to `develop` builds the extension in release for Windows and
+both macOS architectures and runs the non-GPU tests there, uploading nothing. It catches a platform
+break on the merge that causes it, keeps pull requests as fast as they are, and stays clear of
+distributing builds. It runs on no schedule, because GitHub runs scheduled workflows only from the
+default branch, which only the owner updates. A manual release-build workflow (C) comes with the
+release candidates, the last step of the queue.
 
 **Not taken.** A, the same check on every pull request, would show a break on the pull request that
 causes it, at the cost of slower pull requests and more jobs to keep green. D, nothing until the
