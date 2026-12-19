@@ -713,7 +713,12 @@ The walk reads `/proc`, so it runs on Linux only.
 
 **Acceptance criteria.** On a reference integrated GPU, a reduced preset (smaller view radius,
 fewer stages near the player) keeps 30 frames per second and P1's hitch bars. Mobile is out of
-scope. **Status:** not started (2026-09-23).
+scope. **Status:** in progress (2026-12-19): the reduced preset is the small city preset at a view
+of 3 chunks, navigation 2 and grass 1 out and no far ground, walked at 4.2 m/s into its town as
+P1's measurement walks the full one (`measure_city_preset.gd --reduced`); the desktop script runs
+it on an integrated GPU with `-Only p5 -IntegratedGpu <index>`
+([desktop-measurements.md](../guides/desktop-measurements.md)). Left: that run on a reference
+integrated GPU.
 
 ### P6. Interactive editing
 

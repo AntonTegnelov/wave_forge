@@ -33,6 +33,8 @@ Work that needs the owner's machines or a person. Each line names the issue and 
   node times say whether the slowest frames are the node's. This container cannot measure frames:
   under Xvfb Godot finds the GTX 1080 but gets no Vulkan present modes, and llvmpipe's frames mean
   nothing.
+- **An integrated GPU** (P5): the desktop script's `p5` part on a machine with an integrated GPU,
+  `-Only p5 -IntegratedGpu <index>`, the index Godot lists it under with `--verbose`.
 - **Bevy on Direct3D 12** (#318): a frame-time run on the reference desktop.
 - **The time into a new world** (P3): the walkthrough from pressing play in the editor, timed on the
   reference desktop.

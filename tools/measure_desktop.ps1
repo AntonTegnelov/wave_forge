@@ -29,6 +29,9 @@ parameter, its near stages alone and with its far ground (measure_preview.gd). A
 game's history and then the whole continent (examples/new_world/measure.gd). And (#277) the
 addon's demo scene exported with Godot's shader baker on and off, each export's first seconds run
 cold three times (first_frames.gd); this downloads Godot's export templates (1.2 GB) once.
+And, only when asked for with -Only p5 and -IntegratedGpu, P5: the small city preset reduced (a
+view of 3 chunks, navigation 2 and grass 1 out, no far ground) walked on the integrated GPU, on
+each graphics API, on Forward+ (measure_city_preset.gd --reduced).
 
 Everything goes into measurements/<date-time>/ in the repository, and a zip of it next to that
 folder. A run that fails is recorded and the others go on; the script ends with a non-zero exit code
@@ -52,7 +55,12 @@ The graphics APIs to measure on: vulkan, d3d12 or both (the default on Windows).
 How long each measured phase lasts. Default 20.
 
 .PARAMETER Only
-Run only some parts: baker, bevy, godot, ground, history, m1, m2, preset, stages, volume. Default all.
+Run only some parts: baker, bevy, godot, ground, history, m1, m2, p5, preset, stages, volume.
+Default all but p5, which needs -IntegratedGpu.
+
+.PARAMETER IntegratedGpu
+For p5: the index Godot gives the integrated GPU among the machine's GPUs, which Godot prints at
+start with --verbose. Godot runs on it with --gpu-index.
 
 .PARAMETER SkipBuild
 Use what an earlier run built.
@@ -67,6 +75,7 @@ param(
     [string[]]$Apis = @(),
     [int]$Seconds = 20,
     [string[]]$Only = @("baker", "bevy", "godot", "ground", "history", "m1", "m2", "preset", "stages", "volume"),
+    [int]$IntegratedGpu = -1,
     [switch]$SkipBuild
 )
 
@@ -83,9 +92,12 @@ if ($BuildDir -eq "") {
 $Apis = @($Apis | ForEach-Object { $_ -split "," } | Where-Object { $_ -ne "" })
 $Only = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ -ne "" })
 foreach ($part in $Only) {
-    if (@("baker", "bevy", "godot", "ground", "history", "m1", "m2", "preset", "stages", "volume") -notcontains $part) {
-        throw "-Only takes baker, bevy, godot, ground, history, m1, m2, preset, stages and volume, not $part"
+    if (@("baker", "bevy", "godot", "ground", "history", "m1", "m2", "p5", "preset", "stages", "volume") -notcontains $part) {
+        throw "-Only takes baker, bevy, godot, ground, history, m1, m2, p5, preset, stages and volume, not $part"
     }
+}
+if ($Only -contains "p5" -and $IntegratedGpu -lt 0) {
+    throw "-Only p5 needs -IntegratedGpu, the integrated GPU's index, which godot --verbose prints"
 }
 if ($Apis.Count -eq 0) {
     if ($OnWindows) { $Apis = @("vulkan", "d3d12") } else { $Apis = @("vulkan") }
@@ -330,6 +342,10 @@ foreach ($api in $Apis) {
             [void](Invoke-Logged "preset-preview-$mode-$api" $Godot $arguments)
         }
     }
+    if ($Only -contains "p5") {
+        [void](Invoke-Logged "p5-$api" $Godot (@("--path", $GodotProject, "--gpu-index", "$IntegratedGpu") + $renderer + @(
+            "--script", "measure_city_preset.gd", "--", "--reduced", "--seconds", $seconds, "--out", (Join-Path $Results "p5.txt"))))
+    }
     if ($Only -contains "ground") {
         foreach ($script in @("render_ground", "render_lods", "render_far")) {
             $name = "godot-$script-$api"
@@ -432,7 +448,7 @@ if ($Only -contains "baker") {
 
 $summary = New-Object System.Collections.Generic.List[string]
 $summary.AddRange([string[]](Get-Content (Join-Path $Results "system.txt")))
-foreach ($file in @("baker.txt", "bevy.txt", "godot_city.txt", "m1.txt", "m2.txt", "preset.txt", "p3.txt")) {
+foreach ($file in @("baker.txt", "bevy.txt", "godot_city.txt", "m1.txt", "m2.txt", "preset.txt", "p3.txt", "p5.txt")) {
     $path = Join-Path $Results $file
     if (Test-Path $path) { $summary.Add(""); $summary.AddRange([string[]](Get-Content $path)) }
 }
