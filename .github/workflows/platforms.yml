@@ -1,0 +1,74 @@
+# Builds the Godot extension for Windows and macOS on each push to develop, so a change that breaks
+# either platform's build shows up within a day without slowing pull requests (ci.yml checks Linux).
+# It uploads nothing: shipping builds is the owner's (docs/guides/contributing.md). The runners have
+# no Vulkan device, so only the crates whose tests need no GPU are tested here.
+name: Platforms
+
+on:
+  push:
+    branches: [develop]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  # A pull request that changes this workflow runs it, so a change to it is checked before it lands.
+  pull_request:
+    branches: [develop]
+    paths: [".github/workflows/platforms.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows
+    timeout-minutes: 60
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            wave_forge_godot
+            . -> target
+      - name: The extension in release
+        run: cargo build --release --manifest-path wave_forge_godot/Cargo.toml
+      - name: The library Godot loads
+        shell: bash
+        run: ls -l wave_forge_godot/target/release/wave_forge_godot.dll
+      - name: Tests that need no GPU
+        run: cargo test -p wfc-core -p wfc-rules
+
+  macos:
+    # Godot loads one .dylib on macOS (wave_forge.gdextension names no architecture), so both
+    # architectures are built and joined into a universal binary, as a release needs.
+    name: macOS
+    timeout-minutes: 60
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup target add aarch64-apple-darwin x86_64-apple-darwin && rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            wave_forge_godot
+            . -> target
+      - name: The extension in release, for Apple Silicon and Intel
+        run: |
+          cargo build --release --manifest-path wave_forge_godot/Cargo.toml --target aarch64-apple-darwin
+          cargo build --release --manifest-path wave_forge_godot/Cargo.toml --target x86_64-apple-darwin
+      - name: One universal library
+        run: |
+          lipo -create -output "$RUNNER_TEMP/libwave_forge_godot.dylib" \
+            wave_forge_godot/target/aarch64-apple-darwin/release/libwave_forge_godot.dylib \
+            wave_forge_godot/target/x86_64-apple-darwin/release/libwave_forge_godot.dylib
+          lipo -info "$RUNNER_TEMP/libwave_forge_godot.dylib"
+      - name: Tests that need no GPU
+        run: cargo test -p wfc-core -p wfc-rules
