@@ -9,7 +9,7 @@ task applies it. Choices the run made are in [decisions.md](decisions.md).
 - **Review the decisions.** Every entry in [decisions.md](decisions.md) is a path the run took on
   its own. Default: they stand.
 - **The godot-rust notice's wording** (`wave_forge_godot/godot/addons/wave_forge/LICENSE_godot-rust.txt`,
-  #459). Default: merged as written; read it before a release.
+  #459). Default: merged as written by queue task 2; read it before a release.
 - **A screen saver repository** (#498): a new repository with a screen saver that places a city
   block by block. Creating a repository is the owner's (through voice Claude), not the run's.
   Default: left open; the solve's frames from #499 (queue task 15) are what it would build on.

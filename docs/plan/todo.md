@@ -48,7 +48,8 @@ so far for your own footing: merge its pull request and go straight on.
 Never publish, release, tag, announce, share a build, promote develop to main, or upload anything to
 crates.io or the Godot Asset Library: the project stays unannounced for now. Never copy anything of
 the private game repositories into this one. Never create a repository; a new repository goes to
-the owner as a question.
+the owner as a question. Never grant yourself access: a missing credential, permission or
+connection goes under "For the owner" and the run works on around it.
 
 You are done when the definition of done in docs/plan/todo.md holds. Then rewrite
 docs/plan/progress.md as the run's final summary, merge it, and stop.

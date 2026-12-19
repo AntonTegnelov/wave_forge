@@ -17,7 +17,7 @@ and why, where it stands, and where it is going.
 2. [architecture/overview.md](architecture/overview.md): the principles, the crates and seams, and
    the two ways a world is generated.
 3. [plan/status.md](plan/status.md): what works today, the headline numbers, and the known limits.
-4. [plan/roadmap.md](plan/roadmap.md): the phases, the open work in order, and the games that
+4. [plan/roadmap.md](plan/roadmap.md): the phases, the open work in outline, and the games that
    consume Wave Forge.
 
 **To use it in a game,** read the reference for your engine

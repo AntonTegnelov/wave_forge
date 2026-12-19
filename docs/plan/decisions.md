@@ -42,7 +42,7 @@ release.
 **Problem.** The pull request with the notice of where godot-rust's MPL-2.0 source can be obtained
 waited on the owner's reading of its wording.
 
-**Choice:** merge it after checking it against `Cargo.lock`. It only states facts (crate names,
+**Choice:** merge it (queue task 2) after checking it against `Cargo.lock`. It only states facts (crate names,
 version, licence, where the source is) and ships nothing; the owner reads it before a release
 ([questions.md](questions.md)).
 

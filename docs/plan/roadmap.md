@@ -58,7 +58,7 @@ so far:
 
 [story-coverage.md](story-coverage.md) has what each story still lacks.
 
-## Open work, in order
+## Open work
 
 The order of open work is the queue in [todo.md](todo.md), which a continuous run works from the
 top. Since 2026-12-19 the owner has delegated the open decisions to that run, which records each
