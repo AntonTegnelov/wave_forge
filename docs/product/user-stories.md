@@ -205,10 +205,16 @@ order and the reroll are known from community reverse engineering (unverified fr
 - The simulation of materials stays the engine's; the world is handed over as data.
 
 **Needs.** Import (images), Region jobs with retries, Solve with Wang tiles, Apply (stamps), Scatter
-from markers. **Status:** in progress (2026-12-19): a painted biome map imports through a
-[Painted](../reference/packs.md#painted) stage, and painted tiles are laid as Wang tiles by a
-[Wang](../reference/packs.md#wang) stage, their marker colours categories a Scatter stage turns into
-points. The test pack is not built yet.
+from markers. **Status:** verified by automated checks (2026-12-19). The test pack
+(`tests/fixtures/tiled_caves.world.ron`, `tests/tiled_caves.rs`) generates 4 by 3 biome regions of
+a map imported through a [Painted](../reference/packs.md#painted) stage, each filled with its
+biome's painted tiles laid as Wang tiles by a [Wang](../reference/packs.md#wang) stage, with a
+pixel scene stamped at its place by a second Painted stage and laid over the tiles by a Rules
+stage. A [Passages](../reference/packs.md#passages) stage makes every region passable, which a path
+search checks from each of its entries to every exit. Marker colours in the tiles and the scene
+become a point on each marked column through Scatter stages at spacing 1, with ids that are the
+same whatever order the chunks come in. The world is handed over as categories and points, and the
+simulation of its materials stays the game's.
 
 ### G5. A Caves of Qud-like world of zones
 
