@@ -12,5 +12,6 @@ pub mod fixtures;
 pub mod invariants;
 pub mod models;
 pub mod render;
+pub mod solve_frames;
 
 pub use invariants::{BoundaryCondition, TileGrid, Violation, adjacency_violations};
