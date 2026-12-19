@@ -94,7 +94,7 @@ TileGrids for an engine ([engine-integration.md](engine-integration.md#products)
 | **Field** | a fused pointwise expression graph: noise, splines, remap, math, first-match classifiers, image lookup | 0 | G1, G3, G6, G7, N2, N7 | value noise with named streams, coordinates and distances, arithmetic, clamps, smoothsteps, remaps, curves, selects, a blended match per category, and Godot's FastNoiseLite noises in 2D, exact against Godot |
 | **Filter** | stencils, blur, cellular automata, slope, distance transforms | declared per pass | G2, G5, G7 | `Blur`, `Delta` (terrain delta), `Horizon` (horizon-angle occlusion), `Area` (biome area), `Flatten`, `Connected` (labelled areas) and `Passages` (open areas joined, across regions too); slope, cellular automata and distance transforms are not built yet |
 | **Rules** | first-match rule trees producing a Prior or a categorical field, like Minecraft's surface rules | that of its conditions | G1, G7, N4 | a categorical field; a Prior is not built yet |
-| **Solve** | WFC over a Prior; Wang tiling later | the solver's halo | G4, G5, N6 | one bounded town per site (below) |
+| **Solve** | WFC over a Prior; Wang tiling later | the solver's halo | G4, G5, N6 | one bounded town per site (below), and a plane solved a region at a time (`Wfc`) |
 | **Sites** | owned region-scale points, one candidate per region cell (Minecraft's `random_spread`), with spacing | a region | G1, G3, G7 | one footprint per region, sites from a table's rows, and a location table of kinds with priorities, quotas, distances and conditions per region |
 | **Scatter** | a generator and a chain of modifiers producing a PointSet (below) | its largest spacing or footprint | all G, N3, N5 | one kind per stage, with counts, groups, conditions, water depth, scale, tilt, ground alignment, and clearance from other Scatter stages |
 | **Network** | bounded paths between owned sites (roads, rivers, tunnels) | declared | G7, G8 | paths joining a region's sites by a spanning tree, each the cheapest over a height field for its length and climb; tunnels between room entrances in 3D wait for G8's cave level ([#220](https://github.com/AntonTegnelov/wave_forge/issues/220)) |
@@ -147,10 +147,18 @@ The Solve stage reaches the solver through the `TownSolver` seam, because the st
 the CPU while a town needs a GPU solver on the thread that owns its device.
 
 A Solve stage builds a town only inside a mask another stage paints or computes
-([packs.md](../reference/packs.md#solve)). The general form, WFC over a whole region with each part
-of it given its own tiles by a categories stage, is **not built yet**; where it runs is the owner's
-decision ([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)). The
-infinite city of the MVP keeps the streamed WFC world of [world.md](world.md).
+([packs.md](../reference/packs.md#solve)).
+
+A plane of tiles that other stages read, the rooms of a zone say, is a `Wfc` stage
+([packs.md](../reference/packs.md#wfc)): every square region solved whole through the same seam, one
+cell per column, from a seed of the region's own, so regions touch and each is a pure function of
+where it lies. Its product is categories, named by the template values of its tiles, so a Field or
+a Passages stage reads it like any categories stage; a reader waits until the region it reads is
+back from the town thread. Regions do not agree across their borders: the plane is the coarse
+layout inside a region, and a pass like Passages joins regions afterwards, as Caves of Qud builds a
+zone. Each part of a region given its own template by a categories stage is the next step
+([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)). The infinite city of the MVP keeps
+the streamed WFC world of [world.md](world.md).
 
 ## History and other facts from the game
 

@@ -454,6 +454,7 @@ sites, tiles, points, curves or stamps), and loading refuses a stage that reads 
 | `Rules` | Categories | what its conditions read, 0 cells |
 | `Nearest` | Categories | what its climate reads, 0 cells |
 | `Painted` | Categories | a painting the game gives |
+| `Wfc` | Categories | a rule set the town solver holds |
 | `Passages` | Field | a field, over its region |
 | `Blur` | Field | one field, `radius` cells |
 | `Delta` | Field | one field, `radius` cells |
@@ -930,6 +931,30 @@ chunk in a site arrives once its town is back, a chunk outside every site at onc
 `run_until_idle` waits for towns only when nothing else is left. A town compiles every kernel its
 world runs at once before it starts ([measurements.md](../research/measurements.md) E41, E42). A
 solver that panics stops generation with `StageError::TownsStopped`.
+
+### Wfc
+
+`Wfc(rules: "rooms", region: 4, legend: [(0, "wall"), (1, "floor")], otherwise: "wall")`: a plane
+solved by WFC a square region of `region` chunks at a time, one cell per column, with the rule set
+the town solver was given as `rules` ([Solve](#solve)), each region from a seed of its own. Every
+region is solved whole on the town thread, so regions touch, and a region is a pure function of
+where it lies: chunks generate in any order. Tiles meet across a region's border without regard to
+each other; a [Passages](#passages) stage over the plane joins its open columns across the borders.
+
+Each column takes the category its tile's template value stands for in `legend`, and `otherwise`
+for a value the legend does not give or a tile without one. A module set learnt from a template
+([constraints.md](../architecture/constraints.md#what-adjacency-can-express)) tags every module with
+its pattern's value, `value <n>`, so with a template the legend names what the template's values
+mean, and every window of a region is one of the template's. In Godot a template learnt from an
+`Image` has each pixel's colour as its value, as `Color.to_rgba32()` gives it, so a legend entry for
+white is `(4294967295, "floor")`.
+
+The town solver solves a plane in chunks as tall as its towns' and the stage takes their lowest
+layer: a learnt module set stacks freely, so each layer is a plane of its own, at the cost of
+solving layers nothing reads. A chunk of a region arrives once its plane is back, and a stage that
+reads the plane waits for it too, so `run_until_idle` waits only when nothing else is left. The
+categories need the solver, so the stage cannot be sampled. Loading refuses a region of 0 chunks,
+a legend that gives one value twice, and more than 256 categories (`tests/wfc_planes.rs`).
 
 ### Assemble
 

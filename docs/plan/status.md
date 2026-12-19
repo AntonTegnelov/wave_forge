@@ -36,7 +36,8 @@ world face and per-cell overrides.
 location tables, towns, assemblies of pieces, scatter chains, region jobs and rivers, curves drawn
 into the ground), checks it, and generates any stage around focus points, providers first, through
 reads bounded by each stage's reach, the same in any order. Towns are bounded WFC worlds per site
-behind the `TownSolver` seam, solved on the GPU. Edits and saves with persistence per stage keep
+behind the `TownSolver` seam, solved on the GPU, and a Wfc stage solves a plane of tiles a region at
+a time through the same seam, as categories other stages read. Edits and saves with persistence per stage keep
 what a player changed. `StageWorker` runs it on a thread. The valley test pack
 (`examples/valley.world.ron`) generates rolling ground, towns on levelled sites and trees kept apart,
 and the ring world (`examples/rings.world.ron`) a bounded island that verifies G7

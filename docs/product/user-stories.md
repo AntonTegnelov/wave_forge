@@ -233,9 +233,10 @@ Solve inside masks, Scatter from tables, per-stage persistence. **Status:** star
 authored map imports through a [Painted](../reference/packs.md#painted) stage, and a
 [Passages](../reference/packs.md#passages) stage makes every open cell of a zone reachable, its paths
 lining up with the neighbouring zones'. A template image teaches a module set of its patterns
-([constraints.md](../architecture/constraints.md#what-adjacency-can-express)); where a zone's segments
-are solved with them is the owner's decision
-([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)). The test pack
+([constraints.md](../architecture/constraints.md#what-adjacency-can-express)), and a
+[Wfc](../reference/packs.md#wfc) stage solves one over a plane a region at a time, each column named
+by its tile's template value, every window of a region one of the template's (`tests/wfc_planes.rs`);
+a template per segment is next ([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)). The test pack
 (`tests/fixtures/zones.world.ron`, `tests/zones.rs`) has everything else of the first two criteria
 over 4 by 3 zones of an authored map: each zone cut into segments along the cells of a jittered
 grid with warped borders (Cellular noise's cell value through a Rules and a Connected stage), every

@@ -2039,6 +2039,10 @@ impl TownSolver for SlowToDrop {
     fn solve(&mut self, _request: &TownRequest<'_>) -> Result<Town, TownError> {
         unreachable!("no town is asked for")
     }
+
+    fn tile_values(&self, _rules: &str) -> Result<Vec<Option<u32>>, TownError> {
+        Ok(Vec::new())
+    }
 }
 
 impl Drop for SlowToDrop {

@@ -39,6 +39,7 @@ fn only_the_first_town_compiles_kernels() {
                 bottom: Some(&bottom),
                 top: Some(&top),
                 outside: None,
+                flat: false,
             })
             .expect("the town solves");
         let ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -77,6 +78,7 @@ fn a_start_writes_a_pipeline_cache_file_for_each_kernel() {
                 bottom: Some(&bottom),
                 top: Some(&top),
                 outside: None,
+                flat: false,
             })
             .expect("the town solves");
         let solver = towns.solver("city").expect("the city's solver");

@@ -594,6 +594,19 @@ pub enum StageKind {
         above: f32,
         region: u32,
     },
+    /// A plane solved by WFC a square region of `region` chunks at a time
+    /// (docs/reference/packs.md, "Wfc"): every region solved whole, one cell per column, with the
+    /// rule set the runtime's town solver was given as `rules`, from a seed of the region's own, so
+    /// regions touch and each is a pure function of where it lies. Each column takes the category
+    /// its tile's `value <n>` tag stands for in `legend`, as a module set learnt from a template
+    /// tags every module with its pattern's value; a tile with no value in the legend takes
+    /// `otherwise`. Tiles meet across a region's border without regard to each other.
+    Wfc {
+        rules: String,
+        region: u32,
+        legend: Vec<(u32, String)>,
+        otherwise: String,
+    },
     /// The categories of a map a game paints (docs/reference/packs.md, "Painted"): each column takes
     /// the category its pixel's colour stands for in `legend`, from the painting named `painting`
     /// the game gives the runtime ([`crate::stages::Runtime::give_painting`]). Pixel (x, y) covers
@@ -1297,7 +1310,7 @@ pub(crate) enum Output {
 }
 
 impl StageKind {
-    /// The categories a Rules, Nearest, Painted or Area stage names, or a Volume stage's materials,
+    /// The categories a Rules, Nearest, Painted, Wfc or Area stage names, or a Volume stage's materials,
     /// in the order of their indices; none for other kinds.
     #[must_use]
     pub fn categories(&self) -> Vec<&str> {
@@ -1314,19 +1327,10 @@ impl StageKind {
             Self::Area { .. } => return vec!["median", "edge"],
             Self::Painted {
                 legend, otherwise, ..
-            } => {
-                let mut names: Vec<&str> = Vec::new();
-                for name in legend
-                    .iter()
-                    .map(|(_, name)| name.as_str())
-                    .chain([otherwise.as_str()])
-                {
-                    if !names.contains(&name) {
-                        names.push(name);
-                    }
-                }
-                return names;
-            }
+            } => return legend_names(legend, otherwise),
+            Self::Wfc {
+                legend, otherwise, ..
+            } => return legend_names(legend, otherwise),
             Self::Nearest { biomes, .. } => {
                 return biomes.iter().map(|biome| biome.category.as_str()).collect();
             }
@@ -1363,7 +1367,8 @@ impl StageKind {
             | Self::Droplets { region, .. }
             | Self::Talus { region, .. }
             | Self::Connected { region, .. }
-            | Self::Passages { region, .. } => Some(*region),
+            | Self::Passages { region, .. }
+            | Self::Wfc { region, .. } => Some(*region),
             _ => None,
         }
     }
@@ -1387,7 +1392,8 @@ impl StageKind {
             Self::Rules { .. }
             | Self::Area { .. }
             | Self::Nearest { .. }
-            | Self::Painted { .. } => Output::Categories,
+            | Self::Painted { .. }
+            | Self::Wfc { .. } => Output::Categories,
             Self::Region { .. }
             | Self::Rivers { .. }
             | Self::Network { .. }
@@ -2955,6 +2961,27 @@ impl Pack {
                     // It reads the game's painting, no stage.
                     Vec::new()
                 }
+                StageKind::Wfc { region, legend, .. } => {
+                    if *region == 0 {
+                        return Err(invalid("a region of 0 chunks".to_owned()));
+                    }
+                    let count = def.kind.categories().len();
+                    if count > MAX_CATEGORIES {
+                        return Err(invalid(format!(
+                            "{count} categories; at most {MAX_CATEGORIES} are allowed"
+                        )));
+                    }
+                    if let Some((value, _)) = legend
+                        .iter()
+                        .enumerate()
+                        .find(|(at, (value, _))| legend[..*at].iter().any(|(v, _)| v == value))
+                        .map(|(_, entry)| entry)
+                    {
+                        return Err(invalid(format!("the legend gives value {value} twice")));
+                    }
+                    // It reads the rule set the town solver holds, no stage.
+                    Vec::new()
+                }
                 StageKind::Sites {
                     height,
                     region,
@@ -4024,6 +4051,7 @@ impl Pack {
                 | StageKind::Connected { .. }
                 | StageKind::Passages { .. }
                 | StageKind::Painted { .. }
+                | StageKind::Wfc { .. }
                 | StageKind::Carve { .. }
                 | StageKind::Top { .. }
                 | StageKind::Aquifer { .. }
@@ -4220,6 +4248,7 @@ impl Pack {
                 | StageKind::Talus { region, .. }
                 | StageKind::Connected { region, .. }
                 | StageKind::Passages { region, .. }
+                | StageKind::Wfc { region, .. }
                 | StageKind::Locations { region, .. }
                 | StageKind::Region { region, .. }
                 | StageKind::Rivers { region, .. }
@@ -4250,6 +4279,22 @@ impl Pack {
 /// their ids: 15 bits of its salt, never 0, which is the tiles'.
 pub(crate) const fn point_stage_id(salt: u32) -> u16 {
     (salt % 0x7FFF) as u16 + 1
+}
+
+/// A legend's category names in the order of their indices, `otherwise` last unless the legend
+/// names it, each once.
+fn legend_names<'a, K>(legend: &'a [(K, String)], otherwise: &'a str) -> Vec<&'a str> {
+    let mut names: Vec<&str> = Vec::new();
+    for name in legend
+        .iter()
+        .map(|(_, name)| name.as_str())
+        .chain([otherwise])
+    {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
 }
 
 /// Each stage an expression reads, once for each kind it reads it as, at the widest reach any part

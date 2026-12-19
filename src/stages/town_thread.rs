@@ -28,6 +28,8 @@ pub(crate) struct Job {
     pub(crate) top: Option<Selector>,
     /// The columns a mask leaves out, with the tiles and ground they hold.
     pub(crate) outside: Option<Masked>,
+    /// A plane for a Wfc stage rather than a town ([`TownRequest::flat`]).
+    pub(crate) flat: bool,
 }
 
 /// The columns of a town a mask leaves out, as [`Outside`] names them, owned for the thread.
@@ -41,6 +43,9 @@ pub(crate) struct Masked {
 pub(crate) struct Done {
     pub(crate) key: TownKey,
     pub(crate) town: Result<Town, TownError>,
+    /// For a plane, the template value each tile of its rule set stands for
+    /// ([`TownSolver::tile_values`]); empty for a town.
+    pub(crate) values: Vec<Option<u32>>,
     pub(crate) ms: f64,
 }
 
@@ -75,7 +80,7 @@ impl TownThread {
                         continue;
                     }
                     let started = Instant::now();
-                    let town = solver.solve(&TownRequest {
+                    let solved = solver.solve(&TownRequest {
                         rules: &job.rules,
                         seed: job.seed,
                         size: job.size,
@@ -86,12 +91,21 @@ impl TownThread {
                             tiles: &masked.tiles,
                             ground: masked.ground.as_ref(),
                         }),
+                        flat: job.flat,
                     });
+                    let (town, values) = match solved {
+                        Ok(town) if job.flat => match solver.tile_values(&job.rules) {
+                            Ok(values) => (Ok(town), values),
+                            Err(error) => (Err(error), Vec::new()),
+                        },
+                        other => (other, Vec::new()),
+                    };
                     let ms = started.elapsed().as_secs_f64() * 1000.0;
                     if sent
                         .send(Done {
                             key: job.key,
                             town,
+                            values,
                             ms,
                         })
                         .is_err()
