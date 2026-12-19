@@ -242,18 +242,19 @@ fn every_biome_region_is_passable_from_each_of_its_entries_to_every_exit() {
                         .any(|&next| region_of(next) != region && passable.contains(&next))
                 })
                 .collect();
-            let neighbours = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            let neighbours: BTreeSet<Column> = [(1, 0), (-1, 0), (0, 1), (0, -1)]
                 .iter()
-                .filter(|(dx, dy)| {
-                    (0..REGIONS[0]).contains(&(rx + dx)) && (0..REGIONS[1]).contains(&(ry + dy))
-                })
-                .count();
+                .map(|(dx, dy)| (rx + dx, ry + dy))
+                .filter(|(x, y)| (0..REGIONS[0]).contains(x) && (0..REGIONS[1]).contains(y))
+                .collect();
+            let opened: BTreeSet<Column> = doors
+                .iter()
+                .flat_map(|&(x, y)| [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)])
+                .filter(|&next| region_of(next) != region && passable.contains(&next))
+                .map(region_of)
+                .collect();
 
-            assert!(
-                doors.len() >= neighbours,
-                "region {region:?} has {} doors for {neighbours} neighbours",
-                doors.len()
-            );
+            assert_eq!(opened, neighbours, "the regions {region:?} opens into");
             let from_first = reached(doors[0], &within);
             for door in &doors {
                 assert!(from_first.contains(door), "region {region:?}: {door:?}");
@@ -273,10 +274,11 @@ fn each_marker_in_the_tiles_becomes_one_point_on_its_column() {
             .filter(|(_, category)| *category == marker)
             .map(|(&column, _)| column)
             .collect();
-        let points: BTreeSet<Column> = points(&runtime, stage).into_values().collect();
+        let mut points: Vec<Column> = points(&runtime, stage).into_values().collect();
+        points.sort_unstable();
 
         assert!(markers.len() > 5, "{} {marker}s", markers.len());
-        assert_eq!(points, markers, "{stage}");
+        assert_eq!(points, markers.into_iter().collect::<Vec<_>>(), "{stage}");
     }
 }
 
