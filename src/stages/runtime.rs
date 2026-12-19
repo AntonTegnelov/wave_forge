@@ -4448,8 +4448,10 @@ impl Runtime {
                 let field = self.plane_categories(at.0, region, &town);
                 self.region_fields.insert((at.0, region), Arc::from(field));
             } else {
-                let mut town = town;
-                let Solved { town, .. } = town.remove(0);
+                let Solved { town, .. } = town
+                    .into_iter()
+                    .next()
+                    .expect("a town's job has one rule set");
                 self.solved.insert(at, (site, Arc::new(town)));
             }
         }

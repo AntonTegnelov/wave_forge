@@ -2990,6 +2990,16 @@ impl Pack {
                     // each column of the region takes.
                     match by {
                         Some((input, cases)) => {
+                            if let Some((name, _)) =
+                                cases.iter().enumerate().find_map(|(at, case)| {
+                                    cases[..at]
+                                        .iter()
+                                        .any(|(known, _)| *known == case.0)
+                                        .then_some(case)
+                                })
+                            {
+                                return Err(invalid(format!("`by` gives category {name:?} twice")));
+                            }
                             let names = cases.iter().map(|(name, _)| name.as_str()).collect();
                             check_categories(&categories, &by_name, &[(input.as_str(), names)])
                                 .map_err(invalid)?;

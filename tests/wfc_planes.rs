@@ -219,6 +219,14 @@ fn each_segment_takes_its_tiles_from_its_own_template() {
             assert_eq!(value, 1, "an east column ({x}, {y}) is hall floor");
         }
     }
+    // The hall has no wall, so walls in every west half come from the rooms.
+    for region in [(0, 0), (16, 0), (0, 16), (16, 16)] {
+        let walls = (region.1..region.1 + 16)
+            .flat_map(|y| (region.0..region.0 + 8).map(move |x| (x, y)))
+            .filter(|column| plane[column] == 0)
+            .count();
+        assert!(walls > 0, "the west half of region {region:?} has no wall");
+    }
     // Windows wholly in a west half are windows of the rooms.
     for region in [(0, 0), (16, 0), (0, 16), (16, 16)] {
         for y in region.1..region.1 + 15 {
@@ -245,4 +253,16 @@ fn a_segment_naming_a_category_its_stage_lacks_is_refused() {
         error.contains(r#""half" has no category "north""#),
         "{error}"
     );
+}
+
+#[test]
+fn a_segment_given_twice_is_refused() {
+    let pack = SEGMENTS.replace(
+        r#"("east", "hall")"#,
+        r#"("east", "hall"), ("east", "rooms")"#,
+    );
+
+    let error = Pack::parse(&pack).expect_err("refused").to_string();
+
+    assert!(error.contains(r#"gives category "east" twice"#), "{error}");
 }

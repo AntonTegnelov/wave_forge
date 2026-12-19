@@ -955,7 +955,7 @@ solved with `halls`, one in `cave` from a plane of `caves`, and a column of a ca
 not give from a plane of `rules`. Each region is solved once per rule set, whole, so a segment's
 tiles agree with each other but not with the next segment's, as Caves of Qud's segments do; the
 `segment` stage is read over the region, so its categories have to arrive first. Loading refuses a
-category the stage does not have.
+category the stage does not have, and one given twice.
 
 The town solver solves a plane in chunks as tall as its towns' and the stage takes their lowest
 layer: a learnt module set stacks freely, so each layer is a plane of its own, at the cost of
