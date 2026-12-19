@@ -2565,6 +2565,13 @@ impl Runtime {
             None => self.queue_missing(),
         };
         let mut generated = Vec::new();
+        // A stage reading a Wfc stage waits until the planes it reads are back from the town
+        // thread; without one, every input is generated before its readers.
+        let waits_on_planes = self
+            .pack
+            .stages
+            .iter()
+            .any(|stage| matches!(stage.kind, StageKind::Wfc { .. }));
         for &index in &self.pack.order.clone() {
             if generated.len() >= budget {
                 break;
@@ -2595,7 +2602,11 @@ impl Runtime {
                     None
                 };
                 if frozen.is_none() {
+                    if waits_on_planes && !self.inputs_held(index, chunk) {
+                        continue;
+                    }
                     self.request_town_of(index, chunk)?;
+                    self.request_plane_of(index, chunk)?;
                     if self.waits_for_town(index, chunk) {
                         continue;
                     }
@@ -3017,7 +3028,8 @@ impl Runtime {
             | StageKind::Assemble { .. }
             | StageKind::Region { .. }
             | StageKind::Rivers { .. }
-            | StageKind::Network { .. } => {
+            | StageKind::Network { .. }
+            | StageKind::Wfc { .. } => {
                 return Err(StageError::NotSampled(stage.name.clone()));
             }
             StageKind::Rules { .. } | StageKind::Nearest { .. } | StageKind::Painted { .. } => {
@@ -4193,6 +4205,7 @@ impl Runtime {
             bottom: bottom.clone(),
             top: top.clone(),
             outside,
+            flat: false,
         });
         self.solving
             .insert((index, site.id.clone()), (self.ticket, site));
@@ -4218,10 +4231,124 @@ impl Runtime {
     /// Whether `chunk` of stage `index` lies in a site whose town is not back from the town
     /// thread yet.
     fn waits_for_town(&self, index: usize, chunk: ChunkCoord) -> bool {
-        matches!(self.pack.stages[index].kind, StageKind::Solve { .. })
-            && self
+        match &self.pack.stages[index].kind {
+            StageKind::Solve { .. } => self
                 .site_of(index, chunk)
-                .is_some_and(|site| !self.solved.contains_key(&(index, site.id)))
+                .is_some_and(|site| !self.solved.contains_key(&(index, site.id))),
+            StageKind::Wfc { region, .. } => !self
+                .region_fields
+                .contains_key(&(index, region_of(chunk, *region))),
+            _ => false,
+        }
+    }
+
+    /// Whether every chunk of every input that `chunk` of stage `index` reads is generated, as
+    /// [`Runtime::request`] counts them needed.
+    fn inputs_held(&self, index: usize, chunk: ChunkCoord) -> bool {
+        let scale = self.pack.stages[index].scale;
+        self.pack.stages[index]
+            .inputs
+            .iter()
+            .all(|&(input, reach)| {
+                (matches!(reach, Reach::Region { .. }) && self.region_held(index, chunk)) || {
+                    let (min, max) = self.needed_box(chunk, reach);
+                    self.covering(scale, input, min, max)
+                        .iter()
+                        .all(|&at| self.products.contains_key(&(input, at)))
+                }
+            })
+    }
+
+    /// Asks the town thread for the plane of the region `chunk` lies in for Wfc stage `index`,
+    /// unless it is held or asked for already.
+    fn request_plane_of(&mut self, index: usize, chunk: ChunkCoord) -> Result<(), StageError> {
+        let stage = &self.pack.stages[index];
+        let StageKind::Wfc { rules, region, .. } = &stage.kind else {
+            return Ok(());
+        };
+        let at = region_of(chunk, *region);
+        let id = SiteId::Region(at.0, at.1);
+        if self.region_fields.contains_key(&(index, at))
+            || self.solving.contains_key(&(index, id.clone()))
+        {
+            return Ok(());
+        }
+        let towns = self
+            .towns
+            .as_ref()
+            .ok_or_else(|| StageError::NoTownSolver(stage.name.clone()))?;
+        let side = *region as i32;
+        let site = Site {
+            id: id.clone(),
+            kind: None,
+            min: (at.0 * side, at.1 * side),
+            max: (at.0 * side + side, at.1 * side + side),
+            height: 0.0,
+        };
+        let [high, low, _] = site_hash(self.seed, stage.salt, &id);
+        self.ticket += 1;
+        towns.send(Job {
+            key: TownKey {
+                stage: index,
+                site: id.clone(),
+                ticket: self.ticket,
+            },
+            rules: rules.clone(),
+            seed: (u64::from(high) << 32) | u64::from(low),
+            size: (*region, *region),
+            bottom: None,
+            top: None,
+            outside: None,
+            flat: true,
+        });
+        self.solving.insert((index, id), (self.ticket, site));
+        Ok(())
+    }
+
+    /// The categories of Wfc stage `index` over a region, row by row with x fastest, from its
+    /// solved plane: the lowest layer of each chunk, each tile taking the category its template
+    /// value stands for in the stage's legend.
+    fn plane_categories(&self, index: usize, town: &Town, values: &[Option<u32>]) -> Vec<f32> {
+        let StageKind::Wfc {
+            legend, otherwise, ..
+        } = &self.pack.stages[index].kind
+        else {
+            unreachable!("only Wfc stages solve planes")
+        };
+        let names = &self.categories[index];
+        let category = |name: &str| {
+            f32::from(
+                u8::try_from(
+                    names
+                        .iter()
+                        .position(|known| **known == *name)
+                        .expect("listed"),
+                )
+                .expect("at most 256 categories"),
+            )
+        };
+        let by_tile: Vec<f32> = values
+            .iter()
+            .map(|value| {
+                let name = value
+                    .and_then(|value| legend.iter().find(|(known, _)| *known == value))
+                    .map_or(otherwise.as_str(), |(_, name)| name.as_str());
+                category(name)
+            })
+            .collect();
+        let [sx, sy] = self.size.map(|size| size as usize);
+        let (w, h) = (town.size.0 as usize, town.size.1 as usize);
+        let mut field = vec![0.0; w * sx * h * sy];
+        for (at, tiles) in town.chunks.iter().enumerate() {
+            let (cx, cy) = (at % w, at / w);
+            for y in 0..sy {
+                for x in 0..sx {
+                    field[(cy * sy + y) * w * sx + cx * sx + x] =
+                        by_tile[usize::from(tiles[y * sx + x])];
+                }
+            }
+        }
+        field
     }
 
     /// Takes the towns the town thread has solved, waiting up to `wait` for the first, and keeps
@@ -4233,7 +4360,13 @@ impl Runtime {
         let done = towns
             .take(wait)
             .map_err(|Stopped| StageError::TownsStopped)?;
-        for Done { key, town, ms } in done {
+        for Done {
+            key,
+            town,
+            values,
+            ms,
+        } in done
+        {
             let at = (key.stage, key.site.clone());
             if self
                 .solving
@@ -4251,7 +4384,13 @@ impl Runtime {
             let timing = &mut self.timings[at.0];
             timing.ms += ms;
             timing.slowest_ms = timing.slowest_ms.max(ms);
-            self.solved.insert(at, (site, Arc::new(town)));
+            if let StageKind::Wfc { region, .. } = self.pack.stages[at.0].kind {
+                let field = self.plane_categories(at.0, &town, &values);
+                let region = region_of(ChunkCoord::new(site.min.0, site.min.1, 0), region);
+                self.region_fields.insert((at.0, region), Arc::from(field));
+            } else {
+                self.solved.insert(at, (site, Arc::new(town)));
+            }
         }
         Ok(())
     }
@@ -4401,7 +4540,8 @@ impl Runtime {
             | StageKind::Droplets { region, .. }
             | StageKind::Talus { region, .. }
             | StageKind::Connected { region, .. }
-            | StageKind::Passages { region, .. } => self.region_fields.contains_key(&key(*region)),
+            | StageKind::Passages { region, .. }
+            | StageKind::Wfc { region, .. } => self.region_fields.contains_key(&key(*region)),
             StageKind::Locations { region, .. } => self.placed.contains_key(&key(*region)),
             StageKind::Region { region, .. }
             | StageKind::Rivers { region, .. }
@@ -4589,12 +4729,18 @@ impl Runtime {
             );
             let values = (0..sy as usize)
                 .flat_map(|y| (0..sx as usize).map(move |x| (x, y)))
-                .map(|(x, y)| surface[(oy + y) * side + ox + x])
-                .collect();
+                .map(|(x, y)| surface[(oy + y) * side + ox + x]);
+            if let StageKind::Wfc { .. } = stage.kind {
+                return Ok(Product::Categories(Categories {
+                    chunk,
+                    size: self.size,
+                    values: values.map(|category| category as u8).collect(),
+                }));
+            }
             return Ok(Product::Field(Field {
                 chunk,
                 size: self.size,
-                values,
+                values: values.collect(),
             }));
         }
         if let StageKind::Cave { region, rooms, .. } = &stage.kind {
@@ -5051,7 +5197,8 @@ impl Runtime {
                     | StageKind::Droplets { .. }
                     | StageKind::Talus { .. }
                     | StageKind::Connected { .. }
-                    | StageKind::Passages { .. } => {
+                    | StageKind::Passages { .. }
+                    | StageKind::Wfc { .. } => {
                         unreachable!("handled above")
                     }
                 };

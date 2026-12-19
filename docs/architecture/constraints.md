@@ -51,8 +51,8 @@ stands for its window's lowest corner, which it carries as a tag, `value <n>`; s
 agree, every `n` by `n` window of a solved plane is one of the template's. Modules keep their
 orientation and stack freely, so the set describes a plane one layer deep. Windows can wrap across
 the template's edges, for a template that tiles; a set may hold at most 256 patterns, a cell's mask
-(`wfc-devtools/tests/template.rs`). Where a game solves such a set, inside the segments of a zone
-say, is still open ([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)).
+(`wfc-devtools/tests/template.rs`). A `Wfc` stage solves such a set over a plane, a region at a
+time, and names each tile's value as a category ([packs.md](../reference/packs.md#wfc)).
 
 Two further tools sit next to the rules:
 
