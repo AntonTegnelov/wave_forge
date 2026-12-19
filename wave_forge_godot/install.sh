@@ -11,12 +11,17 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project="$1"
 profile="${2:-release}"
+if [ ! -e "$project/project.godot" ]; then
+	echo "install.sh: $project has no project.godot; make the project in Godot first" >&2
+	exit 1
+fi
 
 # The extension's own project puts the library and the addon's presets and city kit in place.
 "$here/prepare.sh" "$profile"
 mkdir -p "$project/bin" "$project/addons"
 cp "$here/godot/bin/libwave_forge_godot.so" "$project/bin/"
-# A project that has its own, as the examples do, keeps it.
+# A project that has its own, as the examples do, keeps it, and so does one installed into before:
+# delete it to take the extension's again.
 if [ ! -e "$project/wave_forge.gdextension" ]; then
 	cp "$here/godot/wave_forge.gdextension" "$here/godot/wave_forge_world.svg" "$project/"
 fi

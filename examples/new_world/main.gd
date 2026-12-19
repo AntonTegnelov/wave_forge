@@ -14,8 +14,8 @@ const WALKER := preload("res://walker.tscn")
 ## Where the game keeps the world: its history, its chunks, and a mark once they are all there.
 @export var folder := "user://new_world"
 
-## What the game is doing: `history`, `generating`, `stopped`, `failed` or `playing`, printed as it
-## changes, so a run without a screen says where it is.
+## What the game is doing: `history`, `generating`, `stopped`, `failed` or `playing`, printed each
+## time it is set, so a run without a screen says where it is.
 var phase := "":
 	set(value):
 		phase = value

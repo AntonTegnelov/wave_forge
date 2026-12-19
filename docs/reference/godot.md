@@ -27,9 +27,9 @@ On Linux, with Godot 4.8 and Rust (<https://rustup.rs>; `rust-toolchain.toml` pi
 
 The node lists what is missing in the scene tree's warnings: a sun or sky, or Jolt Physics, which
 the bodies it builds need (Project Settings, Physics, 3D, Physics Engine). A game script hears of
-the world through `stage_ready` and reads `stats()`. godot-rust's start-up line names API 4.7: the
-extension is built against Godot 4.7's API, which 4.8 runs
-([#271](https://github.com/AntonTegnelov/wave_forge/issues/271)).
+the world through `stage_ready` and reads `stats()`. godot-rust's start-up line names API 4.7: that is
+the API its bindings were generated from, the newest godot-rust has, while the extension itself asks
+for Godot 4.8 (`compatibility_minimum`) ([#271](https://github.com/AntonTegnelov/wave_forge/issues/271)).
 
 ## WaveForgeWorld
 

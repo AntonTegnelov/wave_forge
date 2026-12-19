@@ -9,8 +9,10 @@ display).
 
 ## 2026-12-19, three agents on develop
 
-Each agent had its own clean checkout of `develop` at 24d1e8e and a warm shared build cache. They ran
-headless Godot 4.8 on the dev container, so they judged the world by its output, not by pictures.
+Each agent had its own clean checkout of `develop` at 24d1e8e and a warm shared build cache, and
+built the extension in release. They ran headless Godot 4.8 in the dev container (Proxmox LXC, its
+disk then saturated by other load), generating on its NVIDIA GTX 1080 through native Vulkan, so they
+judged the world by its output, not by pictures. The times are wall clock, builds included.
 
 **The Godot quick start (N1).** From `README.md` to a generated world in the agent's own new
 project: reached in about 6 minutes, 2.5 of them the build. The default preset generated around the
