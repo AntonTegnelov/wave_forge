@@ -4281,11 +4281,6 @@ pub(crate) const fn point_stage_id(salt: u32) -> u16 {
     (salt % 0x7FFF) as u16 + 1
 }
 
-/// Each stage an expression reads, once for each kind it reads it as, at the widest reach any part
-/// of it reads that stage at: the runtime gives a stage one view of each input. A stage read as two
-/// kinds stays two reads, so the check of what each stage produces refuses the wrong one.
-/// `reads` with every read of one stage as one output merged into the widest of them, where they are
-/// of the same kind: the runtime keeps one view of an input per stage.
 /// A legend's category names in the order of their indices, `otherwise` last unless the legend
 /// names it, each once.
 fn legend_names<'a, K>(legend: &'a [(K, String)], otherwise: &'a str) -> Vec<&'a str> {
@@ -4302,6 +4297,11 @@ fn legend_names<'a, K>(legend: &'a [(K, String)], otherwise: &'a str) -> Vec<&'a
     names
 }
 
+/// Each stage an expression reads, once for each kind it reads it as, at the widest reach any part
+/// of it reads that stage at: the runtime gives a stage one view of each input. A stage read as two
+/// kinds stays two reads, so the check of what each stage produces refuses the wrong one.
+/// `reads` with every read of one stage as one output merged into the widest of them, where they are
+/// of the same kind: the runtime keeps one view of an input per stage.
 fn merged_reads(reads: Vec<(&str, Reach, Output)>) -> Vec<(&str, Reach, Output)> {
     let mut merged: Vec<(&str, Reach, Output)> = Vec::new();
     for (name, reach, output) in reads {
