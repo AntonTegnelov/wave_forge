@@ -324,6 +324,9 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   object on; NaN until the fields around it have arrived. Without a `ground_stage` it is the
   highest point of `volume_stage`'s surface there (`volume_height`, [packs.md](packs.md#volume)),
   the top of the ground over a cave, NaN until the surfaces within a cell of it are built.
+- `ground_under(from, along)`: where a ray from `from` along `along` first meets the ground
+  `ground_height` gives, within 2 000 units, or null; what the editor's brushes paint at, from the
+  camera through the mouse.
 - `sample(stage, position)` and `atlas(stage, min, size)`: a stage's value at a position on the
   ground plane, and a world map of its own columns, computed on Godot's thread without chunks, for
   Field, Rules, Nearest, Painted, Blur, Delta, Horizon, Erode, Area, Lakes, Droplets, Talus, Connected
@@ -415,7 +418,9 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   every second while a block generates, with what each stage has generated so far in the form of
   `stats()["stages"]`, `world_run_finished(done, total)` the end, and `cancel_world_run()` stops
   it within about a second, which running again resumes. A run that fails, its thread's panic
-  included, logs why and finishes with `world_run_finished(0, 0)`. The process waits for a run under way,
+  included, logs why and finishes with `world_run_finished(0, 0)`. `is_world_running()` says
+  whether a run is under way, from `run_world` until `world_run_finished`. The process waits for a
+  run under way,
   and for the node's generating thread, before it exits. It runs as the node generates, with the tables given, the edits made and the parameters set since it started, so the node has to have started; in the editor,
   with `preview_in_editor`, it is the bake of M1. A node whose `play_directory` is that directory
   then plays the world with nothing generated.

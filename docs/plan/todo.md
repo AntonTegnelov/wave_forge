@@ -183,19 +183,18 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
-1. **Checkpoint.** Run every suite and `verify.sh release`, read status.md, story-coverage.md and
-   the reference pages against the code, fix what drifted.
-2. **The stories left in progress.** For each of N1, N2, N11, P1, P2, P3, P5, P6, M1 and M2, read
+1. **The stories left in progress.** For each of N1, N2, N11, P1, P2, P3, P5, P6, M1 and M2, read
     its criteria against the code and the measurements, build what is buildable here, and split
     what waits for the owner into "For the owner". P5 needs an integrated GPU: prepare its
     measurement in the desktop script.
-3. **gdext's `api-4-8` (#271).** If a gdext release has it, build against it and close #271; if
+2. **gdext's `api-4-8` (#271).** If a gdext release has it, build against it and close #271; if
     not, leave #271 open with the date checked.
-4. **Approachability (#190).** The checks agents can run: an agent with no context follows each
+3. **Approachability (#190).** The checks agents can run: an agent with no context follows each
     README and example from a clean checkout and records where it got stuck; fix what it finds.
     The walkthroughs by people go to the owner.
-5. **Release candidates.** A manual release-build workflow that builds and packages the addon with
+4. **Release candidates.** A manual release-build workflow that builds and packages the addon with
     all three platforms' libraries and uploads nothing; `cargo package` for the crates; a release
     checklist in [contributing.md](../guides/contributing.md#publishing-is-human-only).
-6. **Final checkpoint and summary.** As task 1's checkpoint, then rewrite
+5. **Final checkpoint and summary.** Run every suite and `verify.sh release`, read status.md,
+    story-coverage.md and the reference pages against the code, fix what drifted, then rewrite
     [progress.md](progress.md) as the run's summary.

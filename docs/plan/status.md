@@ -83,8 +83,9 @@ then plays it from its folder (M2). The maximal continent itself is `examples/co
 the reference desktop both run over their 10 minutes ([#319](https://github.com/AntonTegnelov/wave_forge/issues/319)), and M1's playback flies with
 single frames over its bar ([#442](https://github.com/AntonTegnelov/wave_forge/issues/442); [measurements.md](../research/measurements.md) D24 to D26).
 
-**Tooling.** The `wave-forge` CLI, PNG and isometric renderers, glTF model export for the city's
-modules, an invariant checker, the streaming, game-session, order-diff and golden-world tests
+**Tooling.** The `wave-forge` CLI, PNG and isometric renderers, frames and a video of a chunk's
+solve round by round (`wfc-solve-video`), glTF model export for the city's modules, an invariant
+checker, the streaming, game-session, order-diff and golden-world tests
 ([testing.md](../guides/testing.md)).
 
 ## Headline numbers
@@ -156,7 +157,8 @@ Each is a gap between the code and the design or the stories, with where it is t
   ([#202](https://github.com/AntonTegnelov/wave_forge/issues/202)).
 - **Scenes bound to points are pooled only when they reset themselves**
   ([godot.md](../reference/godot.md#scenes)). The authoring tools are Godot's: presets, the stage
-  stack, brushes, the bake, the kit import and the candidate viewer in its editor
+  stack, brushes for the world and for a Painted stage's map, the bake, the kit import and the
+  candidate viewer in its editor
   ([godot.md](../reference/godot.md#editor)); Bevy's wait for Bevy's editor
   ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)). Far proxies, occluders and GI by
   content class are built ([#47](https://github.com/AntonTegnelov/wave_forge/issues/47)); occluders
