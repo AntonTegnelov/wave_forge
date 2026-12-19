@@ -600,9 +600,14 @@ pub enum StageKind {
     /// regions touch and each is a pure function of where it lies. Each column takes the category
     /// its tile's `value <n>` tag stands for in `legend`, as a module set learnt from a template
     /// tags every module with its pattern's value; a tile with no value in the legend takes
-    /// `otherwise`. Tiles meet across a region's border without regard to each other.
+    /// `otherwise`. Tiles meet across a region's border without regard to each other. With `by`, a
+    /// categories stage and a rule set per category, each column takes its tile from the plane of
+    /// its category's rule set, `rules` for a category the list does not give: a template per
+    /// segment of a zone, each region solved once per rule set.
     Wfc {
         rules: String,
+        #[serde(default)]
+        by: Option<(String, Vec<(String, String)>)>,
         region: u32,
         legend: Vec<(u32, String)>,
         otherwise: String,
@@ -2961,7 +2966,9 @@ impl Pack {
                     // It reads the game's painting, no stage.
                     Vec::new()
                 }
-                StageKind::Wfc { region, legend, .. } => {
+                StageKind::Wfc {
+                    region, legend, by, ..
+                } => {
                     if *region == 0 {
                         return Err(invalid("a region of 0 chunks".to_owned()));
                     }
@@ -2979,8 +2986,17 @@ impl Pack {
                     {
                         return Err(invalid(format!("the legend gives value {value} twice")));
                     }
-                    // It reads the rule set the town solver holds, no stage.
-                    Vec::new()
+                    // It reads the rule sets the town solver holds, and with `by` which rule set
+                    // each column of the region takes.
+                    match by {
+                        Some((input, cases)) => {
+                            let names = cases.iter().map(|(name, _)| name.as_str()).collect();
+                            check_categories(&categories, &by_name, &[(input.as_str(), names)])
+                                .map_err(invalid)?;
+                            vec![(input.as_str(), Reach::region(*region), Output::Categories)]
+                        }
+                        None => Vec::new(),
+                    }
                 }
                 StageKind::Sites {
                     height,

@@ -156,8 +156,8 @@ where it lies. Its product is categories, named by the template values of its ti
 a Passages stage reads it like any categories stage; a reader waits until the region it reads is
 back from the town thread. Regions do not agree across their borders: the plane is the coarse
 layout inside a region, and a pass like Passages joins regions afterwards, as Caves of Qud builds a
-zone. Each part of a region given its own template by a categories stage is the next step
-([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)). The infinite city of the MVP keeps
+zone. With `by`, each part of a region takes its tiles from a plane of its own category's
+template, a segment of a zone say ([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)). The infinite city of the MVP keeps
 the streamed WFC world of [world.md](world.md).
 
 ## History and other facts from the game
