@@ -634,11 +634,12 @@ pub enum StageError {
     /// A stage or a focus reads facts, but the runtime was given none ([`Runtime::set_facts`]).
     #[error("the runtime was given no facts, which a stage or a focus reads")]
     NoFacts,
-    /// A Painted stage reads a painting the runtime was not given ([`Runtime::give_painting`]).
-    #[error("a Painted stage reads painting {0:?}, which the runtime was not given")]
+    /// A Painted or Wang stage reads a painting the runtime was not given
+    /// ([`Runtime::give_painting`]).
+    #[error("a stage reads painting {0:?}, which the runtime was not given")]
     NoPainting(String),
-    /// A painting's pixels do not fill the picture, or hold a colour the legend of a stage
-    /// reading it does not know.
+    /// A painting's pixels do not fill the picture, hold a colour the legend of a stage reading it
+    /// does not know, or do not make a sheet of the tiles a Wang stage reading it lays.
     #[error("painting {painting:?}: {message}")]
     Painting {
         /// The painting's name.
@@ -1427,13 +1428,14 @@ impl Runtime {
         self.invalidate(stale)
     }
 
-    /// Gives the Painted stages that read painting `name` its pixels, and drops every product that
-    /// read the painting given before, returning them as [`Runtime::set_facts`] does.
+    /// Gives the Painted and Wang stages that read painting `name` its pixels, and drops every
+    /// product that read the painting given before, returning them as [`Runtime::set_facts`] does.
     ///
     /// # Errors
-    /// [`StageError::Painting`] when the pixels do not fill the picture, or for the first pixel
-    /// whose colour the legend of a stage reading it does not know; the runtime keeps the painting
-    /// it had.
+    /// [`StageError::Painting`] when the pixels do not fill the picture, for the first pixel whose
+    /// colour the legend of a stage reading it does not know, and for a Wang stage's sheet that is
+    /// not 4 tiles wide and a whole number of times 4 tiles high; the runtime keeps the painting it
+    /// had.
     pub fn give_painting(
         &mut self,
         name: &str,
@@ -1457,15 +1459,38 @@ impl Runtime {
             .stages
             .iter()
             .enumerate()
-            .filter(|(_, stage)| {
-                matches!(&stage.kind, StageKind::Painted { painting, .. } if painting == name)
+            .filter(|(_, stage)| match &stage.kind {
+                StageKind::Painted { painting, .. } => painting == name,
+                StageKind::Wang { tiles, by, .. } => {
+                    tiles == name
+                        || by
+                            .iter()
+                            .flat_map(|(_, cases)| cases)
+                            .any(|(_, sheet)| sheet == name)
+                }
+                _ => false,
             })
             .map(|(index, _)| index)
             .collect();
         for &reader in &readers {
             let stage = &self.pack.stages[reader];
-            let StageKind::Painted { legend, .. } = &stage.kind else {
-                unreachable!("only Painted stages read paintings");
+            let legend = match &stage.kind {
+                StageKind::Painted { legend, .. } => legend,
+                StageKind::Wang { legend, size, .. } => {
+                    let side = 4 * size;
+                    if painting.width != side
+                        || painting.height == 0
+                        || !painting.height.is_multiple_of(side)
+                    {
+                        return Err(refused(format!(
+                            "{} by {} pixels is no sheet of stage {:?}'s tiles: {side} wide and a \
+                             whole number of times {side} high",
+                            painting.width, painting.height, stage.name
+                        )));
+                    }
+                    legend
+                }
+                _ => unreachable!("only Painted and Wang stages read paintings"),
             };
             let unknown = painting
                 .pixels
@@ -2813,7 +2838,7 @@ impl Runtime {
 
     /// A stage's value at a point in WFC cells without generating any chunk: a field's value, or a
     /// category's index, at the column of the stage the point lies in. It equals what the chunk
-    /// holding that column would hold. Only Field, Rules, Nearest, Painted, Blur, Delta, Horizon,
+    /// holding that column would hold. Only Field, Rules, Nearest, Painted, Wang, Blur, Delta, Horizon,
     /// Erode and Area stages, and Lakes, Droplets, Talus, Connected and Passages stages, whose
     /// inputs are too can be sampled; the pack's other kinds need neighbouring chunks. A Lakes,
     /// Droplets, Talus, Connected or Passages stage is computed over the whole region a sample
@@ -3033,9 +3058,10 @@ impl Runtime {
             | StageKind::Wfc { .. } => {
                 return Err(StageError::NotSampled(stage.name.clone()));
             }
-            StageKind::Rules { .. } | StageKind::Nearest { .. } | StageKind::Painted { .. } => {
-                f32::from(self.categorise(index, column, &read)?)
-            }
+            StageKind::Rules { .. }
+            | StageKind::Nearest { .. }
+            | StageKind::Painted { .. }
+            | StageKind::Wang { .. } => f32::from(self.categorise(index, column, &read)?),
             StageKind::Blur { input, radius } => blur(*radius, column, |x, y| read(input, x, y))?,
             StageKind::Delta { input, radius } => delta(*radius, column, |x, y| read(input, x, y))?,
             StageKind::Horizon {
@@ -5187,7 +5213,8 @@ impl Runtime {
         if let StageKind::Rules { .. }
         | StageKind::Area { .. }
         | StageKind::Nearest { .. }
-        | StageKind::Painted { .. } = &stage.kind
+        | StageKind::Painted { .. }
+        | StageKind::Wang { .. } = &stage.kind
         {
             let [sx, sy] = self.size;
             let mut values = Vec::with_capacity((sx * sy) as usize);
@@ -5290,6 +5317,7 @@ impl Runtime {
                     StageKind::Sites { .. }
                     | StageKind::Nearest { .. }
                     | StageKind::Painted { .. }
+                    | StageKind::Wang { .. }
                     | StageKind::Volume { .. }
                     | StageKind::Carve { .. }
                     | StageKind::Top { .. }
@@ -6502,7 +6530,63 @@ impl Runtime {
                     .expect("a painting's colours are checked when it is given");
                 Ok(index_of(name))
             }
-            _ => unreachable!("only Rules, Nearest and Painted stages categorise"),
+            StageKind::Wang {
+                tiles,
+                size,
+                legend,
+                by,
+            } => {
+                // Which hash an edge's colour and a tile's variant come from.
+                const EDGE: u32 = 0x7761_6E67;
+                const VARIANT: u32 = 0x7661_7269;
+                let sheet_name = match by {
+                    Some((input, cases)) => {
+                        let at = read(input, column[0], column[1])? as usize;
+                        let input_index = self.pack.index(input).expect("checked when loaded");
+                        let category = &self.categories[input_index][at];
+                        cases
+                            .iter()
+                            .find(|(name, _)| name == category)
+                            .map_or(tiles, |(_, sheet)| sheet)
+                    }
+                    None => tiles,
+                };
+                let sheet = self
+                    .paintings
+                    .get(sheet_name)
+                    .ok_or_else(|| StageError::NoPainting(sheet_name.clone()))?;
+                let side = i64::from(*size);
+                let tile = (
+                    column[0].div_euclid(side) as i32,
+                    column[1].div_euclid(side) as i32,
+                );
+                let world = (self.seed as u32) ^ ((self.seed >> 32) as u32);
+                let colour = |edge: Edge| edge_hash(world, stage.salt, tile, edge, EDGE) & 1;
+                // A slot's edges, a bit each: its top (towards -y) first, then its right, bottom
+                // and left, a set bit for the second colour.
+                let slot = colour(Edge::South)
+                    | colour(Edge::East) << 1
+                    | colour(Edge::North) << 2
+                    | colour(Edge::West) << 3;
+                let block = 4 * size;
+                let variants = sheet.height / block;
+                let [variant, ..] =
+                    pcg3d([world ^ stage.salt ^ VARIANT, tile.0 as u32, tile.1 as u32]);
+                let x = (slot % 4) * size + column[0].rem_euclid(side) as u32;
+                let y = (variant % variants) * block
+                    + (slot / 4) * size
+                    + column[1].rem_euclid(side) as u32;
+                let [r, g, b, _] = sheet.pixels[(y * sheet.width + x) as usize];
+                let (_, name) = legend
+                    .iter()
+                    .find(|(colour, _)| *colour == [r, g, b])
+                    .expect("a painting's colours are checked when it is given");
+                Ok(self.categories[index]
+                    .iter()
+                    .position(|known| known == name)
+                    .expect("every category is named") as u8)
+            }
+            _ => unreachable!("only Rules, Nearest, Painted and Wang stages categorise"),
         }
     }
 }

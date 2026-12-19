@@ -548,7 +548,7 @@ impl WaveForgeStages {
         self.worker.focus(table, id);
     }
 
-    /// Gives the Painted stages that read painting `name` its pixels, as
+    /// Gives the Painted and Wang stages that read painting `name` its pixels, as
     /// [`wave_forge::stages::Runtime::give_painting`] says, with what that makes stale arriving as
     /// [`set_facts`] says. A painting a legend refuses stops generation and arrives as
     /// [`StagesFailed`].

@@ -205,8 +205,10 @@ order and the reroll are known from community reverse engineering (unverified fr
 - The simulation of materials stays the engine's; the world is handed over as data.
 
 **Needs.** Import (images), Region jobs with retries, Solve with Wang tiles, Apply (stamps), Scatter
-from markers. **Status:** started (2026-10-13): a painted biome map imports through a
-[Painted](../reference/packs.md#painted) stage; painted tiles, markers and pixel scenes do not yet.
+from markers. **Status:** in progress (2026-12-19): a painted biome map imports through a
+[Painted](../reference/packs.md#painted) stage, and painted tiles are laid as Wang tiles by a
+[Wang](../reference/packs.md#wang) stage, their marker colours categories a Scatter stage turns into
+points. The test pack is not built yet.
 
 ### G5. A Caves of Qud-like world of zones
 

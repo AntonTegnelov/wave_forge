@@ -210,7 +210,7 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 | | `follow_camera` | follow the viewport's current camera each frame while the game runs (the default), so a world generates around the player with no code; a script that calls `follow` takes over, turning it off. In the editor the plugin follows the editor's camera instead |
 | Ground | `ground_stage` | the field stage the ground is built from, a height in cells per column; empty for none |
 | | `ground_material` | the material the ground is drawn with |
-| | `ground_material_stage` | a Rules, Nearest, Painted, Wfc or Area stage whose categories are the ground's materials ([Ground and colliders](#ground-and-colliders)); empty for none |
+| | `ground_material_stage` | a Rules, Nearest, Painted, Wfc, Wang or Area stage whose categories are the ground's materials ([Ground and colliders](#ground-and-colliders)); empty for none |
 | | `ground_palette` | a colour per category of `ground_material_stage`, for the reference ground shader |
 | | `ground_ramp_colours`, `ground_ramp_drivers`, `ground_ramp_heights` | a ramp per category, by index as `ground_palette`, along which the reference ground shader moves the category's colour: the colour it runs toward, and a `Vector4` of how far the ground's height (0 to 1 over `ground_ramp_heights`, in world units), its slope (0 flat to 1 sheer), its cavity and its wetness each move it, from -1 to 1, summed and clamped to the ramp. A category past either array's end has none. Handed to the shader as `wave_forge_ramps` and `ramp_heights` |
 | | `ground_relief` | a micro-height per category, by index as `ground_palette`: a `Vector4` of how much of it is pebbles, cracks and tufts, and how wide one feature is in world units (`wave_forge::GroundRelief`); a category past its end has fine tufts. The reference ground shader bumps the ground near the camera by it and lets the material standing higher win where materials meet. Handed to the shader as `wave_forge_relief` |
@@ -340,8 +340,9 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   a stage that reads a row with none focused stops generation. A refused give or focus is reported
   as an error, returns false and changes nothing; the stages that read a changed table are
   generated again, with `stage_dropped` and `stage_ready` for their chunks.
-- `give_painting(name, image)` gives the Painted stages that read `name` a map the game paints, an
-  `Image` in any uncompressed format ([packs.md](packs.md#painted)), laid on the ground as the top
+- `give_painting(name, image)` gives the Painted and Wang stages that read `name` a map the game
+  paints or a sheet of tiles, an `Image` in any uncompressed format ([packs.md](packs.md#painted),
+  [Wang](packs.md#wang)), laid on the ground as the top
   view shows it: the image's x along +x and its rows along +z. Mipmaps are not read, and a
   VRAM-compressed import is refused, since compression changes the colours the legend names. Give it
   after `start` and before `follow`, as a table; a refused painting is reported as an error, returns
@@ -849,7 +850,7 @@ of the height named `around`. Without either, the texture is black and changes n
 refuses a channel stage that is no field.
 `ground_shader_code()` gives its code, to start a game's own shader from; a game's
 `ground_material` has to be a `ShaderMaterial` taking the same parameters. `ground_material_of(chunk)` gives a chunk's copy. Loading refuses a
-`ground_material_stage` that is no Rules, Nearest, Painted, Wfc or Area stage, and a `ground_material` that is no
+`ground_material_stage` that is no Rules, Nearest, Painted, Wfc, Wang or Area stage, and a `ground_material` that is no
 `ShaderMaterial` beside it.
 
 ### Navigation
