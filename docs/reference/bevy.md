@@ -52,8 +52,9 @@ nothing blocks.
 
 `WaveForgeStagesPlugin::new(targets, settings, build)` runs a pack of stages
 ([packs.md](packs.md)) on a thread of its own through `StageWorker`. `build` is a closure that makes
-the `Runtime` on that thread, so a town solver builds its GPU device there: a device of its own, not
-Bevy's. Solve and [Wfc](packs.md#wfc) stages need one, given with `Runtime::with_towns`. Whether towns should share Bevy's device is the same measurement as the solver's
+the `Runtime` on that thread. Solve and [Wfc](packs.md#wfc) stages need a town solver, given with
+`Runtime::with_towns`, which builds its GPU device there: a device of its own, not Bevy's. Whether
+towns should share Bevy's device is the same measurement as the solver's
 ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)). A Region stage's job is registered
 there too, with `Runtime::with_region_job`. To sample a stage, read an atlas or locate a site
 without chunks, a game builds a `Runtime` of the same pack and seed and calls `sample`, `atlas` or
