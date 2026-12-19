@@ -61,7 +61,9 @@ extension needs none of godot-rust's thread-safety features.
   an `Image`'s patterns of `n` by `n` pixels, as WFC's overlapping model does
   ([constraints.md](../architecture/constraints.md#what-adjacency-can-express)), as text for
   `load_rules`: each module carries its first pixel's colour as a tag, `value <n>`, `n` the colour
-  as the RGBA32 integer `Color.hex` reads. Mipmaps are not read; a VRAM-compressed image, a pattern
+  as the RGBA32 integer `Color.hex` reads. Saved to a file named in `WaveForgeStages`'
+  `rules_files`, it is what a [Wfc](packs.md#wfc) stage solves, whose legend gives each colour's
+  integer a category (`verify_wfc.gd`). Mipmaps are not read; a VRAM-compressed image, a pattern
   larger than the image and more than 256 patterns are refused with an error and an empty result.
   `mesh_library_from_scenes(directory)` makes a `MeshLibrary` of a kit that comes as a folder of
   scenes: an item per `.tscn`, `.scn`, `.glb` or `.gltf` file, named as the file, whose mesh is
@@ -195,7 +197,7 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 |---|---|---|
 | Pack | `pack_file` | the pack, a `*.world.ron` file |
 | | `stack` | the pack as a stack of stages the inspector edits, a `WaveForgeStack` ([Stacks](#stacks)), generated instead of `pack_file` when set |
-| | `rules_files` | the rule sets Solve stages name, as name to rule file path |
+| | `rules_files` | the rule sets Solve and Wfc stages name, as name to rule file path |
 | | `targets` | the stages to generate; what they read comes with them |
 | | `params/<name>` | a slider per parameter of the pack over its range, listed from `pack_file`, which the scene saves, `start` gives the stages and moving it changes them while they run; reverting gives the pack's default ([packs.md](packs.md#parameters)). From code, `params` is the same values as name to number |
 | | `start_on_ready` | start when the node enters the tree, when the game runs |
@@ -208,7 +210,7 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 | | `follow_camera` | follow the viewport's current camera each frame while the game runs (the default), so a world generates around the player with no code; a script that calls `follow` takes over, turning it off. In the editor the plugin follows the editor's camera instead |
 | Ground | `ground_stage` | the field stage the ground is built from, a height in cells per column; empty for none |
 | | `ground_material` | the material the ground is drawn with |
-| | `ground_material_stage` | a Rules, Nearest, Painted or Area stage whose categories are the ground's materials ([Ground and colliders](#ground-and-colliders)); empty for none |
+| | `ground_material_stage` | a Rules, Nearest, Painted, Wfc or Area stage whose categories are the ground's materials ([Ground and colliders](#ground-and-colliders)); empty for none |
 | | `ground_palette` | a colour per category of `ground_material_stage`, for the reference ground shader |
 | | `ground_ramp_colours`, `ground_ramp_drivers`, `ground_ramp_heights` | a ramp per category, by index as `ground_palette`, along which the reference ground shader moves the category's colour: the colour it runs toward, and a `Vector4` of how far the ground's height (0 to 1 over `ground_ramp_heights`, in world units), its slope (0 flat to 1 sheer), its cavity and its wetness each move it, from -1 to 1, summed and clamped to the ramp. A category past either array's end has none. Handed to the shader as `wave_forge_ramps` and `ramp_heights` |
 | | `ground_relief` | a micro-height per category, by index as `ground_palette`: a `Vector4` of how much of it is pebbles, cracks and tufts, and how wide one feature is in world units (`wave_forge::GroundRelief`); a category past its end has fine tufts. The reference ground shader bumps the ground near the camera by it and lets the material standing higher win where materials meet. Handed to the shader as `wave_forge_relief` |
@@ -847,7 +849,7 @@ of the height named `around`. Without either, the texture is black and changes n
 refuses a channel stage that is no field.
 `ground_shader_code()` gives its code, to start a game's own shader from; a game's
 `ground_material` has to be a `ShaderMaterial` taking the same parameters. `ground_material_of(chunk)` gives a chunk's copy. Loading refuses a
-`ground_material_stage` that is no Rules, Nearest, Painted or Area stage, and a `ground_material` that is no
+`ground_material_stage` that is no Rules, Nearest, Painted, Wfc or Area stage, and a `ground_material` that is no
 `ShaderMaterial` beside it.
 
 ### Navigation
@@ -939,7 +941,8 @@ brighter and warmer or darker and cooler, as far as `variation` (0.15), and take
 `wave_forge_godot/verify.sh` builds the extension and runs `godot/verify.gd` (the WFC world, with
 colliders and navigation), `godot/verify_stages.gd` (the valley pack, its ground, and a walk
 through a town), `godot/verify_tables.gd` (tables of facts given from GDScript),
-`godot/verify_painted.gd` (a painted map given from GDScript) and
+`godot/verify_painted.gd` (a painted map given from GDScript), `godot/verify_wfc.gd` (a Wfc stage
+solving a template learnt from an image) and
 `godot/verify_noise.gd` (a `FastNoiseLite` resource read through a pack), `godot/verify_edits.gd`
 (a felled tree and raised ground through an edits log and a save, and cut grass growing back) and
 `godot/verify_assemble.gd` (a village's pieces placed by their transforms) and

@@ -9,7 +9,8 @@
 # then `godot/verify_tables.gd`, which gives a pack tables of facts from GDScript, then
 # `godot/verify_decals.gd`, which lays decals along a road, then
 # `godot/verify_continent_kits.gd`, which checks and binds authored town models, then
-# `godot/verify_painted.gd`, which gives a pack a painted map, then
+# `godot/verify_painted.gd`, which gives a pack a painted map, then `godot/verify_wfc.gd`, which
+# lays out rooms with a Wfc stage from a template image, then
 # `godot/verify_noise.gd`, which reads a FastNoiseLite resource through a pack, then
 # `godot/verify_edits.gd`, which fells a tree and raises the ground, then `godot/verify_frozen.gd`,
 # which keeps frozen chunks in a directory while they are out of memory, then `godot/verify_assemble.gd`,
@@ -75,6 +76,7 @@ godot_run verify_tables.gd --headless --path "$here/godot" --script verify_table
 godot_run verify_decals.gd --headless --path "$here/godot" --script verify_decals.gd
 godot_run verify_continent_kits.gd --headless --path "$here/godot" --script verify_continent_kits.gd
 godot_run verify_painted.gd --headless --path "$here/godot" --script verify_painted.gd
+godot_run verify_wfc.gd --headless --path "$here/godot" --script verify_wfc.gd
 godot_run verify_noise.gd --headless --path "$here/godot" --script verify_noise.gd
 godot_run verify_edits.gd --headless --path "$here/godot" --script verify_edits.gd
 godot_run verify_frozen.gd --headless --path "$here/godot" --script verify_frozen.gd

@@ -1,0 +1,11 @@
+// The pack of the Wfc check (verify_wfc.gd): rooms laid out by WFC from a template the check learns
+// from an image, two chunks a region, on flat ground drawn with a material per category.
+(
+    version: 1,
+    stages: [
+        // Black (0x000000ff) is wall and white (0xffffffff) is floor.
+        (name: "rooms", kind: Wfc(rules: "rooms", region: 2,
+            legend: [(255, "wall"), (4294967295, "floor")], otherwise: "wall")),
+        (name: "height", kind: Field(Constant(0.0))),
+    ],
+)
