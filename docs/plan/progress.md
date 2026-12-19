@@ -24,4 +24,5 @@ Done this session:
 
 Each decision taken on the owner's behalf, with the paths not taken, is in
 [decisions.md](decisions.md); what waits on the owner is in [questions.md](questions.md). Next in
-the queue: the continent's time (#319); its look (#310) waits on the owner's models.
+the queue: shaders as files (#277). The continent's look (#310) waits on the owner's models, and
+its time (#319) and flight (#442) on the owner's desktop runs.
