@@ -203,6 +203,7 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 | | `start_on_ready` | start when the node enters the tree, when the game runs |
 | | `preview_in_editor` | start in the editor too, as a preview the editor plugin follows with the editor's camera and brushes paint on ([Editor](#editor)) |
 | | `edits_text` | the edits of the world as text, `edits_log`'s, which the scene saves and `start` applies: what brushes painted in the editor |
+| | `paintings` | painting names to `Image`s, which the scene saves and `start` gives the stages that read them, as `give_painting` does: the maps the Map brush painted in the editor; setting it while the world runs gives each again, and one taken away starts the world again |
 | World | `seed` | every choice derives from it |
 | | `chunk_cells` | columns per chunk along the lattice's x and y, and a town chunk's height along z |
 | | `cell_size` | one cell in Godot's world units, positive along every axis, which `start` checks |
@@ -347,6 +348,15 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   VRAM-compressed import is refused, since compression changes the colours the legend names. Give it
   after `start` and before `follow`, as a table; a refused painting is reported as an error, returns
   false and changes nothing.
+- `paint_map(stage, category, radius, path)` paints a stroke into the map of Painted stage `stage`,
+  in the colour its legend gives `category`, with a round hard brush of `radius` cells along `path`,
+  points in Godot's world space: each pixel whose centre lies within the radius of the path takes
+  the colour whole, so the map keeps to the legend's colours. The map is `paintings`' image of the
+  stage's painting; when there is none, one is made to cover the pack's bound in the colour of
+  `otherwise`, or the legend's first colour if `otherwise` has none. The stages that read it are
+  generated again, and an editor undoes a stroke by setting `paintings` back. A category the legend
+  does not name, a stage that is not Painted, or no map and no bound is reported as an error,
+  returns false and changes nothing.
 - `curves(stage, chunk)`: a Region or TableCurves stage's curves through a chunk, each with what
   names it (its `region` and `index`, or its `row`), `points` on the ground plane in Godot's world
   space, and `values`.
@@ -593,7 +603,7 @@ with the scene on Godot's main thread as the small city preset's kit does. The t
 refused model was refused and which modules still have no model.
 
 Paint and each brush have a shortcut under `wave_forge/` in the editor settings, which a user
-rebinds there: P toggles Paint, and 1 to 6 pick Raise, Lower, Smooth, Dig, Fill and Remove, while
+rebinds there: P toggles Paint, and 1 to 7 pick Raise, Lower, Smooth, Dig, Fill, Remove and Map, while
 the 3D viewport has focus and a `WaveForgeStages` node is selected.
 
 With Paint on and the node selected, a ring on the ground under the mouse shows how far the brush
@@ -606,6 +616,12 @@ renderer. The ground comes from `ground_height`, so painting needs `ground_stage
 
 It adds the edits `stages::brushes::stroke` gives ([packs.md](packs.md#edits)), so a game's own
 tools paint the same way.
+
+The Map brush paints a Painted stage's map instead, a biome or zone map: the dock's Stage names the
+stage and Map category the legend's category to paint, and a stroke is the node's
+`paint_map(stage, category, radius, path)`, one undo action that restores `paintings`. The map
+paints in the legend's exact colours on the CPU (`Painting::paint_stroke`), so the stage never
+refuses a stroke's pixels, and the scene saves the maps with the node.
 
 ### Place names in translation templates
 

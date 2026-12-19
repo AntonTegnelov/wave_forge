@@ -725,7 +725,9 @@ it, its rows along +y; a column takes the category the legend gives its pixel's 
 beyond the picture takes `otherwise`. Alpha is not read. The stage's categories are the legend's
 names, each once in the order they first appear, then `otherwise`'s; several colours may name one
 category, and a field reads them through `Is` as it reads a Rules stage's. A Painted stage can be
-sampled without chunks.
+sampled without chunks. An editor paints a map with `Painting::paint_stroke(path, radius, colour)`,
+a round hard brush in pixels that gives every pixel whose centre lies within `radius` of the path
+the colour whole.
 
 Giving a painting drops what read the one before and returns it as `request` does. It refuses
 pixels that do not fill the picture and a colour a reading stage's legend does not name, naming the

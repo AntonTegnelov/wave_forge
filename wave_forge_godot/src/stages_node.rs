@@ -114,6 +114,12 @@ pub struct WaveForgeStages {
     #[export(multiline)]
     #[var(get = edits_log, set = set_edits_text)]
     edits_text: PhantomVar<GString>,
+    /// Maps painted in the editor, painting names to `Image`s, which the scene saves and `start`
+    /// gives the Painted stages that read them, as `give_painting` does. `paint_map` paints into
+    /// them, and setting it while the world runs gives each again.
+    #[export]
+    #[var(get = get_paintings, set = set_paintings)]
+    paintings: VarDictionary,
     /// Starts the node, or starts it again with its settings as they are now: in the editor, the
     /// preview. The same as `start`.
     #[export_tool_button(fn = Self::regenerate, name = "Start or regenerate", icon = "Reload")]
@@ -921,6 +927,7 @@ impl INode for WaveForgeStages {
             start_on_ready: false,
             preview_in_editor: false,
             edits_text: PhantomVar::default(),
+            paintings: VarDictionary::new(),
             seed: 0,
             chunk_cells: Vector3i::new(8, 8, 8),
             cell_size: Vector3::ONE,
@@ -1593,6 +1600,25 @@ impl WaveForgeStages {
             godot_error!("wave forge: {error}");
             return false;
         }
+        // The maps `paintings` holds, painted in the editor say.
+        let mut paintings = Vec::new();
+        for (name, image) in self.paintings.iter_shared() {
+            let (Some(name), Ok(image)) = (painting_name(&name), image.try_to::<Gd<Image>>())
+            else {
+                godot_error!(
+                    "wave forge: paintings holds {name} as {image}, not a name and an Image"
+                );
+                return false;
+            };
+            let Some(painting) = painting_of(&name, &image) else {
+                return false;
+            };
+            if let Err(error) = sampler.give_painting(&name, painting.clone()) {
+                godot_error!("wave forge: {error}");
+                return false;
+            }
+            paintings.push((name, painting));
+        }
         let thread_params = values.clone();
         let thread_edits = self.edits.clone();
         let for_thread = Arc::clone(&pack);
@@ -1766,6 +1792,10 @@ impl WaveForgeStages {
                 )
             },
         ));
+        let worker = self.worker.as_ref().expect("set above");
+        for (name, painting) in paintings {
+            worker.give_painting(&name, painting);
+        }
         self.started_with = Some(StartedWith::of(self));
         true
     }
@@ -2125,7 +2155,8 @@ impl WaveForgeStages {
     }
 
     /// Gives the Painted and Wang stages that read painting `name` its pixels, a map the game
-    /// paints or a sheet of tiles say, laid on the ground as the top view shows it: the image's x along +x and its rows along +z.
+    /// paints or a sheet of tiles say, laid on the ground as the top view shows it: the image's x
+    /// along +x and its rows along +z.
     /// Its colours have to be the ones painted, so a VRAM-compressed import is refused; mipmaps
     /// are not read. The stages that read the painting are generated again, with `stage_dropped`
     /// and `stage_ready` for their chunks. Returns whether it was taken; why not, a colour a legend
@@ -2136,27 +2167,164 @@ impl WaveForgeStages {
             godot_error!("wave forge: give_painting before start");
             return false;
         };
-        if image.is_compressed() {
-            godot_error!(
-                "wave forge: painting {name:?} is compressed, which changes its colours; import \
-                 it lossless"
-            );
+        let name = name.to_string();
+        let Some(painting) = painting_of(&name, &image) else {
             return false;
-        }
-        let mut rgba = Image::new_gd();
-        rgba.copy_from(&image);
-        rgba.clear_mipmaps();
-        rgba.convert(ImageFormat::RGBA8);
-        let painting = Painting {
-            width: u32::try_from(rgba.get_width()).expect("an image's width is positive"),
-            height: u32::try_from(rgba.get_height()).expect("an image's height is positive"),
-            pixels: rgba.get_data().as_slice().as_chunks::<4>().0.to_vec(),
         };
-        if let Err(error) = sampler.give_painting(&name.to_string(), painting.clone()) {
+        if let Err(error) = sampler.give_painting(&name, painting.clone()) {
             godot_error!("wave forge: {error}");
             return false;
         }
-        worker.give_painting(&name.to_string(), painting);
+        worker.give_painting(&name, painting);
+        true
+    }
+
+    /// `paintings`.
+    #[func]
+    fn get_paintings(&self) -> VarDictionary {
+        self.paintings.clone()
+    }
+
+    /// Sets `paintings`, giving each to the running world, if one runs. A running world cannot
+    /// forget a painting, so one that `paintings` no longer holds starts the world again, as an
+    /// editor's undo of a map's first stroke does.
+    #[func]
+    fn set_paintings(&mut self, paintings: VarDictionary) {
+        let dropped = self
+            .paintings
+            .keys_array()
+            .iter_shared()
+            .any(|name| !paintings.contains_key(&name));
+        self.paintings = paintings;
+        if self.worker.is_none() {
+            return;
+        }
+        if dropped {
+            self.start();
+            return;
+        }
+        for (name, image) in self.paintings.clone().iter_shared() {
+            let (Some(name), Ok(image)) = (painting_name(&name), image.try_to::<Gd<Image>>())
+            else {
+                godot_error!(
+                    "wave forge: paintings holds {name} as {image}, not a name and an Image"
+                );
+                continue;
+            };
+            self.give_painting(GString::from(name.as_str()), image);
+        }
+    }
+
+    /// Paints a stroke along `path`, points in Godot's world space, into the map of Painted stage
+    /// `stage`, in the colour its legend gives `category`, with a round hard brush of `radius`
+    /// cells: each pixel whose centre lies within the radius of the path takes the colour whole.
+    /// The map is `paintings`' image of the stage's painting, made when it has none to cover the
+    /// pack's bound in the colour of the stage's `otherwise`, or its legend's first. The stages
+    /// that read it are generated again. An editor undoes a stroke by setting `paintings` back.
+    /// Returns whether the stroke painted; if not, why is reported as an error and nothing
+    /// changes.
+    #[func]
+    fn paint_map(
+        &mut self,
+        stage: GString,
+        category: GString,
+        radius: f32,
+        path: PackedVector3Array,
+    ) -> bool {
+        let Some(pack) = &self.pack else {
+            godot_error!("wave forge: paint_map before start");
+            return false;
+        };
+        let stage_name = stage.to_string();
+        let Some(StageKind::Painted {
+            painting,
+            origin,
+            cell,
+            legend,
+            otherwise,
+        }) = pack.kind(&stage_name)
+        else {
+            godot_error!("wave forge: {stage_name} is no Painted stage");
+            return false;
+        };
+        let category = category.to_string();
+        let Some(&(colour, _)) = legend.iter().find(|(_, name)| *name == category) else {
+            godot_error!("wave forge: stage {stage_name}'s legend has no colour for {category:?}");
+            return false;
+        };
+        let held = self
+            .paintings
+            .iter_shared()
+            .find(|(name, _)| painting_name(name).as_ref() == Some(painting));
+        // The map keeps the key it is held under, a String or a StringName.
+        let key = held.as_ref().map_or_else(
+            || GString::from(painting.as_str()).to_variant(),
+            |(name, _)| name.clone(),
+        );
+        let mut picture = match held.map(|(_, image)| image.try_to::<Gd<Image>>()) {
+            Some(Ok(image)) => match painting_of(painting, &image) {
+                Some(picture) => picture,
+                None => return false,
+            },
+            Some(Err(_)) => {
+                godot_error!("wave forge: paintings holds {painting:?} as no Image");
+                return false;
+            }
+            None => {
+                let Some(bound) = pack.bound() else {
+                    godot_error!(
+                        "wave forge: paintings holds no {painting:?} and the pack has no bound \
+                         to size it by; give it an image first"
+                    );
+                    return false;
+                };
+                let (_, max) = bound.extent();
+                let side = |axis: usize, from: f32| ((max[axis] - from) / cell).ceil().max(1.0);
+                let (width, height) = (side(0, origin.0) as u32, side(1, origin.1) as u32);
+                let fill = legend
+                    .iter()
+                    .find(|(_, name)| name == otherwise)
+                    .unwrap_or(&legend[0])
+                    .0;
+                Painting {
+                    width,
+                    height,
+                    pixels: vec![[fill[0], fill[1], fill[2], 255]; (width * height) as usize],
+                }
+            }
+        };
+        let pixels: Vec<[f32; 2]> = path
+            .as_slice()
+            .iter()
+            .map(|&at| {
+                let [x, y, _] = self.cells_at(at);
+                [(x - origin.0) / cell, (y - origin.1) / cell]
+            })
+            .collect();
+        picture.paint_stroke(
+            &pixels,
+            radius / cell,
+            [colour[0], colour[1], colour[2], 255],
+        );
+        let bytes: Vec<u8> = picture.pixels.iter().flatten().copied().collect();
+        let Some(image) = Image::create_from_data(
+            picture.width as i32,
+            picture.height as i32,
+            false,
+            ImageFormat::RGBA8,
+            &PackedByteArray::from(bytes.as_slice()),
+        ) else {
+            godot_error!("wave forge: the painted map could not be made into an image");
+            return false;
+        };
+        let painting = painting.clone();
+        if !self.give_painting(GString::from(painting.as_str()), image.clone()) {
+            return false;
+        }
+        // A new dictionary, so one an editor kept for undo still holds the map as it was.
+        let mut next = self.paintings.duplicate_shallow();
+        next.set(&key, &image.to_variant());
+        self.paintings = next;
         true
     }
 
@@ -6237,6 +6405,36 @@ impl Canvas for NodeCanvas<'_> {
     fn points(&self, stage: &str, chunk: ChunkCoord) -> Option<&[Point]> {
         self.worker.points(stage, chunk)
     }
+}
+
+/// A key of `paintings` as a painting's name, if it is a String or a StringName.
+fn painting_name(key: &Variant) -> Option<String> {
+    matches!(
+        key.get_type(),
+        VariantType::STRING | VariantType::STRING_NAME
+    )
+    .then(|| key.to_string())
+}
+
+/// `image`'s pixels as the library reads a painting named `name`, or `None` for a VRAM-compressed
+/// image, whose colours compression changed, which is reported as an error.
+fn painting_of(name: &str, image: &Gd<Image>) -> Option<Painting> {
+    if image.is_compressed() {
+        godot_error!(
+            "wave forge: painting {name:?} is compressed, which changes its colours; import it \
+             lossless"
+        );
+        return None;
+    }
+    let mut rgba = Image::new_gd();
+    rgba.copy_from(image);
+    rgba.clear_mipmaps();
+    rgba.convert(ImageFormat::RGBA8);
+    Some(Painting {
+        width: u32::try_from(rgba.get_width()).expect("an image's width is positive"),
+        height: u32::try_from(rgba.get_height()).expect("an image's height is positive"),
+        pixels: rgba.get_data().as_slice().as_chunks::<4>().0.to_vec(),
+    })
 }
 
 /// The brush a GDScript Dictionary describes ([`WaveForgeStages::paint`]); none if it names no
