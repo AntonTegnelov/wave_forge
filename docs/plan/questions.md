@@ -1,0 +1,31 @@
+# Questions for the owner
+
+What the run wants the owner to look at, and the work only the owner can do. The run never waits for
+an answer: each question has the default the run took. Write an answer under a question and the next
+task applies it. Choices the run made are in [decisions.md](decisions.md).
+
+## Questions
+
+- **Review the decisions.** Every entry in [decisions.md](decisions.md) is a path the run took on
+  its own. Default: they stand.
+- **The godot-rust notice's wording** (`wave_forge_godot/godot/addons/wave_forge/LICENSE_godot-rust.txt`,
+  #459). Default: merged as written; read it before a release.
+- **A screen saver repository** (#498): a new repository with a screen saver that places a city
+  block by block. Creating a repository is the owner's (through voice Claude), not the run's.
+  Default: left open; the solve's frames from #499 (queue task 15) are what it would build on.
+
+## For the owner
+
+Work that needs the owner's machines or a person. Each line names the issue and what to run.
+
+- **Another vendor's GPU** (#39): the desktop script's device measurement on an AMD or Intel GPU
+  ([desktop-measurements.md](../guides/desktop-measurements.md)).
+- **The maximal continent on the reference desktop** (#319, M1, M2): the whole-world time against
+  10 minutes, after queue task 11.
+- **Flying over the playback** (#442, M1): the desktop script's playback part, after queue task 12.
+- **Bevy on Direct3D 12** (#318): a frame-time run on the reference desktop.
+- **The time into a new world** (P3): the walkthrough from pressing play in the editor, timed on the
+  reference desktop.
+- **The editor preview** (#224, N2, P6): the preview measured against P6's bar on a desktop.
+- **Walkthroughs by people** (#190): N1's five newcomers, N11's afternoon from a clean checkout,
+  near the release.

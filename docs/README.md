@@ -63,8 +63,12 @@ Each topic has one home; other documents link to it rather than repeating it.
 | Document | Owns |
 |---|---|
 | [status.md](plan/status.md) | what works by area, headline numbers, known limits |
-| [roadmap.md](plan/roadmap.md) | phases, the order of open work, games and repositories, the release gate, deferred work |
+| [roadmap.md](plan/roadmap.md) | phases, games and repositories, the release gate, deferred work |
 | [story-coverage.md](plan/story-coverage.md) | per user story, what exists and what is missing, with issues |
+| [todo.md](plan/todo.md) | the queue of tasks in order, the kickoff prompt and the protocol of the continuous run, and the definition of done |
+| [decisions.md](plan/decisions.md) | choices the run made for the owner, each with the path not taken |
+| [questions.md](plan/questions.md) | what the owner should look at, and the work only the owner can do |
+| [progress.md](plan/progress.md) | where the continuous run stands |
 
 ### guides: how to work on it
 
