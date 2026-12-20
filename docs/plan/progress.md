@@ -6,8 +6,9 @@ when the definition of done in [todo.md](todo.md) holds.
 ## 2026-12-19: the run's summary
 
 The continuous run worked the queue in [todo.md](todo.md) to its end in one day, from #513 to the
-final checkpoint, in the owner's Proxmox container: a GTX 1080 on NVIDIA's Vulkan, llvmpipe, Godot
-4.8 stable, and the repository's GitHub token. All day the host's disk was saturated by load from
+final checkpoint, in the owner's Proxmox container: a GTX 1080 on NVIDIA's Vulkan until the
+container's restart on 2026-12-19 and llvmpipe after it, Godot 4.8 stable, and the repository's
+GitHub token. All day the host's disk was saturated by load from
 outside the container (I/O pressure 86 to 99 %), so builds and checks ran slowly. Nothing was
 published.
 
