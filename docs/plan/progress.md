@@ -48,8 +48,8 @@ published.
   not meet ([story-coverage.md](story-coverage.md)).
 - **The suites.** On `develop` at b154622, run in the container on llvmpipe (see below): the root
   workspace's 863 tests, Bevy's 69 and the Godot extension's 19 pass, `verify.sh release` passes,
-  and the opt-in slow suites pass, 23 of the root workspace's and Bevy's 26, all but the streaming
-  walk. Bevy's `shared_device` asked for wgpu's experimental features, which llvmpipe reports and
+  and of the opt-in slow suites all 26 of Bevy's pass and 23 of the root workspace's 24, the
+  streaming walk failing. Bevy's `shared_device` asked for wgpu's experimental features, which llvmpipe reports and
   wgpu refuses without `unsafe`; it now leaves them out. The streaming walk missed its 500 ms tick
   budget twice (busiest ticks 1 134 and 1 156 ms, median 439 ms): on the GTX 1080 the same walk's
   median is 53 ms with every tick inside the budget (measurements.md L29), so it waits for the GPU
