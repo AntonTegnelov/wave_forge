@@ -85,10 +85,20 @@ variables below work everywhere.
 - **`WGPU_ADAPTER_NAME` picks an adapter.** `WgpuBackend::from_env` takes the first adapter whose
   name contains the value, ignoring case (`1080`, `llvmpipe`), and fails with the list of adapters
   when none does. `WgpuBackend::describe` says which adapter and driver a run used.
-- **`__EGL_VENDOR_LIBRARY_DIRS=/nonexistent`**, set in `mise.toml`: NVIDIA's EGL in the container
-  makes wgpu's probe of the GL backend panic (`BadAccess`), and no EGL vendor means no probe.
+- **`WGPU_BACKEND=vulkan`**, set in `mise.toml`: NVIDIA's EGL in the container makes wgpu's probe
+  of the GL backend panic (`BadAccess`), and only Vulkan is probed. Do not hide the EGL vendors
+  (`__EGL_VENDOR_LIBRARY_DIRS=/nonexistent`) instead: NVIDIA's Vulkan driver then fails to load
+  and every run falls back to llvmpipe.
+- **`WGPU_ADAPTER_NAME=1080`**, set in `mise.toml`: the development machine's runs demand the GPU,
+  so a lost GPU fails with the list of adapters instead of passing on llvmpipe. CI sets
+  `llvmpipe`; `WGPU_ADAPTER_NAME=llvmpipe` runs a check on the software device here.
 - **`WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`**, set in `mise.toml`: wgpu hides an adapter its
   driver marks non-conformant, as some Mesa drivers are, unless this is set.
+
+- **`RUST_TEST_THREADS=2`**, set in `mise.toml`: tests that create and drop devices in parallel
+  deadlock inside NVIDIA's driver (the stacks show `vkDestroyDevice` waiting on a lock while other
+  threads sit in `vkFreeMemory`), as `wfc-gpu`'s `block_solver` does at the default thread count
+  (3 hangs in 5 runs, none in 20 at 2). The root workspace's suites pass on the GTX 1080 at 2.
 
 What the machine changes about measurements and tests:
 
@@ -104,8 +114,10 @@ What the machine changes about measurements and tests:
 
 When the GPU is missing:
 
-- **wgpu finds no adapter:** check that `vulkaninfo --summary` lists a device, and set
-  `WGPU_BACKEND=vulkan` if another backend is probed first.
+- **wgpu finds no adapter, or the run fails with "matches none of the adapters":** check that
+  `mise exec -- vulkaninfo --summary` (the environment the tests run in) lists the GTX 1080 and
+  that `/dev/nvidia-modeset`, `/dev/nvidia0`, `/dev/nvidiactl`, `/dev/nvidia-uvm` and
+  `/dev/dri/renderD128` exist; the container's device list is the owner's Proxmox configuration.
 - **wgpu picks llvmpipe although the GPU is listed:** the instance was not built from the
   environment, or `WGPU_ADAPTER_NAME` names it.
 - **After a driver update, a world fails with "the driver failed on the pipeline cache":** a kernel
