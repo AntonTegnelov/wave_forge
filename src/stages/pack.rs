@@ -589,10 +589,10 @@ pub enum StageKind {
         fade: u32,
     },
     /// The `height` field worn by valley glaciers (docs/reference/packs.md, "Glacier"): in every
-    /// square region of `region` chunks, snow gathers above `snowline` cells of height, flows down
-    /// the ice surface as each column's balance flux, and wears the bed as a power of its sliding
-    /// speed, `depth` cells where it slides as fast as its fastest tenth, over `epochs` epochs in
-    /// which the ice settles again over the bed. A cell spans `metres` metres. The change fades in
+    /// square region of `region` chunks, over `epochs` epochs in which the snowline falls from the
+    /// summits to `snowline` cells of height, snow gathers above the snowline, flows down the ice
+    /// surface, spreads across its valleys and wears the bed by abrasion and quarrying, `depth`
+    /// cells in all where the ice wears fastest. A cell spans `metres` metres. The change fades in
     /// over `fade` columns from the region's edges, so regions never read each other. The product
     /// is the worn field.
     Glacier {

@@ -1,6 +1,8 @@
-//! A range worn by ice, seen and measured: a pre-glacial range of ridged noise drained by droplets,
-//! then worn by a Glacier stage, drawn as shaded relief before and after, with the measures #534
-//! reads off a glaciated range (Sarek, Copernicus GLO-30), over one window of 7.68 km.
+//! A range worn by ice, seen and measured: a pre-glacial range of noise cut by Erode's gullies, then
+//! worn by a Glacier stage, drawn as shaded relief at each step into `target/tmp`, with the
+//! measures #534 reads off a glaciated range (Sarek, Copernicus GLO-30), over one window of
+//! 7.68 km. `SNOWLINE` and `DEPTH` (metres) and `EPOCHS` set the Glacier; `REFERENCE`, a file of
+//! little-endian f32 heights in metres 256 by 256, is measured beside it.
 
 use std::sync::Arc;
 use wave_forge::stages::{Pack, Runtime};
@@ -22,11 +24,10 @@ fn pack(snowline_m: f32, depth_m: f32) -> String {
         (name: "uplift", kind: Field(Mul(Add(FastNoise("range"), Constant(1.0)), Constant(35.0)))),
         (name: "fluvial", kind: Erode(input: "uplift", spacing: 40.0, octaves: 3, depth: 4.0, slope: 0.4, smooth: 4)),
         (name: "glacial", kind: Glacier(height: "fluvial", region: 32, metres: {METRES}, snowline: {snowline}, depth: {depth}, epochs: {epochs}, fade: 1)),
-        (name: "settled", kind: Talus(height: "glacial", region: 32, slope: 0.9, passes: 60, fade: 1)),
     ],
 )"#,
         snowline = snowline_m / METRES,
-        epochs = std::env::var("EPOCHS").unwrap_or_else(|_| "8".to_owned()),
+        epochs = std::env::var("EPOCHS").unwrap_or_else(|_| "16".to_owned()),
         depth = depth_m / METRES,
     )
 }
@@ -125,15 +126,12 @@ fn shade(height: &[f32], side: usize) -> image::GrayImage {
 #[test]
 #[ignore = "draws and measures; run with --ignored --nocapture in release"]
 fn a_range_worn_by_ice() {
-    let snowline: f32 = std::env::var("SNOWLINE").map_or(1_300.0, |v| v.parse().expect("metres"));
-    let depth: f32 = std::env::var("DEPTH").map_or(400.0, |v| v.parse().expect("metres"));
+    let snowline: f32 = std::env::var("SNOWLINE").map_or(1_000.0, |v| v.parse().expect("metres"));
+    let depth: f32 = std::env::var("DEPTH").map_or(600.0, |v| v.parse().expect("metres"));
     let side = (CHUNKS as u32 * SIZE[0]) as usize;
 
     let started = std::time::Instant::now();
-    let fields = heights(
-        &pack(snowline, depth),
-        &["uplift", "fluvial", "glacial", "settled"],
-    );
+    let fields = heights(&pack(snowline, depth), &["uplift", "fluvial", "glacial"]);
     eprintln!(
         "glacier_relief: generated in {:.1} s",
         started.elapsed().as_secs_f32()
@@ -154,10 +152,7 @@ fn a_range_worn_by_ice() {
         );
     }
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
-    for (name, field) in ["uplift", "fluvial", "glacial", "settled"]
-        .iter()
-        .zip(&fields)
-    {
+    for (name, field) in ["uplift", "fluvial", "glacial"].iter().zip(&fields) {
         let [slope, gentle, steep, local, hypsometry] = measures(field, side);
         eprintln!(
             "glacier_relief: {name}: median slope {slope:.1}°, under 5° {gentle:.2}, over 35° \

@@ -1,28 +1,34 @@
 //! The Glacier stage's simulation: ground worn by valley glaciers, as a range is during an ice age.
 //!
-//! Snow gathers above the equilibrium line and melts below it (the mass balance of Cordonnier et
-//! al., "Forming Terrains by Glacial Erosion", 2023: `min(p_max, β (s − E))`). Ice flows down the
-//! ice surface, so each column passes on the balance flux of everything above it that has not
-//! melted (balance fluxes: Budd and Warner, 1996), routed over the ice surface to all its lower
-//! neighbours, so it spreads across a valley as the ice fills it. Each column's thickness is the one
-//! whose flow carries that flux, by the flow law of Budd and others (1979) that Oerlemans' glacier
-//! models use: a depth-averaged speed of `f_d H τ³ + f_s τ³ / H`, deformation and sliding, under the
-//! driving stress `τ = ρ g H α`. Ice slides fastest where it is thickest, and the drag of the valley
-//! walls spreads the core's speed across the ice, which the stage takes as the sliding speed
-//! averaged over the ice within a coupling length (stress-gradient coupling, Kamb and Echelmeyer,
-//! 1986): without it the ice cuts V-shaped grooves, with it broad troughs. The bed wears by
-//! abrasion as a power of the sliding speed (`k_e u_s^l`, Herman and others, 2015), so troughs
-//! deepen where most ice flows, near the equilibrium line, and tributaries carrying less ice are
-//! left hanging. How deep the ice wears is the pack's: glaciology's rate, stepped over an epoch of
-//! thousands of years, would wear kilometres where ice races down a steep valley before the ice
-//! could settle into what it wore.
+//! Snow gathers above the equilibrium line and melts below it (the mass balance of Cordonnier and
+//! others, "Forming Terrains by Glacial Erosion", 2023: `min(p_max, β (s − E))`). Each column passes
+//! on the balance flux of everything above it that has not melted (Budd and Warner, 1996), routed
+//! down the ice surface to all its lower neighbours, hollows filled to where they spill. Each
+//! column's thickness is the one whose flow carries that flux, by the flow law of Budd and others
+//! (1979) that Oerlemans' glacier models use: a depth-averaged speed of `f_d H τ³ + f_s τ³ / H`
+//! under the driving stress `τ = ρ g H α`, the slope `α` taken over a coupling length of a few ice
+//! thicknesses (stress-gradient coupling, Kamb and Echelmeyer, 1986).
+//!
+//! Shallow-ice flow alone slides fastest where the ice is thickest, at a V-shaped valley's apex,
+//! and only deepens the V (Seddik and others, 2009). In a real valley the ice's surface is nearly
+//! level from wall to wall and the walls drag on it, so it slides slowest at a tight apex and
+//! fastest partway up the sides, which widens the valley into a U (Harbor, 1992). The stage spreads
+//! each glacier's surface and speed across its valley within the coupling length, and slows the
+//! ice where its bed lies deep below the bed around it.
+//!
+//! The bed wears by abrasion, as the 2.02 power of the sliding speed (Herman and others, 2015), and
+//! by quarrying, in proportion to the speed and to how steeply the bed falls away under the flowing
+//! ice (Egholm and others, 2012), which wears cirque headwalls and steps. How deep the ice wears is
+//! the pack's: the fastest-wearing tenth of the ice wears the epoch's share of `depth`.
+//! Glaciology's rates, stepped over epochs of thousands of years, would wear kilometres where ice
+//! races down a steep valley before it could settle into what it wore.
 //!
 //! The ice age runs in epochs, its snowline falling from the summits to the pack's snowline: in each
-//! the ice settles over the bed as it stands, then wears it by the epoch's share of the depth. The
-//! first glaciers are small ones at the heads of valleys, which wear cirques, and the last fill the
-//! valleys, which wear troughs, as the many glaciations that shaped a real range have done. Every pass works from the field as it stands, in a fixed order,
-//! so a region is the same on every run. The change fades in from the region's edges, as a Droplets
-//! stage's does, so regions never read each other.
+//! the ice settles over the bed as it stands, then wears it. The first glaciers are small ones at
+//! the heads of valleys, which wear cirques, and the last fill the valleys, which wear troughs, as
+//! the many glaciations that shaped a real range have done. Every pass works from the field as it
+//! stands, in a fixed order, so a region is the same on every run. The change fades in from the
+//! region's edges, as a Droplets stage's does, so regions never read each other.
 
 use super::droplets::fade_to;
 
@@ -54,9 +60,16 @@ const F_SLIDE: f64 = 5.7e-20 * YEAR_S;
 const BALANCE_GRADIENT: f64 = 0.01;
 /// The most snow a year adds, metres of ice.
 const MOST_ACCUMULATION: f64 = 2.0;
-/// Abrasion wears the bed as this power of the sliding speed (Herman and others, "Erosion by an
-/// Alpine glacier", Science, 2015).
+/// Abrasion wears the bed `ABRASION u^ABRASION_POWER` metres a year under ice sliding `u` metres a
+/// year (Herman and others, "Erosion by an Alpine glacier", Science, 2015), the constant the
+/// geometric mean of the range Cordonnier and others use.
+const ABRASION: f64 = 3.8e-7;
 const ABRASION_POWER: f64 = 2.02;
+/// Quarrying wears the bed `QUARRYING u Q` metres a year, `Q` the share of the bed's lee it plucks
+/// (Egholm and others, 2012, as Cordonnier and others use it, the constant the geometric mean of
+/// their range): it outweighs abrasion under ice slower than a few hundred metres a year, the
+/// small glaciers that wear cirques back into the summits.
+const QUARRYING: f64 = 9.1e-5;
 /// The most a column wears in an epoch, against the epoch's share of `depth`: the cap keeps a
 /// column the ice races over from wearing a shaft in one epoch, before the ice has settled into it.
 const MOST_WEAR: f64 = 1.5;
@@ -142,13 +155,15 @@ pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier)
         let (across, sliding) =
             across_valleys(&bed, &ice, &flux, size, dx, coupling_reach(&ice, dx));
         ice = across;
-        let abrasion: Vec<f64> = sliding
+        let lee = lee_share(&bed, &ice, size, dx);
+        let wear: Vec<f64> = sliding
             .iter()
-            .map(|&u| libm::pow(u, ABRASION_POWER))
+            .zip(&lee)
+            .map(|(&u, &q)| ABRASION * libm::pow(u, ABRASION_POWER) + QUARRYING * u * q)
             .collect();
-        let fastest = fastest_tenth(&abrasion, &ice);
+        let fastest = fastest_tenth(&wear, &ice);
         if fastest > 0.0 {
-            for (height, rate) in bed.iter_mut().zip(&abrasion) {
+            for (height, rate) in bed.iter_mut().zip(&wear) {
                 *height -= epoch_depth * (rate / fastest).min(MOST_WEAR);
             }
         }
@@ -302,10 +317,45 @@ fn thickness_for(flux: f64, slope: f64) -> f64 {
     0.5 * (low + high)
 }
 
-/// The abrasion the fastest tenth of the ice-covered columns reaches: the 90th percentile of
-/// `abrasion` over the columns `ice` covers, 0 with no ice.
-fn fastest_tenth(abrasion: &[f64], ice: &[f64]) -> f64 {
-    let mut covered: Vec<f64> = abrasion
+/// The share of each ice-covered column's bed that quarrying plucks, `Q = (erf(d / 0.4) + 1) / 2`
+/// for a bed falling `d` metres a metre along the ice's flow, which runs down the ice surface: all
+/// of a step or a headwall the ice flows down, half of a flat bed, none of a bed the ice climbs.
+fn lee_share(bed: &[f64], ice: &[f64], size: [usize; 2], dx: f64) -> Vec<f64> {
+    let [width, depth] = size;
+    let gradient = |field: &dyn Fn(usize) -> f64, x: usize, y: usize| {
+        let (west, east) = (x.saturating_sub(1), (x + 1).min(width - 1));
+        let (north, south) = (y.saturating_sub(1), (y + 1).min(depth - 1));
+        let gx = (field(y * width + east) - field(y * width + west))
+            / (dx * (east - west).max(1) as f64);
+        let gy = (field(south * width + x) - field(north * width + x))
+            / (dx * (south - north).max(1) as f64);
+        [gx, gy]
+    };
+    let surface = |i: usize| bed[i] + ice[i];
+    let ground = |i: usize| bed[i];
+    (0..bed.len())
+        .map(|i| {
+            if ice[i] <= 0.0 {
+                return 0.0;
+            }
+            let (x, y) = (i % width, i / width);
+            let [sx, sy] = gradient(&surface, x, y);
+            let fall = (sx * sx + sy * sy).sqrt();
+            if fall == 0.0 {
+                return 0.5;
+            }
+            let [bx, by] = gradient(&ground, x, y);
+            // The ice flows down the surface; the bed falls along that by ∇z·∇s / |∇s|.
+            let drop = (bx * sx + by * sy) / fall;
+            0.5 * (libm::erf(drop / 0.4) + 1.0)
+        })
+        .collect()
+}
+
+/// The wear the fastest-wearing tenth of the ice-covered columns reaches: the 90th percentile of
+/// `wear` over the columns `ice` covers, 0 with no ice.
+fn fastest_tenth(wear: &[f64], ice: &[f64]) -> f64 {
+    let mut covered: Vec<f64> = wear
         .iter()
         .zip(ice)
         .filter(|&(_, &h)| h > 0.0)

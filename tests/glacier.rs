@@ -93,3 +93,17 @@ fn the_ice_only_wears_the_ground_down() {
         );
     }
 }
+
+#[test]
+fn a_sample_of_the_worn_ground_is_what_its_chunk_holds() {
+    let columns = columns_asked(&[area()]);
+    let sampler = Runtime::new(Arc::new(Pack::parse(PACK).expect("a valid pack")), 6, SIZE);
+
+    for (&(x, y), &[_, iced]) in &columns {
+        let sampled = sampler
+            .sample("iced", [x as f32 + 0.5, y as f32 + 0.5])
+            .expect("a sample");
+
+        assert_eq!(sampled.to_bits(), iced.to_bits(), "column ({x}, {y})");
+    }
+}
