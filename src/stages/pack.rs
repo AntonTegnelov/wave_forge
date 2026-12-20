@@ -588,6 +588,24 @@ pub enum StageKind {
         #[serde(default = "sixteen_columns")]
         fade: u32,
     },
+    /// The `height` field worn by valley glaciers (docs/reference/packs.md, "Glacier"): in every
+    /// square region of `region` chunks, snow gathers above `snowline` cells of height, flows down
+    /// the ice surface as each column's balance flux, and wears the bed as a power of its sliding
+    /// speed, `depth` cells where it slides as fast as its fastest tenth, over `epochs` epochs in
+    /// which the ice settles again over the bed. A cell spans `metres` metres. The change fades in
+    /// over `fade` columns from the region's edges, so regions never read each other. The product
+    /// is the worn field.
+    Glacier {
+        height: String,
+        region: u32,
+        metres: f32,
+        snowline: f32,
+        depth: f32,
+        #[serde(default = "eight_epochs")]
+        epochs: u32,
+        #[serde(default = "sixteen_columns")]
+        fade: u32,
+    },
     /// The connected areas of `input`'s categories (docs/reference/packs.md, "Connected"): in every
     /// square region of `region` chunks, each column takes the id of the area of columns of its
     /// category joined to it edge to edge, counting up from 0 in the order each area's first column
@@ -1220,6 +1238,10 @@ const fn a_hundred_passes() -> u32 {
     100
 }
 
+const fn eight_epochs() -> u32 {
+    8
+}
+
 const fn one_each() -> (u32, u32) {
     (1, 1)
 }
@@ -1399,6 +1421,7 @@ impl StageKind {
             Self::Lakes { region, .. }
             | Self::Droplets { region, .. }
             | Self::Talus { region, .. }
+            | Self::Glacier { region, .. }
             | Self::Connected { region, .. }
             | Self::Passages { region, .. }
             | Self::Wfc { region, .. } => Some(*region),
@@ -1418,6 +1441,7 @@ impl StageKind {
             | Self::Lakes { .. }
             | Self::Droplets { .. }
             | Self::Talus { .. }
+            | Self::Glacier { .. }
             | Self::Connected { .. }
             | Self::Passages { .. }
             | Self::Top { .. } => Output::Field,
@@ -1666,6 +1690,9 @@ pub const MAX_LEVELS: i64 = 4096;
 
 /// The most passes a Talus stage runs over its region and steps a droplet lives.
 pub const MAX_PASSES: u32 = 1024;
+
+/// The most epochs a Glacier stage's ice age runs.
+pub const MAX_EPOCHS: u32 = 64;
 
 /// The most droplets a Droplets stage starts per column of its region.
 pub const MAX_DROPLETS: f32 = 64.0;
@@ -3171,6 +3198,38 @@ impl Pack {
                     // The debris settles over the whole region, from its heights alone.
                     vec![(height.as_str(), Reach::region(*region), Output::Field)]
                 }
+                StageKind::Glacier {
+                    height,
+                    region,
+                    metres,
+                    snowline,
+                    depth,
+                    epochs,
+                    fade,
+                } => {
+                    if *fade == 0 {
+                        return Err(invalid(
+                            "a fade of 0 columns, which leaves a step at every region border"
+                                .to_owned(),
+                        ));
+                    }
+                    if *region == 0
+                        || !((1..=MAX_EPOCHS).contains(epochs)
+                            && *metres > 0.0
+                            && metres.is_finite()
+                            && snowline.is_finite()
+                            && *depth >= 0.0
+                            && depth.is_finite())
+                    {
+                        return Err(invalid(format!(
+                            "a region of {region} chunks of {metres} m cells, worn {depth} cells \
+                             below a snowline at {snowline} over {epochs} epochs; 1 to \
+                             {MAX_EPOCHS} epochs are allowed"
+                        )));
+                    }
+                    // The ice flows over the whole region, from its heights alone.
+                    vec![(height.as_str(), Reach::region(*region), Output::Field)]
+                }
                 StageKind::Connected { input, region } => {
                     if *region == 0 {
                         return Err(invalid("a region of 0 chunks".to_owned()));
@@ -4126,6 +4185,7 @@ impl Pack {
                 | StageKind::Lakes { .. }
                 | StageKind::Droplets { .. }
                 | StageKind::Talus { .. }
+                | StageKind::Glacier { .. }
                 | StageKind::Connected { .. }
                 | StageKind::Passages { .. }
                 | StageKind::Painted { .. }
@@ -4364,6 +4424,7 @@ impl Pack {
                 | StageKind::Lakes { region, .. }
                 | StageKind::Droplets { region, .. }
                 | StageKind::Talus { region, .. }
+                | StageKind::Glacier { region, .. }
                 | StageKind::Connected { region, .. }
                 | StageKind::Passages { region, .. }
                 | StageKind::Wfc { region, .. }

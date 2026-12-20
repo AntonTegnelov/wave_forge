@@ -12,6 +12,7 @@ pub mod edits;
 mod erode;
 mod evaluate;
 pub mod facts;
+mod glacier;
 mod lakes;
 mod network;
 pub mod pack;
