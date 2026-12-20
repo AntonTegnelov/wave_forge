@@ -187,5 +187,15 @@ Each task is one pull request unless it lists steps. Issues carry the details an
    measurements.md, L68 and L69). Left: a pre-glacial range whose valleys branch as a drainage
    does, so the ice has valleys to follow; then the range's shaded relief told apart from Sarek's
    by eye, a hanging tributary measured, and a preset or demo that uses the stage.
+2. Far ground to 50 km and beyond ([#535]): resolution that falls with distance (nested rings of
+   doubling scale, morphed between levels so nothing pops, each reading a stage or a mip of one at
+   its own scale) and the Earth's curvature beyond about 15 km. Start by choosing between a
+   geometry clipmap and a CDLOD quadtree, recorded in decisions.md, against the far ground's
+   chunked build in godot.md.
+3. A far form for scattered things ([#536]): visibility ranges with fades on a Scatter's
+   MultiMeshes first, then impostors out to a few kilometres, then a kind's density as a field the
+   far ground draws as a forest's tone and canopy height.
 
 [#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
+[#535]: https://github.com/AntonTegnelov/wave_forge/issues/535
+[#536]: https://github.com/AntonTegnelov/wave_forge/issues/536
