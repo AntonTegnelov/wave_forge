@@ -3024,11 +3024,12 @@ impl Runtime {
                     [min[0] + last[0], min[1] + last[1]],
                     stage.scale,
                 );
+                let tile = tile.as_ref().unwrap_or(expr);
                 for y in tile_y..=last[1] {
                     for x in tile_x..=last[0] {
                         let column = [min[0] + x, min[1] + y];
                         values[(y * width + x) as usize] =
-                            evaluate(&tile, &self.place(index, column, &read))?
+                            evaluate(tile, &self.place(index, column, &read))?
                                 + self.raised_by(index, column);
                     }
                 }
@@ -5349,13 +5350,13 @@ impl Runtime {
             i64::from(chunk.y) * i64::from(sy),
         ];
         // A wide Max's terms that cannot win anywhere in the chunk are not evaluated.
-        let field = match &stage.kind {
-            StageKind::Field(expr) => Some(pruned_over(
+        let pruned = match &stage.kind {
+            StageKind::Field(expr) => pruned_over(
                 expr,
                 first,
                 [first[0] + i64::from(sx) - 1, first[1] + i64::from(sy) - 1],
                 stage.scale,
-            )),
+            ),
             _ => None,
         };
         let mut values = Vec::with_capacity((sx * sy) as usize);
@@ -5366,8 +5367,8 @@ impl Runtime {
                     i64::from(chunk.y) * i64::from(sy) + i64::from(y),
                 ];
                 let value = match &stage.kind {
-                    StageKind::Field(_) => evaluate(
-                        field.as_ref().expect("pruned above"),
+                    StageKind::Field(expr) => evaluate(
+                        pruned.as_ref().unwrap_or(expr),
                         &ColumnPlace {
                             windows: &windows,
                             ..self.place(index, column, &read)
@@ -6432,9 +6433,9 @@ fn centre(column: i64, scale: u32) -> f32 {
     (column as f32 + 0.5) * scale as f32
 }
 
-/// `expr` pruned for the columns from `min` to `max`, ends included, of a stage at `scale`: what a
-/// Field evaluates over a chunk or an atlas tile.
-fn pruned_over(expr: &Expr, min: [i64; 2], max: [i64; 2], scale: u32) -> Expr {
+/// `expr` pruned for the columns from `min` to `max`, ends included, of a stage at `scale`, if any
+/// term can be dropped there: what a Field evaluates over a chunk or an atlas tile.
+fn pruned_over(expr: &Expr, min: [i64; 2], max: [i64; 2], scale: u32) -> Option<Expr> {
     pruned(
         expr,
         [centre(min[0], scale), centre(max[0], scale)],

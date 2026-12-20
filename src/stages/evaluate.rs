@@ -37,9 +37,7 @@ pub(crate) fn evaluate(expr: &Expr, leaves: &impl Leaves) -> Result<f32, StageEr
             let t = ((value(a)? - low) / (high - low)).clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t)
         }
-        Expr::Remap(a, (from_low, from_high), (to_low, to_high)) => {
-            to_low + (value(a)? - from_low) / (from_high - from_low) * (to_high - to_low)
-        }
+        Expr::Remap(a, from, to) => remap(value(a)?, *from, *to),
         Expr::Curve(a, points) => curve(points, value(a)?),
         Expr::Select {
             when,
@@ -83,6 +81,11 @@ pub(crate) fn holds(condition: &Condition, leaves: &impl Leaves) -> Result<bool,
     })
 }
 
+/// `value` mapped linearly from the range `from` onto the range `to`, not clamped.
+fn remap(value: f32, (from_low, from_high): (f32, f32), (to_low, to_high): (f32, f32)) -> f32 {
+    to_low + (value - from_low) / (from_high - from_low) * (to_high - to_low)
+}
+
 /// A piecewise-linear curve at `x`: level beyond its first and last points, linear between.
 /// The points are in increasing x and at least two, which loading checks.
 fn curve(points: &[(f32, f32)], x: f32) -> f32 {
@@ -102,8 +105,9 @@ fn curve(points: &[(f32, f32)], x: f32) -> f32 {
 /// whose columns' `X` lie within `x` and `Y` within `y`, ends included: the same value at every
 /// column of the area, bit for bit, without evaluating the terms that cannot win. A term is dropped
 /// only when its bounds lie wholly below the lowest value another term's bounds allow, so the
-/// result is never one of them, and the kept terms keep their order and their nesting.
-pub(crate) fn pruned(expr: &Expr, x: [f32; 2], y: [f32; 2]) -> Expr {
+/// result is never one of them, and the kept terms keep their order and their nesting. `None`
+/// where no term can be dropped, which spares a copy of the expression.
+pub(crate) fn pruned(expr: &Expr, x: [f32; 2], y: [f32; 2]) -> Option<Expr> {
     let mut terms = Vec::new();
     max_terms(expr, &mut terms);
     let least_winner = terms
@@ -111,10 +115,11 @@ pub(crate) fn pruned(expr: &Expr, x: [f32; 2], y: [f32; 2]) -> Expr {
         .filter_map(|term| bounds(term, x, y))
         .map(|[low, _]| low)
         .fold(f32::NEG_INFINITY, f32::max);
-    kept(expr, &|term| {
-        bounds(term, x, y).is_none_or(|[_, high]| high >= least_winner)
-    })
-    .expect("the term with the highest lower bound is kept")
+    let can_win = |term: &Expr| bounds(term, x, y).is_none_or(|[_, high]| high >= least_winner);
+    if terms.iter().all(|term| can_win(term)) {
+        return None;
+    }
+    Some(kept(expr, &can_win).expect("the term with the highest lower bound is kept"))
 }
 
 /// The terms of `expr`'s outermost `Max`, in order: `expr` itself if it is not a `Max`.
@@ -191,11 +196,9 @@ fn bounds(expr: &Expr, x: [f32; 2], y: [f32; 2]) -> Option<[f32; 2]> {
             let [a0, a1] = of(a)?;
             [a0.clamp(*low, *high), a1.clamp(*low, *high)]
         }
-        Expr::Remap(a, (from_low, from_high), (to_low, to_high)) => {
+        Expr::Remap(a, from, to) => {
             let [a0, a1] = of(a)?;
-            let map =
-                |v: f32| to_low + (v - from_low) / (from_high - from_low) * (to_high - to_low);
-            let (p, q) = (map(a0), map(a1));
+            let (p, q) = (remap(a0, *from, *to), remap(a1, *from, *to));
             [p.min(q), p.max(q)]
         }
         _ => return None,
@@ -233,7 +236,7 @@ mod tests {
     fn the_terms_that_cannot_win_over_an_area_are_dropped() {
         let wide = ridges(64);
 
-        let narrow = pruned(&wide, [410.5, 435.5], [0.5, 15.5]);
+        let narrow = pruned(&wide, [410.5, 435.5], [0.5, 15.5]).expect("terms dropped");
 
         // Over x 410 to 436 the ridge at 440 gives at least 70.5 and the one at 400 at most 89.5,
         // so both can win; the next, at 360 and 480, give at most 55.5.
@@ -247,7 +250,7 @@ mod tests {
             Box::new(Expr::Input("height".to_owned())),
         );
 
-        let narrow = pruned(&wide, [400.5, 415.5], [0.5, 15.5]);
+        let narrow = pruned(&wide, [400.5, 415.5], [0.5, 15.5]).expect("terms dropped");
 
         assert!(matches!(&narrow, Expr::Max(_, b) if **b == Expr::Input("height".to_owned())));
     }
