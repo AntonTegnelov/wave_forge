@@ -183,12 +183,4 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
-1. **Approachability (#190).** The checks agents can run: an agent with no context follows each
-    README and example from a clean checkout and records where it got stuck; fix what it finds.
-    The walkthroughs by people go to the owner.
-2. **Release candidates.** A manual release-build workflow that builds and packages the addon with
-    all three platforms' libraries and uploads nothing; `cargo package` for the crates; a release
-    checklist in [contributing.md](../guides/contributing.md#publishing-is-human-only).
-3. **Final checkpoint and summary.** Run every suite and `verify.sh release`, read status.md,
-    story-coverage.md and the reference pages against the code, fix what drifted, then rewrite
-    [progress.md](progress.md) as the run's summary.
+The queue is empty: the run's summary is [progress.md](progress.md).

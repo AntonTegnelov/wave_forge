@@ -88,6 +88,13 @@ solve round by round (`wfc-solve-video`), glTF model export for the city's modul
 checker, the streaming, game-session, order-diff and golden-world tests
 ([testing.md](../guides/testing.md)).
 
+**Release.** Nothing is published. A release candidate is built by hand on Linux, Windows and macOS
+(`release-candidate.yml`): the addon assembled with each platform's library and the four library
+crates packaged, uploading nothing. The owner's steps from there are the release checklist in
+[contributing.md](../guides/contributing.md#release-checklist). Newcomers' walkthroughs have run
+with agents ([walkthroughs.md](../research/walkthroughs.md)); the ones with people wait for the
+release ([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)).
+
 ## Headline numbers
 
 Release builds of the city rule set unless a row says otherwise, on the earlier dev container's
