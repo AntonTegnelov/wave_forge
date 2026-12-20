@@ -45,11 +45,6 @@ Work that needs the owner's machines or a person. Each line names the issue and 
   to 2 km, `measure_view.gd` in the desktop script's `preset` part (`-Only preset`).
 - **The editor preview** (#224, N2, P6): the preview measured against P6's bar on a desktop, in the
   same `preset` part.
-- **The GPU in the container**: since its restart on 2026-12-19 the container has no
-  `/dev/nvidia-modeset`, and NVIDIA's Vulkan driver fails (`vulkaninfo --summary` shows only
-  llvmpipe). Passing the device through again lets the streaming walk run on the GTX 1080
-  (`cargo test -p wfc-devtools --release --test streaming -- --ignored --nocapture`), the one slow
-  suite the final checkpoint could not pass on llvmpipe.
 - **Walkthroughs by people** (#190): N1's five newcomers, N11's afternoon from a clean checkout,
   near the release. Agents' walkthroughs ran first ([walkthroughs.md](../research/walkthroughs.md)).
 - **A release candidate** (release checklist): the workflow "Release candidate" run by hand on

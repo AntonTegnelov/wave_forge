@@ -54,9 +54,11 @@ published.
   budget twice (busiest ticks 1 134 and 1 156 ms, median 439 ms): on the GTX 1080 the same walk's
   median is 53 ms with every tick inside the budget (measurements.md L29), so it waits for the GPU
   to come back.
-- **The GPU.** Since the container restarted on 2026-12-19 it has no `/dev/nvidia-modeset`, so
-  NVIDIA's Vulkan driver fails to start and every GPU test fell back to llvmpipe without a word. The
-  device list is the owner's Proxmox configuration (questions.md, For the owner).
+- **The GPU.** The container lost `/dev/nvidia-modeset` when it restarted on 2026-12-19, and the
+  owner's Proxmox configuration has it again since 2026-12-20. `mise.toml` also hid the EGL vendors,
+  which stops NVIDIA's Vulkan driver loading even with every device node present; it now probes only
+  Vulkan, and the runs demand the GTX 1080 (`WGPU_ADAPTER_NAME=1080`), so a lost GPU fails them
+  ([environment.md](../guides/environment.md)).
 - **Release candidates** are prepared and unpublished: the workflow ran green on Linux, Windows and
   macOS on #532, and `cargo package` passes for `wfc-rules`, `wfc-core`, `wfc-gpu` and `wave_forge`.
 - **For the owner.** [questions.md](questions.md) lists the desktop runs, another vendor's GPU, the
