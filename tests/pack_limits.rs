@@ -192,6 +192,24 @@ fn a_region_stage_that_does_not_fade_to_its_borders_is_refused() {
     let shed =
         pack(r#"(name: "shed", kind: Talus(height: "ground", region: 4, slope: 0.8, fade: 0)),"#);
 
+    let iced = pack(
+        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 30.0, snowline: 40.0, depth: 10.0, fade: 0)),"#,
+    );
+
     assert!(refusal(worn, "worn").contains("fade"));
     assert!(refusal(shed, "shed").contains("fade"));
+    assert!(refusal(iced, "iced").contains("fade"));
+}
+
+#[test]
+fn a_glacier_of_too_many_epochs_or_no_size_is_refused() {
+    let long = pack(
+        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 30.0, snowline: 40.0, depth: 10.0, epochs: 1000)),"#,
+    );
+    let sizeless = pack(
+        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 0.0, snowline: 40.0, depth: 10.0)),"#,
+    );
+
+    assert!(refusal(long, "iced").contains("epochs"));
+    assert!(refusal(sizeless, "iced").contains("m cells"));
 }

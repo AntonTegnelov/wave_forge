@@ -103,3 +103,32 @@ version, licence, where the source is) and ships nothing; the owner reads it bef
 
 **Not taken:** keeping it open until the owner reads it, which holds a finished change out of
 `develop` for no gain, since nothing is released before that reading.
+
+## 2026-12-20: how ground is worn by ice (#534)
+
+**Problem.** A game wants mountains shaped by ice: U-shaped troughs, cirques, arêtes and hanging
+valleys. Erode, Droplets and Talus are fluvial or thermal, and a trough drawn as a Field expression
+reads as placed rather than worn.
+
+**Choice: B,** a Glacier stage that wears a region as an ice age would, from where ice gathers and
+how it flows. Over epochs the snowline falls from the summits to the pack's height, so small
+glaciers wear cirques first and valley glaciers wear troughs last. In each epoch the ice settles:
+each column's steady flux is the snow above it less what melted, routed down the ice surface, and
+its thickness is the one whose flow carries that flux (Budd's flow law). The ice spreads across its
+valley to a nearly level surface within a coupling length of a few ice thicknesses, slides as a plug
+and slows where the walls close in, which widens a V before it deepens it (Harbor, 1992; Seddik and
+others, 2009). The bed wears by abrasion under fast ice and by quarrying where it falls away under
+the ice. How deep it wears is the pack's `depth`, given to the fastest-wearing tenth: glaciology's
+rates stepped over epochs of thousands of years would wear kilometres before the ice settled into
+what it wore. It runs over a region and fades at its edges as Droplets does, so it has the same
+guarantees, can be sampled, and suits a coarse stage, which is also the far ground's.
+
+**Not taken.** A, a recipe from existing stages: the issue's own finding is that shapes placed by
+expression read as placed. C, ice flow solved in time as Cordonnier and others do (a higher-order
+flow model, a learned solver, a multi-scale transport law): truer transients, but explicit
+shallow-ice flow at 30 to 60 m columns needs time steps of about 10⁻⁴ years, millions per region,
+and their solver is a trained network on a GPU. D, the shallow-ice approximation without the
+coupling: it cuts V-shaped grooves, the failure Cordonnier and others and Seddik and others
+describe (the stage's test of a V valley fails with the walls' drag off). E, wear at glaciology's
+absolute rates: tried first, it wore kilometres in an epoch. A snowline varying over the map, a
+field rather than a height, waits for a pack that needs it.

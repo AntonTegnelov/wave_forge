@@ -16,6 +16,7 @@ use super::edits::{Edit, Edits};
 use super::erode::{Erosion, erode, fitted_slope};
 use super::evaluate::{Leaves, evaluate, holds};
 use super::facts::{Facts, Row, RowId, Table};
+use super::glacier::{Glacier, glaciate};
 use super::lakes::lake_surface;
 use super::network::SitePaths;
 use super::pack::{
@@ -2839,9 +2840,9 @@ impl Runtime {
     /// A stage's value at a point in WFC cells without generating any chunk: a field's value, or a
     /// category's index, at the column of the stage the point lies in. It equals what the chunk
     /// holding that column would hold. Only Field, Rules, Nearest, Painted, Wang, Blur, Delta, Horizon,
-    /// Erode and Area stages, and Lakes, Droplets, Talus, Connected and Passages stages, whose
+    /// Erode and Area stages, and Lakes, Droplets, Talus, Glacier, Connected and Passages stages, whose
     /// inputs are too can be sampled; the pack's other kinds need neighbouring chunks. A Lakes,
-    /// Droplets, Talus, Connected or Passages stage is computed over the whole region a sample
+    /// Droplets, Talus, Glacier, Connected or Passages stage is computed over the whole region a sample
     /// lies in, once, from samples of its input. A runtime made only to sample
     /// never holds a product, so a game can keep one on any thread.
     ///
@@ -3078,6 +3079,7 @@ impl Runtime {
             StageKind::Lakes { .. }
             | StageKind::Droplets { .. }
             | StageKind::Talus { .. }
+            | StageKind::Glacier { .. }
             | StageKind::Connected { .. }
             | StageKind::Passages { .. } => {
                 let size = stage.kind.field_region().expect("a region field stage");
@@ -3436,6 +3438,7 @@ impl Runtime {
             StageKind::Lakes { height, .. }
             | StageKind::Droplets { height, .. }
             | StageKind::Talus { height, .. }
+            | StageKind::Glacier { height, .. }
             | StageKind::Connected { input: height, .. }
             | StageKind::Passages { open: height, .. },
         ) = (stage.kind.field_region(), &stage.kind)
@@ -3535,6 +3538,28 @@ impl Runtime {
                     fade,
                 },
             ),
+            StageKind::Glacier {
+                metres,
+                snowline,
+                depth,
+                epochs,
+                fade,
+                ..
+            } => {
+                glaciate(
+                    heights,
+                    columns,
+                    stage.scale as f32,
+                    &Glacier {
+                        metres,
+                        snowline,
+                        depth,
+                        epochs,
+                        fade,
+                    },
+                )
+                .worn
+            }
             // A category's index is a small whole number, read as a field's value.
             StageKind::Connected { .. } => connected(
                 &heights
@@ -3555,7 +3580,7 @@ impl Runtime {
                 field
             }
             _ => unreachable!(
-                "only Lakes, Droplets, Talus, Connected and Passages stages compute a region's field"
+                "only Lakes, Droplets, Talus, Glacier, Connected and Passages stages compute a region's field"
             ),
         }
     }
@@ -3678,6 +3703,7 @@ impl Runtime {
             StageKind::Lakes { height, .. }
             | StageKind::Droplets { height, .. }
             | StageKind::Talus { height, .. }
+            | StageKind::Glacier { height, .. }
             | StageKind::Connected { input: height, .. }
             | StageKind::Passages { open: height, .. },
         ) = (stage.kind.field_region(), &stage.kind)
@@ -4683,6 +4709,7 @@ impl Runtime {
             StageKind::Lakes { region, .. }
             | StageKind::Droplets { region, .. }
             | StageKind::Talus { region, .. }
+            | StageKind::Glacier { region, .. }
             | StageKind::Connected { region, .. }
             | StageKind::Passages { region, .. }
             | StageKind::Wfc { region, .. } => self.region_fields.contains_key(&key(*region)),
@@ -5342,6 +5369,7 @@ impl Runtime {
                     | StageKind::Lakes { .. }
                     | StageKind::Droplets { .. }
                     | StageKind::Talus { .. }
+                    | StageKind::Glacier { .. }
                     | StageKind::Connected { .. }
                     | StageKind::Passages { .. }
                     | StageKind::Wfc { .. } => {

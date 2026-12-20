@@ -62,6 +62,7 @@ what any shipped pack uses:
 | `MAX_LEVELS` | 4096 | a Volume's levels from `bottom` to `top` |
 | `MAX_PASSES` | 1024 | a Talus stage's passes and a droplet's lifetime |
 | `MAX_DROPLETS` | 64 | a Droplets stage's droplets per column |
+| `MAX_EPOCHS` | 64 | a Glacier stage's epochs |
 | `MAX_TRIES` | 1024 | a Cave's tries and rerolls, beside Assemble's and Locations' |
 | `MAX_DEPOSIT_TRIES` | 65 536 | a Deposit stage's tries |
 
@@ -355,7 +356,7 @@ factor, and loading refuses anything else. A fine stage reads a coarser field be
 linearly from the four around its column's centre, and a coarser category from the column its own
 lies in. Positions in expressions (`X`, `Y`, `Distance`, `Angle`, and noise) are in WFC cells at
 every scale, so a formula means the same at any scale. Field, Blur, Horizon, Rules, Region, Lakes,
-Droplets and Talus stages can be coarse; Sites, Flatten, Solve and Scatter work on the WFC lattice, at scale 1, and may read coarser
+Droplets, Talus and Glacier stages can be coarse; Sites, Flatten, Solve and Scatter work on the WFC lattice, at scale 1, and may read coarser
 fields.
 
 ## Stages
@@ -1370,6 +1371,36 @@ ground's colour and a Scatter stage's rules can read:
 (name: "debris", kind: Field(Max(Sub(Input("weathered"), Input("rock")), Constant(0.0)))),
 ```
 
+### Glacier
+
+`Glacier(height: "fluvial", region: 32, metres: 30.0, snowline: 33.0, depth: 20.0)`: a height
+field worn by valley glaciers, as a range is during an ice age. In every square region of `region`
+chunks the ice age runs in `epochs` epochs (default 8, at most 64), its snowline falling from the
+region's summit to `snowline` cells of height. In each, snow gathers above the snowline and melts
+below it, the ice flows down its own surface and settles to the thickness that carries what falls
+above it, and it wears the bed. The first glaciers are small ones at the heads of valleys, which
+wear cirques back into the summits; the last fill the valleys, spread across them to a nearly level
+surface, and wear troughs. Ice slides slowest where a valley is tight, so a V-shaped valley wears
+wider before it wears deeper, into a U. `depth` is how many cells the ice wears in all where it
+wears fastest; the rest wears in proportion, by abrasion under fast ice and by quarrying where the
+bed falls away under it. A cell spans `metres` metres, which the ice's flow needs to know: a
+snowline of 33 cells of 30 m is at 990 m. The stage's notes cite the glaciology it follows
+(`src/stages/glacier.rs`).
+
+The change fades into the input over `fade` columns (default 16, and at least 1) from the region's
+edges, so regions never read each other, the field meets its input along every region border, and
+chunks are the same in any order and in every run. A region is worn when its first chunk is
+generated, from its whole height field, so a Glacier stage, like a Droplets stage, suits a world run
+ahead of time: a region of 256 by 256 columns takes about a second an epoch in release on the dev
+container ([measurements.md](../research/measurements.md), L68). Loading refuses a region or a fade
+of 0, no epochs or more than 64, cells of no size, a negative depth, and a number that is not
+finite.
+
+Ice wears what water left: ground worn by an Erode or Droplets stage first gives the ice valleys to
+follow, and a Talus stage after it sheds the oversteepened walls. What the ice wore away is a Field
+stage away, `Sub(Input("fluvial"), Input("glacial"))`, which a ground's colour can read as bare rock.
+`wfc-devtools/tests/glacier_relief.rs` draws such a range as shaded relief and measures it.
+
 ### Connected
 
 `Connected(input: "biome", region: 16)`: the connected areas of a Rules, Nearest, Area or Painted
@@ -1487,7 +1518,7 @@ let trees = runtime.points("trees", chunk);
 - `sample(stage, at)` gives a stage's value at a point in WFC cells, and `atlas(stage, min, size)`
   its values over an area of its own columns, row by row with x fastest, without generating any
   chunk: exactly what the chunks would hold. Field, Rules, Nearest, Painted, Wang, Blur, Delta, Horizon, Erode and Area stages whose
-  inputs are too can be sampled, and so can Lakes, Droplets, Talus, Connected and Passages stages, each computed once over the
+  inputs are too can be sampled, and so can Lakes, Droplets, Talus, Glacier, Connected and Passages stages, each computed once over the
   whole region a sample lies in from samples of its input, the latest eight kept for later
   samples; the others need neighbouring chunks and fail with `StageError::NotSampled`. Sampling
   takes `&self` and holds no products, so a game can build a runtime just to sample, on any thread:
