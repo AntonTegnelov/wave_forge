@@ -31,7 +31,10 @@ const CHUNK: ChunkShape = ChunkShape::cube(8);
 type World = WaveForgeWorld<BlockSolver<WgpuBackend>>;
 
 /// A device and queue as `bevy_render::renderer::initialize_renderer` makes them: an instance built
-/// from the environment, the high-performance adapter, and that adapter's own limits.
+/// from the environment, the high-performance adapter, and that adapter's own features and limits.
+/// Bevy also turns on wgpu's experimental features, which takes `unsafe`; a driver that reports
+/// them (Mesa's llvmpipe reports mesh shaders and ray queries) refuses a device asking for them
+/// without it, so this device leaves them out.
 fn bevy_style_device() -> (wgpu::Device, wgpu::Queue) {
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
@@ -49,7 +52,7 @@ fn bevy_style_device() -> (wgpu::Device, wgpu::Queue) {
     );
     pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("bevy-like device"),
-        required_features: adapter.features(),
+        required_features: adapter.features() - wgpu::Features::all_experimental_mask(),
         required_limits: adapter.limits(),
         ..Default::default()
     }))

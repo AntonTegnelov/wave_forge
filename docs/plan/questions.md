@@ -14,6 +14,9 @@ task applies it. Choices the run made are in [decisions.md](decisions.md).
   block by block. Creating a repository is the owner's (through voice Claude), not the run's.
   Default: left open; `wfc-solve-video`'s frames (`wfc_devtools::solve_frames`) are what it would
   build on.
+- **The crates' public metadata.** `repository`, `documentation` and `keywords` are left out of the
+  manifests while the project is unannounced. Default: added before the first release, as the
+  release checklist in [contributing.md](../guides/contributing.md#release-checklist) says.
 
 ## For the owner
 
@@ -38,6 +41,16 @@ Work that needs the owner's machines or a person. Each line names the issue and 
 - **Bevy on Direct3D 12** (#318): a frame-time run on the reference desktop.
 - **The time into a new world** (P3): the walkthrough from pressing play in the editor, timed on the
   reference desktop.
-- **The editor preview** (#224, N2, P6): the preview measured against P6's bar on a desktop.
+- **The view distance** (P2): the frame rate flying over the hills preset with its far ground out
+  to 2 km, `measure_view.gd` in the desktop script's `preset` part (`-Only preset`).
+- **The editor preview** (#224, N2, P6): the preview measured against P6's bar on a desktop, in the
+  same `preset` part.
+- **The GPU in the container**: since its restart on 2026-12-19 the container has no
+  `/dev/nvidia-modeset`, and NVIDIA's Vulkan driver fails (`vulkaninfo --summary` shows only
+  llvmpipe). Passing the device through again lets the streaming walk run on the GTX 1080
+  (`cargo test -p wfc-devtools --release --test streaming -- --ignored --nocapture`), the one slow
+  suite the final checkpoint could not pass on llvmpipe.
 - **Walkthroughs by people** (#190): N1's five newcomers, N11's afternoon from a clean checkout,
-  near the release.
+  near the release. Agents' walkthroughs ran first ([walkthroughs.md](../research/walkthroughs.md)).
+- **A release candidate** (release checklist): the workflow "Release candidate" run by hand on
+  `develop`, and the addon assembled from the three platforms' libraries, when a release is near.
