@@ -97,3 +97,158 @@ fn curve(points: &[(f32, f32)], x: f32) -> f32 {
     let ((x0, y0), (x1, y1)) = (points[after - 1], points[after]);
     y0 + (x - x0) / (x1 - x0) * (y1 - y0)
 }
+
+/// `expr` without the terms of its outermost `Max` that cannot be the largest anywhere in an area
+/// whose columns' `X` lie within `x` and `Y` within `y`, ends included: the same value at every
+/// column of the area, bit for bit, without evaluating the terms that cannot win. A term is dropped
+/// only when its bounds lie wholly below the lowest value another term's bounds allow, so the
+/// result is never one of them, and the kept terms keep their order and their nesting.
+pub(crate) fn pruned(expr: &Expr, x: [f32; 2], y: [f32; 2]) -> Expr {
+    let mut terms = Vec::new();
+    max_terms(expr, &mut terms);
+    let least_winner = terms
+        .iter()
+        .filter_map(|term| bounds(term, x, y))
+        .map(|[low, _]| low)
+        .fold(f32::NEG_INFINITY, f32::max);
+    kept(expr, &|term| {
+        bounds(term, x, y).is_none_or(|[_, high]| high >= least_winner)
+    })
+    .expect("the term with the highest lower bound is kept")
+}
+
+/// The terms of `expr`'s outermost `Max`, in order: `expr` itself if it is not a `Max`.
+fn max_terms<'e>(expr: &'e Expr, terms: &mut Vec<&'e Expr>) {
+    match expr {
+        Expr::Max(a, b) => {
+            max_terms(a, terms);
+            max_terms(b, terms);
+        }
+        term => terms.push(term),
+    }
+}
+
+/// `expr`'s outermost `Max` with only the terms `keep` keeps, each `Max` left with one term
+/// replaced by it; `None` if it keeps none.
+fn kept(expr: &Expr, keep: &impl Fn(&Expr) -> bool) -> Option<Expr> {
+    match expr {
+        Expr::Max(a, b) => match (kept(a, keep), kept(b, keep)) {
+            (Some(a), Some(b)) => Some(Expr::Max(Box::new(a), Box::new(b))),
+            (one, other) => one.or(other),
+        },
+        term => keep(term).then(|| term.clone()),
+    }
+}
+
+/// The lowest and highest values `expr` takes where `X` lies within `x` and `Y` within `y`, if
+/// `expr` reads nothing else and every value is finite. Each bound is the node's own f32 operation
+/// on its inputs' bounds, which rounding keeps in order, so no column's value lies outside them.
+/// `None` for anything else: a noise, an input, a curve, a condition.
+fn bounds(expr: &Expr, x: [f32; 2], y: [f32; 2]) -> Option<[f32; 2]> {
+    let of = |expr: &Expr| bounds(expr, x, y);
+    let [low, high] = match expr {
+        Expr::Constant(value) => [*value, *value],
+        Expr::X => x,
+        Expr::Y => y,
+        Expr::Add(a, b) => {
+            let ([a0, a1], [b0, b1]) = (of(a)?, of(b)?);
+            [a0 + b0, a1 + b1]
+        }
+        Expr::Sub(a, b) => {
+            let ([a0, a1], [b0, b1]) = (of(a)?, of(b)?);
+            [a0 - b1, a1 - b0]
+        }
+        Expr::Mul(a, b) => {
+            let ([a0, a1], [b0, b1]) = (of(a)?, of(b)?);
+            let corners = [a0 * b0, a0 * b1, a1 * b0, a1 * b1];
+            [
+                corners.into_iter().fold(f32::INFINITY, f32::min),
+                corners.into_iter().fold(f32::NEG_INFINITY, f32::max),
+            ]
+        }
+        Expr::Min(a, b) => {
+            let ([a0, a1], [b0, b1]) = (of(a)?, of(b)?);
+            [a0.min(b0), a1.min(b1)]
+        }
+        Expr::Max(a, b) => {
+            let ([a0, a1], [b0, b1]) = (of(a)?, of(b)?);
+            [a0.max(b0), a1.max(b1)]
+        }
+        Expr::Abs(a) => match of(a)? {
+            [a0, a1] if a0 >= 0.0 => [a0, a1],
+            [a0, a1] if a1 <= 0.0 => [-a1, -a0],
+            [a0, a1] => [0.0, (-a0).max(a1)],
+        },
+        Expr::Floor(a) => {
+            let [a0, a1] = of(a)?;
+            [a0.floor(), a1.floor()]
+        }
+        Expr::Sin(a) => {
+            of(a)?;
+            [-1.0, 1.0]
+        }
+        Expr::Clamp(a, low, high) => {
+            let [a0, a1] = of(a)?;
+            [a0.clamp(*low, *high), a1.clamp(*low, *high)]
+        }
+        Expr::Remap(a, (from_low, from_high), (to_low, to_high)) => {
+            let [a0, a1] = of(a)?;
+            let map =
+                |v: f32| to_low + (v - from_low) / (from_high - from_low) * (to_high - to_low);
+            let (p, q) = (map(a0), map(a1));
+            [p.min(q), p.max(q)]
+        }
+        _ => return None,
+    };
+    (low.is_finite() && high.is_finite()).then_some([low, high])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Max of ridges along x every 40 cells: `100 - |x - 40 k|`.
+    fn ridges(count: u32) -> Expr {
+        let ridge = |k: u32| {
+            Expr::Sub(
+                Box::new(Expr::Constant(100.0)),
+                Box::new(Expr::Abs(Box::new(Expr::Sub(
+                    Box::new(Expr::X),
+                    Box::new(Expr::Constant((k * 40) as f32)),
+                )))),
+            )
+        };
+        (1..count).fold(ridge(0), |all, k| {
+            Expr::Max(Box::new(all), Box::new(ridge(k)))
+        })
+    }
+
+    fn count_terms(expr: &Expr) -> usize {
+        let mut terms = Vec::new();
+        max_terms(expr, &mut terms);
+        terms.len()
+    }
+
+    #[test]
+    fn the_terms_that_cannot_win_over_an_area_are_dropped() {
+        let wide = ridges(64);
+
+        let narrow = pruned(&wide, [410.5, 435.5], [0.5, 15.5]);
+
+        // Over x 410 to 436 the ridge at 440 gives at least 70.5 and the one at 400 at most 89.5,
+        // so both can win; the next, at 360 and 480, give at most 55.5.
+        assert_eq!(count_terms(&narrow), 2);
+    }
+
+    #[test]
+    fn a_term_whose_bounds_are_unknown_is_kept() {
+        let wide = Expr::Max(
+            Box::new(ridges(64)),
+            Box::new(Expr::Input("height".to_owned())),
+        );
+
+        let narrow = pruned(&wide, [400.5, 415.5], [0.5, 15.5]);
+
+        assert!(matches!(&narrow, Expr::Max(_, b) if **b == Expr::Input("height".to_owned())));
+    }
+}
