@@ -432,6 +432,12 @@ by the same code, and the p10 to p90 ranges are #534's, over 1 073 windows of th
 | L68 | A Glacier region's cost: the range with 8 epochs and with 16 | 9.8 to 10.1 s and 18.0 to 20.1 s for the whole range, generation of the uplift and the Erode stage included, so about 1.05 s an epoch for the Glacier region; 13.8 s with 16 epochs (one run) after the fix to how ice settles, within the drift of a host whose disk other containers saturate | `SNOWLINE=… DEPTH=… EPOCHS=… cargo test --release -p wfc-devtools --test glacier_relief -- --ignored --nocapture`, two to three runs each, the host's disk saturated by other containers |
 | L69 | The range's five measures before and after the ice, 16 epochs, against the Sarek window and #534's p10 to p90 | median slope: Erode's range 11.0°, worn 17.6°, Sarek 17.7°, range 7.2 to 19.5. Under 5°: 0.12, 0.07, 0.10, range 0.09 to 0.36. Over 35°: 0.11, 0.27, 0.13, range 0.01 to 0.16. Local relief: 137, 254, 212 m, range 167 to 449. Hypsometric integral: 0.54, 0.53, 0.38, range 0.27 to 0.50. Two of five inside the ranges: the ice steepens the range's walls as it should, but leaves too little flat floor and too much steep ground, and the range stays top-heavy. By eye the worn range has smoothed floors and steepened walls, but its valleys follow the noise's blobs rather than a branching drainage, so it does not yet read as Sarek | as L68, the defaults; shaded relief in `target/tmp/glacier_*.png` |
 
+### A wide Max ([#514], 2026-12-20)
+
+| ID | Measurement | Result | Protocol |
+|---|---|---|---|
+| L70 | An atlas of 256 by 256 columns of a Field that is a balanced `Max` of 64 ridges, `Sub(Constant(100.0), Abs(Sub(X, Constant(40 k))))`, before and after a Field skips the terms that cannot win over each chunk and each atlas tile of 16 by 16 columns | before 175.8 ms at the median (175.1 to 176.8), #514's 172 ms; after 4.9 ms (4.9 to 5.0), every value of chunks and atlases bit for bit the same (`tests/max_pruning.rs`) | `cargo test --release --test max_pruning -- --ignored --nocapture`, five atlases each, the Proxmox container's CPU |
+
 ### A step budget every device agrees on ([#473], 2026-10-24)
 
 | ID | Measurement | Result | Protocol |
@@ -767,3 +773,4 @@ Measurements the current code still waits for.
 [#487]: https://github.com/AntonTegnelov/wave_forge/issues/487
 [#490]: https://github.com/AntonTegnelov/wave_forge/issues/490
 [#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
+[#514]: https://github.com/AntonTegnelov/wave_forge/issues/514

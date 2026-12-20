@@ -520,6 +520,13 @@ independent. Loading refuses a curve of fewer than two points or with x not incr
 whose low bound is above its high one, a smoothstep with equal edges, a remap from a range of one
 value, and numbers that are not finite.
 
+A Field whose outermost node is a wide `Max`, the higher of many ridges or blobs, evaluates only
+the terms that can win over each chunk, and over each tile of 16 by 16 columns of an atlas: a term
+built only from constants, `X`, `Y` and the arithmetic, `Abs`, `Floor`, `Sin`, `Clamp` and
+`Remap`, whose highest value there is below the lowest another such term gives, is skipped. Every
+value is the same as if it were evaluated. An atlas of 256 by 256 columns of a `Max` of 64 ridges
+takes 4.9 ms where it took 176 ms ([measurements.md](../research/measurements.md), L70).
+
 `examples/rings.world.ron` puts these together: an island's height from products of named noises,
 flattened near the centre with a smoothstep over the distance from it and a rim noise, and falling
 into the sea past its edge with a clamped remap of that distance.

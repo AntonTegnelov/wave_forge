@@ -14,7 +14,7 @@ use super::connected::connected;
 use super::droplets::{Droplets, drain, droplet_start};
 use super::edits::{Edit, Edits};
 use super::erode::{Erosion, erode, fitted_slope};
-use super::evaluate::{Leaves, evaluate, holds};
+use super::evaluate::{Leaves, evaluate, holds, pruned};
 use super::facts::{Facts, Row, RowId, Table};
 use super::glacier::{Glacier, glaciate};
 use super::lakes::lake_surface;
@@ -2974,6 +2974,9 @@ impl Runtime {
             }
             _ => None,
         };
+        if let StageKind::Field(expr) = &stage.kind {
+            return self.field_atlas(index, expr, min, size, &memo);
+        }
         let mut values = Vec::with_capacity((size[0] * size[1]) as usize);
         for y in 0..i64::from(size[1]) {
             for x in 0..i64::from(size[0]) {
@@ -2989,6 +2992,47 @@ impl Runtime {
                     }
                     _ => self.sample_column(index, column, &memo)?,
                 });
+            }
+        }
+        Ok(values)
+    }
+
+    /// An atlas of stage `index`, a Field of `expr`, as `sample_column` gives each column, in tiles
+    /// of `ATLAS_TILE` columns a side, each with the terms of a wide Max that cannot win in it
+    /// pruned.
+    fn field_atlas(
+        &self,
+        index: usize,
+        expr: &Expr,
+        min: [i64; 2],
+        size: [u32; 2],
+        memo: &RefCell<HashMap<(usize, [i64; 2]), f32>>,
+    ) -> Result<Vec<f32>, StageError> {
+        let stage = &self.pack.stages[index];
+        let read = self.sampled_read(stage, memo);
+        let [width, depth] = [i64::from(size[0]), i64::from(size[1])];
+        let mut values = vec![0.0; (size[0] * size[1]) as usize];
+        for tile_y in (0..depth).step_by(ATLAS_TILE) {
+            for tile_x in (0..width).step_by(ATLAS_TILE) {
+                let last = [
+                    (tile_x + ATLAS_TILE as i64).min(width) - 1,
+                    (tile_y + ATLAS_TILE as i64).min(depth) - 1,
+                ];
+                let tile = pruned_over(
+                    expr,
+                    [min[0] + tile_x, min[1] + tile_y],
+                    [min[0] + last[0], min[1] + last[1]],
+                    stage.scale,
+                );
+                let tile = tile.as_ref().unwrap_or(expr);
+                for y in tile_y..=last[1] {
+                    for x in tile_x..=last[0] {
+                        let column = [min[0] + x, min[1] + y];
+                        values[(y * width + x) as usize] =
+                            evaluate(tile, &self.place(index, column, &read))?
+                                + self.raised_by(index, column);
+                    }
+                }
             }
         }
         Ok(values)
@@ -5301,6 +5345,20 @@ impl Runtime {
             .collect::<Result<Vec<_>, _>>()?;
         // A stage reading one input around each column reads it from that input's window.
         let windowed = |x: i64, y: i64| Ok(windows[0].within(x, y));
+        let first = [
+            i64::from(chunk.x) * i64::from(sx),
+            i64::from(chunk.y) * i64::from(sy),
+        ];
+        // A wide Max's terms that cannot win anywhere in the chunk are not evaluated.
+        let pruned = match &stage.kind {
+            StageKind::Field(expr) => pruned_over(
+                expr,
+                first,
+                [first[0] + i64::from(sx) - 1, first[1] + i64::from(sy) - 1],
+                stage.scale,
+            ),
+            _ => None,
+        };
         let mut values = Vec::with_capacity((sx * sy) as usize);
         for y in 0..sy {
             for x in 0..sx {
@@ -5310,7 +5368,7 @@ impl Runtime {
                 ];
                 let value = match &stage.kind {
                     StageKind::Field(expr) => evaluate(
-                        expr,
+                        pruned.as_ref().unwrap_or(expr),
                         &ColumnPlace {
                             windows: &windows,
                             ..self.place(index, column, &read)
@@ -6369,14 +6427,26 @@ impl<'n> InputWindow<'n> {
     }
 }
 
+/// A column's centre along one axis in WFC cells, so a formula means the same at every scale: what
+/// `X` and `Y` read.
+fn centre(column: i64, scale: u32) -> f32 {
+    (column as f32 + 0.5) * scale as f32
+}
+
+/// `expr` pruned for the columns from `min` to `max`, ends included, of a stage at `scale`, if any
+/// term can be dropped there: what a Field evaluates over a chunk or an atlas tile.
+fn pruned_over(expr: &Expr, min: [i64; 2], max: [i64; 2], scale: u32) -> Option<Expr> {
+    pruned(
+        expr,
+        [centre(min[0], scale), centre(max[0], scale)],
+        [centre(min[1], scale), centre(max[1], scale)],
+    )
+}
+
 impl Leaves for ColumnPlace<'_, '_> {
     fn leaf(&self, expr: &Expr) -> Result<f32, StageError> {
         let (column, read, pack) = (self.column, self.read, &self.runtime.pack);
-        // The column's centre in WFC cells, so a formula means the same at every scale.
-        let centre = [
-            (column[0] as f32 + 0.5) * self.scale as f32,
-            (column[1] as f32 + 0.5) * self.scale as f32,
-        ];
+        let centre = [centre(column[0], self.scale), centre(column[1], self.scale)];
         Ok(match expr {
             Expr::Noise {
                 frequency,
@@ -6777,6 +6847,11 @@ fn barrier_value(pools: &[Pool; 2], half: f32, z: f32) -> f32 {
     let from_plane = (next.distance - near.distance) / (2.0 * apart);
     (half - from_plane).min(near.level.max(next.level) - z)
 }
+
+/// The side, in columns, of the tiles over which an atlas of a Field prunes a wide Max: small enough
+/// that most terms of a Max of ridges or blobs fall away, large enough that pruning costs little
+/// beside evaluating the tile's columns.
+const ATLAS_TILE: usize = 16;
 
 /// How many region fields computed for sampling a runtime keeps, the latest first to stay: enough for
 /// a history sampling the regions around a spot, bounded for one sampling a whole unbounded map.

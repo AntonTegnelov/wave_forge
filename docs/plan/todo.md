@@ -187,8 +187,5 @@ Each task is one pull request unless it lists steps. Issues carry the details an
    measurements.md, L68 and L69). Left: a pre-glacial range whose valleys branch as a drainage
    does, so the ice has valleys to follow; then the range's shaded relief told apart from Sarek's
    by eye, a hanging tributary measured, and a preset or demo that uses the stage.
-2. Pruning a Max's terms per chunk ([#514]): drop the terms that cannot win over a chunk or an
-   atlas tile, checked bit-identical, with a measurement before and after.
 
-[#514]: https://github.com/AntonTegnelov/wave_forge/issues/514
 [#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
