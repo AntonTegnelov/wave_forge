@@ -419,6 +419,19 @@ These rows are from the Proxmox container.
 | L66 | The same with the update of a chunk awaiting a replay kept back, and a repaired chunk kept while a chunk within its reach is near enough to stay | 6 violations across 2 440 seam checks; 6 replayed, at most 112 chunks held | one run, the fix without its transitive step |
 | L67 | The same once a chunk kept so keeps the repair beside it in turn | 0 violations across 2 511 seam checks, 0 inside chunks; 0 holes, 0 chunk-frames late, main thread p99 0.005 ms; 55 repairs, 13 replayed, 622 regions solved, 27.6 s in the solver; at most 123 chunks held (89 before); 55 chunks walked back to, all identical | one run, all seven tests pass |
 
+### Ground worn by ice ([#534], 2026-12-20)
+
+These rows are from the Proxmox container's CPU. The range is `wfc-devtools/tests/glacier_relief.rs`:
+256 by 256 columns of 30 m (7.68 km, one Glacier region of 32 chunks of 8), noise uplift to about
+2 km cut by an Erode stage, then worn by a Glacier stage at a snowline of 1 000 m, 600 m deep.
+The reference is a window of the Copernicus GLO-30 model over Sarek (67.45° N, 17.55° E) measured
+by the same code, and the p10 to p90 ranges are #534's, over 1 073 windows of the range.
+
+| ID | Measurement | Result | Protocol |
+|---|---|---|---|
+| L68 | A Glacier region's cost: the range with 8 epochs and with 16 | 9.8 to 10.1 s and 18.0 to 20.1 s for the whole range, generation of the uplift and the Erode stage included, so about 1.05 s an epoch for the Glacier region | `SNOWLINE=… DEPTH=… EPOCHS=… cargo test --release -p wfc-devtools --test glacier_relief -- --ignored --nocapture`, two to three runs each, the host's disk saturated by other containers |
+| L69 | The range's five measures before and after the ice, 16 epochs, against the Sarek window and #534's p10 to p90 | median slope: Erode's range 11.0°, worn 13.1°, Sarek 17.7°, range 7.2 to 19.5. Under 5°: 0.12, 0.14, 0.10, range 0.09 to 0.36. Over 35°: 0.11, 0.17, 0.13, range 0.01 to 0.16. Local relief: 137, 201, 212 m, range 167 to 449. Hypsometric integral: 0.54, 0.47, 0.38, range 0.27 to 0.50. Four of five measures inside the ranges, the steep share just above. By eye the worn range has broad smoothed floors and steepened walls, but its valleys follow the noise's blobs rather than a branching drainage, so it does not yet read as Sarek | as L68, the defaults; shaded relief in `target/tmp/glacier_*.png` |
+
 ### A step budget every device agrees on ([#473], 2026-10-24)
 
 | ID | Measurement | Result | Protocol |
@@ -753,3 +766,4 @@ Measurements the current code still waits for.
 [#473]: https://github.com/AntonTegnelov/wave_forge/issues/473
 [#487]: https://github.com/AntonTegnelov/wave_forge/issues/487
 [#490]: https://github.com/AntonTegnelov/wave_forge/issues/490
+[#534]: https://github.com/AntonTegnelov/wave_forge/issues/534

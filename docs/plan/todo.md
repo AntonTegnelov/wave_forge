@@ -183,4 +183,12 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
-The queue is empty: the run's summary is [progress.md](progress.md).
+1. Ground that reads as worn by ice ([#534]). The Glacier stage is in place (packs.md, "Glacier";
+   measurements.md, L68 and L69). Left: a pre-glacial range whose valleys branch as a drainage
+   does, so the ice has valleys to follow; then the range's shaded relief told apart from Sarek's
+   by eye, a hanging tributary measured, and a preset or demo that uses the stage.
+2. Pruning a Max's terms per chunk ([#514]): drop the terms that cannot win over a chunk or an
+   atlas tile, checked bit-identical, with a measurement before and after.
+
+[#514]: https://github.com/AntonTegnelov/wave_forge/issues/514
+[#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
