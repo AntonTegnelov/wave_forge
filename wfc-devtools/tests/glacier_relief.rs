@@ -1,7 +1,7 @@
 //! A range worn by ice, seen and measured: a pre-glacial range of noise cut by Erode's gullies, then
-//! worn by a Glacier stage, drawn as shaded relief at each step into `target/tmp`, with the
-//! measures #534 reads off a glaciated range (Sarek, Copernicus GLO-30), over one window of
-//! 7.68 km. `SNOWLINE` and `DEPTH` (metres) and `EPOCHS` set the Glacier; `REFERENCE`, a file of
+//! worn by a Glacier stage, drawn as shaded relief at each step into `target/tmp`, with five
+//! measures of its relief that set a glaciated range such as Sarek (Copernicus GLO-30) apart, over
+//! one window of 7.68 km. `SNOWLINE` and `DEPTH` (metres) and `EPOCHS` set the Glacier; `REFERENCE`, a file of
 //! little-endian f32 heights in metres 256 by 256, is measured beside it.
 
 use std::sync::Arc;
