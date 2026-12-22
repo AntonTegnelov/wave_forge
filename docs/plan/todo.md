@@ -184,18 +184,19 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
 1. Ground that reads as worn by ice ([#534]). The Uplift and Glacier stages are in place (packs.md)
-   and a range they wear measures like Sarek (measurements.md, L69). Left: a mountain preset that
-   uses them, and walls of more than one steepness, which is what still tells the range from a real
-   one by eye.
-2. Far ground to 50 km and beyond ([#535]): resolution that falls with distance (nested rings of
-   doubling scale, morphed between levels so nothing pops, each reading a stage or a mip of one at
-   its own scale) and the Earth's curvature beyond about 15 km. Start by choosing between a
-   geometry clipmap and a CDLOD quadtree, recorded in decisions.md, against the far ground's
-   chunked build in godot.md.
+   and a range they wear measures like Sarek (measurements.md, L69); the mountains preset uses them.
+   Left: walls of more than one steepness, which is what still tells the range from a real one by
+   eye.
+2. Far ground to 50 km and beyond ([#535]). The levels are in the library and the Godot node
+   (packs.md, "Far ground"). Left, in this order: the Earth's curvature beyond about 15 km, the same
+   drop for the ground and the sea; and the levels in the Bevy plugin.
 3. A far form for scattered things ([#536]): visibility ranges with fades on a Scatter's
    MultiMeshes first, then impostors out to a few kilometres, then a kind's density as a field the
    far ground draws as a forest's tone and canopy height.
+4. Sampling a height that reads a blurred coarse field takes 1.3 ms a point on the mountains
+   ([#545]).
 
 [#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
 [#535]: https://github.com/AntonTegnelov/wave_forge/issues/535
+[#545]: https://github.com/AntonTegnelov/wave_forge/issues/545
 [#536]: https://github.com/AntonTegnelov/wave_forge/issues/536

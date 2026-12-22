@@ -128,3 +128,27 @@ explicit shallow-ice flow at 30 to 60 m columns needs time steps of about 10‚Åª‚
 region, and their solver is a trained network on a GPU. E, sediment laid down by the rivers and the
 ice (moraines, valley fill): waits for a game that needs it, as #348 does. A snowline varying over
 the map, a field rather than a height, waits for a pack that needs it.
+
+## 2026-12-22: a far ground whose resolution falls with distance (#535)
+
+**Problem.** A view of 50 km needs columns of 8 m where the far ground begins and of 1 km at its end.
+One coarse stage at one scale is too coarse near and has dozens of times too many vertices far away.
+
+**Choice: B,** a quadtree over the chunks of several coarse stages (CDLOD, Strugar, 2009). A chunk is
+drawn whole or replaced by the finer chunks over it, and the vertices of each level move onto the
+next one's surface before the level ends. Which chunks are drawn, their meshes and where their
+vertices move to are the library's, tested without an engine; an engine draws meshes it already
+knows how to draw, and moves vertices with two lines in its ground shader.
+
+**Not taken.** A, a geometry clipmap (nested rings that follow the camera, displaced on the GPU from
+height textures): the fewest triangles, but its rings share no vertices with the chunks, so meeting
+the near ground, colouring by category, and every engine's culling and shadows need a second way of
+drawing the ground, in each engine. C, levels averaged from the finest stage (mips): a coarse level
+would then need the whole finest one generated out to its reach, millions of columns, where a stage
+of its own computes only its own. D, skirts and no movement, as the near ground's levels of detail
+have: no crack, but a visible jump of a whole ridge line as a chunk is replaced.
+
+The coarser levels need the reference ground material, or a shader with its `vertex()`: with vertex
+colours or a material of a game's own they would crack where they meet. They take no cavity stage, so
+the shading a Horizon stage gives the first level ends with it; the coarser levels get one when a view
+shows it missing.

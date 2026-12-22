@@ -112,6 +112,12 @@ What the machine changes about measurements and tests:
   `GODOT_SILENCE_ROOT_WARNING=1`.
 - `XDG_RUNTIME_DIR` warnings in test output come from the windowing libraries and are harmless.
 
+Pictures and frame times come from a headless display on the GPU, a sway compositor the container
+starts (`gpu-display.service`). `. /run/gpu-display/env` in the shell that starts Godot points it
+there; without it Godot finds no display, or draws through Mesa on the CPU. The first start after a
+while can take a minute on a busy disk, since Xwayland and the driver load first. Its windows are
+tiled, so two at once are each half as wide.
+
 When the GPU is missing:
 
 - **wgpu finds no adapter, or the run fails with "matches none of the adapters":** check that

@@ -3,7 +3,7 @@
 //! "Ground and colliders").
 
 use godot::classes::mesh::PrimitiveType as MeshPrimitive;
-use godot::classes::rendering_server::{ArrayType, PrimitiveType};
+use godot::classes::rendering_server::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType};
 use godot::classes::{ArrayMesh, Material, RenderingServer};
 use godot::obj::EngineEnum;
 use godot::prelude::*;
@@ -21,6 +21,26 @@ pub(crate) fn add_levelled_surface(
     RenderingServer::singleton()
         .mesh_add_surface_from_arrays_ex(rid, PrimitiveType::TRIANGLES, &*arrays)
         .lods(&lods)
+        .done();
+}
+
+/// Adds to mesh `rid` a surface of `arrays`, whose triangles are `indices`, wound as
+/// [`add_levelled_surface`]'s; with `moves`, its first custom channel holds four floats a vertex.
+pub(crate) fn add_far_surface(rid: Rid, arrays: &mut VarArray, indices: &[u32], moves: bool) {
+    arrays.set(
+        ArrayType::INDEX.ord() as usize,
+        &godot_triangles(indices).to_variant(),
+    );
+    let format = if moves {
+        ArrayFormat::from_ord(
+            (ArrayCustomFormat::RGBA_FLOAT.ord() as u64) << ArrayFormat::CUSTOM_BASE.ord(),
+        )
+    } else {
+        ArrayFormat::from_ord(0)
+    };
+    RenderingServer::singleton()
+        .mesh_add_surface_from_arrays_ex(rid, PrimitiveType::TRIANGLES, &*arrays)
+        .compress_format(format)
         .done();
 }
 

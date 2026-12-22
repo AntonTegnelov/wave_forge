@@ -538,22 +538,15 @@ fn play(
                 let beyond = [0, 1].map(|axis| cells[axis].div_ceil(size[axis]) as i32);
                 for point in &focus {
                     let radius = radius.unwrap_or(point.radius) as i32;
-                    let [across, along] = beyond.map(|beyond| radius + beyond);
-                    for y in -along..=along {
-                        for x in -across..=across {
-                            let chunk = ChunkCoord::new(
-                                (point.chunk.x + x).div_euclid(scale as i32),
-                                (point.chunk.y + y).div_euclid(scale as i32),
-                                0,
-                            );
-                            let [sx, sy] = size.map(|side| (side * scale) as f32);
-                            let min = [chunk.x as f32 * sx, chunk.y as f32 * sy];
-                            if pack
-                                .bound()
-                                .is_none_or(|bound| bound.meets(min, [min[0] + sx, min[1] + sy]))
-                            {
-                                needed.insert((stage.clone(), chunk));
-                            }
+                    let within = beyond.map(|beyond| radius + beyond);
+                    for chunk in super::runtime::chunks_around(point.chunk, within, scale) {
+                        let [sx, sy] = size.map(|side| (side * scale) as f32);
+                        let min = [chunk.x as f32 * sx, chunk.y as f32 * sy];
+                        if pack
+                            .bound()
+                            .is_none_or(|bound| bound.meets(min, [min[0] + sx, min[1] + sy]))
+                        {
+                            needed.insert((stage.clone(), chunk));
                         }
                     }
                 }

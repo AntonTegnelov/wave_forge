@@ -14,7 +14,7 @@ use crate::audio::{EmitterPlayers, InteriorBuses, RegionAudio};
 use crate::decals::RegionDecals;
 use crate::gi::Gi;
 use crate::grass::{Grass, GrassFade};
-use crate::lods::{add_levelled_surface, godot_triangles, levelled_mesh};
+use crate::lods::{add_far_surface, add_levelled_surface, godot_triangles, levelled_mesh};
 use crate::occlusion::Occluders;
 use crate::placements::{Item, Placements};
 use crate::radius;
@@ -59,10 +59,12 @@ use wave_forge::stages::{
 };
 use wave_forge::towns::WfcTowns;
 use wave_forge::{
-    Chunk, ChunkCoord, ChunkShape, FarGround, FocusPoint, GroundMesh, GroundRelief, InstanceSet,
-    RegionTags, SurfaceWorker, VolumeMesh, WaterMesh, YUpSpace, far_chunks_reading, far_ground,
-    far_ground_categories, far_ground_values, far_steps, ground, ground_channels, ground_height,
-    ground_materials, ground_readers, ground_values, volume_height, water_banks, water_surface,
+    Chunk, ChunkCoord, ChunkShape, FarGround, FarLevel, FocusPoint, GroundMesh, GroundRelief,
+    InstanceSet, RegionTags, SurfaceWorker, VolumeMesh, WaterMesh, YUpSpace, far_chunks_drawn,
+    far_chunks_reading, far_ground, far_ground_categories, far_ground_coarser, far_ground_values,
+    far_level_ground, far_levels, far_morphs, far_skirt, far_steps, ground, ground_channels,
+    ground_height, ground_materials, ground_readers, ground_values, volume_height, water_banks,
+    water_surface,
 };
 
 /// Generates a world from a pack of stages around a position the game keeps handing it.
@@ -268,6 +270,19 @@ pub struct WaveForgeStages {
     /// `target_radii`; empty for none.
     #[export]
     far_ground_cavity_stage: GString,
+    /// Coarser field stages the far ground goes on from beyond `far_ground_stage`, finest first,
+    /// each a height in cells at a scale that is a whole multiple of the one before it: the further
+    /// away, the coarser the ground, so it reaches tens of kilometres. Give each its radius in
+    /// `target_radii`; a level ends a chunk of its own and one of the next level's short of it. The
+    /// ground moves smoothly from each level to the next. Needs `ground_material_stage`, and a
+    /// stage in `far_ground_coarser_material_stages` for each.
+    #[export]
+    far_ground_coarser_stages: PackedStringArray,
+    /// For each of `far_ground_coarser_stages`, the Rules stage at its scale that colours it, as
+    /// `far_ground_material_stage` colours the first level. Give each its level's radius in
+    /// `target_radii`.
+    #[export]
+    far_ground_coarser_material_stages: PackedStringArray,
 
     /// A Volume or Carve stage at scale 1 whose surface is drawn and, within `collider_radius`,
     /// collided with, for overhangs and caves; empty for none. It has to be generated, as a target or as
@@ -482,26 +497,16 @@ pub struct WaveForgeStages {
     ground_revisions: HashMap<ChunkCoord, u64>,
     /// How many grounds have been built, which numbers each one's revision.
     ground_builds: u64,
-    /// Chunks of `far_ground_stage` whose far ground may have to be built again: a field around
-    /// them arrived, or near ground came or went on or beside them.
-    far_due: std::collections::BTreeSet<ChunkCoord>,
-    /// Groups of far ground whose mesh has to be drawn again, which a frame draws within
-    /// [`FAR_GROUNDS_BUDGET_MS`], nearest the followed position first.
-    far_redraw: std::collections::BTreeSet<ChunkCoord>,
+    /// The far ground's levels, finest first: `far_ground_stage`, then the coarser stages.
+    far_levels: Vec<FarLayer>,
+    /// The followed chunk the far ground stands around with nothing left to draw or to take away.
+    far_settled: Option<ChunkCoord>,
+    /// The followed position, which the far ground's levels move onto each other by.
+    followed_at: Vector2,
     /// The texture sets `ground_texture_layers` names, while it names any.
     ground_textures: Option<GroundTextures>,
     /// The plugin's own texture sets, once stacked.
     plugin_sets: Option<GroundTextures>,
-    /// The colour of each category of `far_ground_material_stage`, by index, from `ground_palette`.
-    far_colours: Vec<Color>,
-    /// The far categories' palette, ramps and reliefs, with a ground material stage.
-    far_look: Option<FarLook>,
-    /// Each group of [`FAR_GROUP`] by [`FAR_GROUP`] coarse chunks with far ground drawn, by the
-    /// group's coordinates: one mesh and one material for all of them.
-    far_grounds: HashMap<ChunkCoord, FarDrawn>,
-    /// Each coarse chunk's far ground as built, with what colours it; drawn by its group of
-    /// [`FAR_GROUP`] by [`FAR_GROUP`] coarse chunks.
-    far_built: HashMap<ChunkCoord, FarBuilt>,
     /// The surfaces of `volume_stage`, while there is one.
     rock: Option<VolumeLayer>,
     /// The surfaces of `fluid_stage`, while there is one.
@@ -949,6 +954,8 @@ impl INode for WaveForgeStages {
             far_ground_stage: GString::new(),
             far_ground_material_stage: GString::new(),
             far_ground_cavity_stage: GString::new(),
+            far_ground_coarser_stages: PackedStringArray::new(),
+            far_ground_coarser_material_stages: PackedStringArray::new(),
             kernel_cache: GString::from("user://wave_forge/kernels"),
             frozen_directory: GString::new(),
             play_directory: GString::new(),
@@ -987,12 +994,9 @@ impl INode for WaveForgeStages {
             waters: HashMap::new(),
             ground_revisions: HashMap::new(),
             ground_builds: 0,
-            far_due: std::collections::BTreeSet::new(),
-            far_redraw: std::collections::BTreeSet::new(),
-            far_grounds: HashMap::new(),
-            far_built: HashMap::new(),
-            far_colours: Vec::new(),
-            far_look: None,
+            far_levels: Vec::new(),
+            far_settled: None,
+            followed_at: Vector2::ZERO,
             volume_stage: GString::new(),
             volume_material: None,
             volume_palette: PackedColorArray::new(),
@@ -1098,7 +1102,11 @@ impl INode for WaveForgeStages {
     /// stages' thread still holds, if the node comes back into the tree.
     fn exit_tree(&mut self) {
         let grounds: Vec<ChunkCoord> = self.grounds.keys().copied().collect();
-        let far: Vec<ChunkCoord> = self.far_built.keys().copied().collect();
+        let far: Vec<Vec<ChunkCoord>> = self
+            .far_levels
+            .iter()
+            .map(|level| level.built.keys().copied().collect())
+            .collect();
         let surfaces = [&self.rock, &self.fluid].map(|layer| {
             layer
                 .as_ref()
@@ -1108,7 +1116,9 @@ impl INode for WaveForgeStages {
         self.clear_ground_and_bodies();
         self.audio.stop();
         self.ground_due.extend(grounds);
-        self.far_due.extend(far);
+        for (level, chunks) in self.far_levels.iter_mut().zip(far) {
+            level.due.extend(chunks);
+        }
         for (layer, chunks) in [&mut self.rock, &mut self.fluid].into_iter().zip(surfaces) {
             if let (Some(layer), Some(chunks)) = (layer, chunks) {
                 layer.due.extend(chunks);
@@ -1277,29 +1287,9 @@ impl INode for WaveForgeStages {
                 }
             }
         }
-        let far_stage = self.far_ground_stage.to_string();
-        let far_material = self.far_ground_material_stage.to_string();
-        let far_cavity = self.far_ground_cavity_stage.to_string();
-        let (mut far_arrived, mut far_gone, mut far_coloured) =
-            (Vec::new(), Vec::new(), Vec::new());
         for event in &events {
-            match event {
-                StageEvent::Generated { stage, chunk } if *stage == far_stage => {
-                    far_arrived.push(*chunk);
-                }
-                StageEvent::Generated { stage, chunk }
-                    if (!far_material.is_empty() && *stage == far_material)
-                        || (!far_cavity.is_empty() && *stage == far_cavity) =>
-                {
-                    far_coloured.push(*chunk);
-                }
-                StageEvent::Dropped { stage, chunk } if *stage == far_stage => {
-                    far_gone.push(*chunk);
-                }
-                StageEvent::Generated { .. }
-                | StageEvent::Dropped { .. }
-                | StageEvent::Saved
-                | StageEvent::Judged { .. } => {}
+            for index in 0..self.far_levels.len() {
+                self.note_far_event(index, event);
             }
         }
         // Decals and sounds are built from curve and field stages, which can be generated again,
@@ -1391,7 +1381,7 @@ impl INode for WaveForgeStages {
                     .filter(|chunk| !self.grounds.contains_key(chunk)),
             )
             .collect();
-        self.update_far_ground(&far_arrived, &far_coloured, &far_gone, &near_changed);
+        self.update_far_ground(&near_changed);
         let drawing = std::time::Instant::now();
         frame.grounds +=
             self.update_layer(false, &layers[0].0, &layers[0].1, self.volume_budget_ms);
@@ -1662,21 +1652,19 @@ impl WaveForgeStages {
         } else {
             self.palette = None;
         }
-        self.far_colours = self.far_category_colours(&pack);
-        if !self.far_colours.is_empty() {
-            self.ensure_vertex_colours();
-        }
-        // With a ground material, the far ground is drawn with copies of it, so its colours,
-        // borders and rock match the near ground's where they meet.
-        self.far_look = None;
-        if self.palette.is_some() && !self.far_colours.is_empty() {
-            match self.far_look(&pack) {
-                Ok(look) => self.far_look = Some(look),
-                Err(error) => {
-                    godot_error!("wave forge: {error}");
-                    return false;
-                }
+        match self.far_layers(&pack) {
+            Ok(levels) => self.far_levels = levels,
+            Err(error) => {
+                godot_error!("wave forge: {error}");
+                return false;
             }
+        }
+        if self
+            .far_levels
+            .iter()
+            .any(|level| !level.colours.is_empty())
+        {
+            self.ensure_vertex_colours();
         }
         self.rock = None;
         self.fluid = None;
@@ -1820,6 +1808,10 @@ impl WaveForgeStages {
             self.chunk_cells.x.max(1) as f32 * self.cell_size.x,
             self.chunk_cells.y.max(1) as f32 * self.cell_size.z,
         ];
+        self.followed_at = Vector2::new(position.x, position.z);
+        for level in &mut self.far_levels {
+            level.follow(self.followed_at);
+        }
         let chunk = ChunkCoord::new(
             (position.x / size[0]).floor() as i32,
             (position.z / size[1]).floor() as i32,
@@ -2849,10 +2841,12 @@ impl WaveForgeStages {
     #[func]
     fn far_ground_material_of(&self, chunk: Vector3i) -> Option<Gd<ShaderMaterial>> {
         let chunk = from_vector(chunk);
-        if !self.far_built.contains_key(&chunk) {
+        let level = self.far_levels.first()?;
+        if !level.shown.contains(&chunk) {
             return None;
         }
-        self.far_grounds
+        level
+            .grounds
             .get(&far_group_of(chunk))
             .and_then(|drawn| drawn.material.clone())
     }
@@ -2917,10 +2911,18 @@ impl WaveForgeStages {
     /// The chunks of `far_ground_stage` whose far ground is drawn.
     #[func]
     fn far_ground_chunks(&self) -> Array<Vector3i> {
-        self.far_built
-            .keys()
-            .map(|&chunk| to_vector(chunk))
-            .collect()
+        self.far_ground_level_chunks(0)
+    }
+
+    /// The chunks of a level of the far ground that are drawn: 0 for `far_ground_stage`, then the
+    /// stages of `far_ground_coarser_stages`. Empty for a level there is none of.
+    #[func]
+    fn far_ground_level_chunks(&self, level: i64) -> Array<Vector3i> {
+        usize::try_from(level)
+            .ok()
+            .and_then(|level| self.far_levels.get(level))
+            .map(|level| level.shown.iter().map(|&chunk| to_vector(chunk)).collect())
+            .unwrap_or_default()
     }
 
     /// A coarse chunk's far ground: `positions` (PackedVector3Array) relative to the corner of the
@@ -2929,7 +2931,13 @@ impl WaveForgeStages {
     #[func]
     fn far_ground_surface(&self, chunk: Vector3i) -> VarDictionary {
         let mut out = VarDictionary::new();
-        if let Some(built) = self.far_built.get(&from_vector(chunk)) {
+        let chunk = from_vector(chunk);
+        let drawn = self
+            .far_levels
+            .first()
+            .filter(|level| level.shown.contains(&chunk))
+            .and_then(|level| level.built.get(&chunk));
+        if let Some(built) = drawn {
             let positions: PackedVector3Array = built
                 .far
                 .positions
@@ -3690,7 +3698,12 @@ impl WaveForgeStages {
         );
         out.set(
             &"pending_far_grounds".to_variant(),
-            &((self.far_due.len() + self.far_redraw.len()) as i64).to_variant(),
+            &(self
+                .far_levels
+                .iter()
+                .map(|level| level.due.len() + level.redraw.len())
+                .sum::<usize>() as i64)
+                .to_variant(),
         );
         out.set(
             &"pending_colliders".to_variant(),
@@ -4639,179 +4652,279 @@ impl WaveForgeStages {
         }
     }
 
+    /// Takes in what `event` means for a level of the far ground. A coarse chunk is due when a
+    /// field around it arrives, when a field of the next level around the chunk over it arrives,
+    /// and when its own chunk of the stages that colour and shade it arrives; one whose field is
+    /// dropped is freed.
+    fn note_far_event(&mut self, index: usize, event: &StageEvent) {
+        let next = self
+            .far_levels
+            .get(index + 1)
+            .map(|next| (next.stage.clone(), next.level.scale));
+        let level = &mut self.far_levels[index];
+        match event {
+            StageEvent::Generated { stage, chunk } => {
+                if *stage == level.stage {
+                    level.due.extend(ring(*chunk));
+                }
+                if (!level.material.is_empty() && *stage == level.material)
+                    || (!level.cavity.is_empty() && *stage == level.cavity)
+                {
+                    level.due.insert(*chunk);
+                }
+                if let Some((next, scale)) = next
+                    && *stage == next
+                {
+                    let split = (scale / level.level.scale) as i32;
+                    let under = ring(*chunk).flat_map(|over| {
+                        (0..split * split).map(move |k| {
+                            ChunkCoord::new(
+                                over.x * split + k % split,
+                                over.y * split + k / split,
+                                0,
+                            )
+                        })
+                    });
+                    // One that is built had all nine, so this one was generated again and the
+                    // heights it holds are old.
+                    level.due.extend(under);
+                }
+            }
+            StageEvent::Dropped { stage, chunk } if *stage == level.stage => {
+                level.due.remove(chunk);
+                if level.built.remove(chunk).is_some() {
+                    level.redraw.insert(far_group_of(*chunk));
+                }
+            }
+            StageEvent::Dropped { .. } | StageEvent::Saved | StageEvent::Judged { .. } => {}
+        }
+    }
+
     /// Draws the far ground of the coarse chunks that are due, nearest the followed position first
-    /// and within [`FAR_GROUNDS_BUILD_BUDGET_MS`] a frame: one mesh each, leaving out the chunks whose
-    /// near ground is drawn and walled off where it meets them ([`far_ground`]). A coarse chunk is
-    /// due when a field around it arrives, when its own chunk of `far_ground_material_stage`
-    /// arrives, and when near ground comes or goes on or beside a lattice chunk it covers; one
-    /// whose field is dropped is freed. Each chunk built or freed draws its group again, once
-    /// none of the group's chunks is still due, so that a group whose chunks are all due is drawn
-    /// once and not once for each; the groups waiting are drawn nearest first within
-    /// [`FAR_GROUNDS_BUDGET_MS`], at least one a frame.
-    fn update_far_ground(
-        &mut self,
-        arrived: &[ChunkCoord],
-        coloured: &[ChunkCoord],
-        gone: &[ChunkCoord],
-        near_changed: &[ChunkCoord],
-    ) {
-        let stage = self.far_ground_stage.to_string();
-        let material = self.far_ground_material_stage.to_string();
-        let cavity_stage = self.far_ground_cavity_stage.to_string();
-        let (Some(worker), Some(pack)) = (&self.worker, &self.pack) else {
-            return;
-        };
-        let Some(scale) = pack.scale(&stage) else {
-            return;
-        };
-        let scale = scale as i32;
-        for chunk in gone {
-            self.far_due.remove(chunk);
-            if self.far_built.remove(chunk).is_some() {
-                self.far_redraw.insert(far_group_of(*chunk));
+    /// and within [`FAR_GROUNDS_BUILD_BUDGET_MS`] a frame, the finest level's leaving out the chunks
+    /// whose near ground is drawn and walled off where it meets them ([`far_ground`]). Near ground
+    /// that comes or goes on or beside a lattice chunk a coarse one covers makes it due too. Each
+    /// chunk built, freed or taken over by another level draws its group again, once none of the
+    /// group's chunks is still due, so that a group whose chunks are all due is drawn once and not
+    /// once for each; the groups waiting are drawn nearest first within [`FAR_GROUNDS_BUDGET_MS`],
+    /// at least one a frame.
+    fn update_far_ground(&mut self, near_changed: &[ChunkCoord]) {
+        let mut levels = std::mem::take(&mut self.far_levels);
+        if let Some(finest) = levels.first_mut() {
+            for &fine in near_changed {
+                finest
+                    .due
+                    .extend(far_chunks_reading(fine, finest.level.scale));
             }
         }
-        for chunk in arrived {
-            for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
-                self.far_due
-                    .insert(ChunkCoord::new(chunk.x + dx, chunk.y + dy, 0));
-            }
-        }
-        // A chunk's colours and cavity read its own chunks of their stages alone.
-        self.far_due.extend(coloured.iter().copied());
-        for &fine in near_changed {
-            self.far_due.extend(far_chunks_reading(fine, scale as u32));
-        }
-        let Some(scenario) = self
+        let scenario = self
             .base()
             .get_viewport()
             .and_then(|viewport| viewport.find_world_3d())
-            .map(|world| world.get_scenario())
-        else {
-            return;
-        };
+            .map(|world| world.get_scenario());
+        if let Some(scenario) = scenario {
+            self.build_far_chunks(&mut levels);
+            let focus = self.followed.unwrap_or(ChunkCoord::new(0, 0, 0));
+            // A chunk built or dropped has its group drawn again, so without any the same chunks
+            // are drawn until the player reaches another one.
+            let unchanged = levels.iter().all(|level| level.redraw.is_empty());
+            if !unchanged || self.far_settled != Some(focus) {
+                let settled = self.draw_far_groups(&mut levels, focus, scenario);
+                self.far_settled = settled.then_some(focus);
+            }
+        }
+        self.far_levels = levels;
+    }
+
+    /// Builds the chunks of `levels` that are due and whose fields have arrived.
+    fn build_far_chunks(&self, levels: &mut [FarLayer]) {
         let focus = self.followed.unwrap_or(ChunkCoord::new(0, 0, 0));
-        let mut due: Vec<ChunkCoord> = self.far_due.iter().copied().collect();
-        due.sort_by_key(|chunk| {
-            let first = ChunkCoord::new(chunk.x * scale, chunk.y * scale, 0);
-            (
-                (first.x - focus.x).abs().max((first.y - focus.y).abs()),
-                *chunk,
-            )
-        });
-        let cell = self.cell_size.to_array();
-        let mut built = Vec::new();
+        let mut due: Vec<(u32, usize, ChunkCoord)> = levels
+            .iter()
+            .enumerate()
+            .flat_map(|(index, level)| {
+                let scale = level.level.scale as i32;
+                level
+                    .due
+                    .iter()
+                    .map(move |&chunk| (lattice_distance(focus, chunk, scale), index, chunk))
+            })
+            .collect();
+        due.sort_unstable();
         let building = std::time::Instant::now();
-        for chunk in due {
-            if !built.is_empty() && elapsed_ms(building) >= FAR_GROUNDS_BUILD_BUDGET_MS {
+        let mut any = false;
+        for (_, index, chunk) in due {
+            if any && elapsed_ms(building) >= FAR_GROUNDS_BUILD_BUDGET_MS {
                 break;
             }
             // Looked at now: built, or waiting for a field around it, whose arrival makes it due
             // again.
-            self.far_due.remove(&chunk);
-            // The colours and the cavity have to be there before the far ground is meshed, or the
-            // mesh is thrown away and built again when they arrive.
-            if (!material.is_empty() && worker.categories(&material, chunk).is_none())
-                || (!cavity_stage.is_empty() && worker.field(&cavity_stage, chunk).is_none())
-            {
-                continue;
+            levels[index].due.remove(&chunk);
+            if let Some(built) = self.build_far_chunk(levels, index, chunk) {
+                any = true;
+                levels[index].redraw.insert(far_group_of(chunk));
+                levels[index].built.insert(chunk, built);
             }
-            let far = far_ground(
-                chunk,
-                scale as u32,
-                |at| worker.field(&stage, at),
-                cell,
-                |fine| self.grounds.get(&fine).map(|(mesh, _, _)| mesh),
-            );
-            let Some(far) = far else {
-                continue;
-            };
-            // Coloured by the far material stage once its chunk is there too, whose arrival makes
-            // the chunk due again.
-            let categories = if material.is_empty() {
-                Vec::new()
-            } else {
-                let Some(categories) = worker.categories(&material, chunk) else {
-                    continue;
-                };
-                far_ground_categories(&far, categories, scale as u32, cell)
-            };
-            let colours: Vec<Color> = categories
-                .iter()
-                .map(|&category| self.far_colours[usize::from(category)])
-                .collect();
-            // The categories of its grid of coarse columns, for its group's copy of the ground
-            // material.
-            let columns = worker
-                .field(&stage, chunk)
-                .expect("the far ground was built from it")
-                .size[0];
-            let side = scale as u32 * far_steps(columns, scale as u32) + 1;
-            let grid = categories
-                .get(..(side * side) as usize)
-                .map(<[u8]>::to_vec)
-                .unwrap_or_default();
-            // Shaded by the far cavity stage once its chunk is there too, whose arrival makes the
-            // chunk due again.
-            let cavity = if cavity_stage.is_empty() {
-                Vec::new()
-            } else {
-                let Some(field) = worker.field(&cavity_stage, chunk) else {
-                    continue;
-                };
-                let mut values = far_ground_values(&far, field, scale as u32, cell);
-                values.truncate((side * side) as usize);
-                values
-            };
-            built.push(FarBuilt {
-                far,
-                colours,
-                grid,
-                cavity,
-                side,
-            });
-        }
-        for far in built {
-            self.far_redraw.insert(far_group_of(far.far.chunk));
-            // The near ground covers the whole coarse chunk: there is nothing of it to draw.
-            if far.far.indices.is_empty() {
-                self.far_built.remove(&far.far.chunk);
-            } else {
-                self.far_built.insert(far.far.chunk, far);
-            }
-        }
-        let still_due: BTreeSet<ChunkCoord> =
-            self.far_due.iter().copied().map(far_group_of).collect();
-        let mut waiting: Vec<ChunkCoord> = self
-            .far_redraw
-            .iter()
-            .copied()
-            .filter(|group| !still_due.contains(group))
-            .collect();
-        waiting.sort_by_key(|group| {
-            let first =
-                ChunkCoord::new(group.x * FAR_GROUP * scale, group.y * FAR_GROUP * scale, 0);
-            (
-                (first.x - focus.x).abs().max((first.y - focus.y).abs()),
-                *group,
-            )
-        });
-        let drawing = std::time::Instant::now();
-        for group in waiting {
-            if elapsed_ms(drawing) >= FAR_GROUNDS_BUDGET_MS {
-                break;
-            }
-            self.far_redraw.remove(&group);
-            self.draw_far_group(group, scale, scenario);
         }
     }
 
-    /// Draws the far ground of the coarse chunks of `group` as one mesh with one material, or
-    /// frees it when none of them has any: their meshes side by side from the group's first, and
+    /// The far ground of one chunk of a level, once everything it reads has arrived.
+    fn build_far_chunk(
+        &self,
+        levels: &[FarLayer],
+        index: usize,
+        chunk: ChunkCoord,
+    ) -> Option<FarBuilt> {
+        let worker = self.worker.as_ref()?;
+        let level = &levels[index];
+        let scale = level.level.scale;
+        let cell = self.cell_size.to_array();
+        // The colours and the cavity have to be there before the far ground is meshed, or the mesh
+        // is thrown away and built again when they arrive.
+        let categories = if level.material.is_empty() {
+            None
+        } else {
+            Some(worker.categories(&level.material, chunk)?)
+        };
+        let shade = if level.cavity.is_empty() {
+            None
+        } else {
+            Some(worker.field(&level.cavity, chunk)?)
+        };
+        let columns = worker.field(&level.stage, chunk)?.size[0];
+        let field = |at| worker.field(&level.stage, at);
+        let (far, side) = if index == 0 {
+            let far = far_ground(chunk, scale, field, cell, |fine| {
+                self.grounds.get(&fine).map(|(mesh, _, _)| mesh)
+            })?;
+            (far, scale * far_steps(columns, scale) + 1)
+        } else {
+            (far_level_ground(chunk, scale, field, cell)?, columns + 1)
+        };
+        let coarser = match levels.get(index + 1) {
+            Some(next) => far_ground_coarser(
+                &far,
+                scale,
+                next.level.scale,
+                |at| worker.field(&next.stage, at),
+                cell,
+            )?,
+            None => Vec::new(),
+        };
+        let categories = categories.map_or_else(Vec::new, |categories| {
+            far_ground_categories(&far, categories, scale, cell)
+        });
+        let colours = categories
+            .iter()
+            .map(|&category| level.colours[usize::from(category)])
+            .collect();
+        // The categories and the cavity of its grid of coarse columns, for its group's copy of the
+        // ground material.
+        let grid = categories
+            .get(..(side * side) as usize)
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default();
+        let mut cavity = shade.map_or_else(Vec::new, |field| {
+            far_ground_values(&far, field, scale, cell)
+        });
+        cavity.truncate((side * side) as usize);
+        Some(FarBuilt {
+            far,
+            colours,
+            grid,
+            cavity,
+            coarser,
+            side,
+        })
+    }
+
+    /// Draws the groups of `levels` that changed. A chunk that takes over from another level's is
+    /// drawn before that one goes, so the ground never shows a hole between the two. Returns whether
+    /// everything to draw around `focus` now is, and nothing else.
+    fn draw_far_groups(&self, levels: &mut [FarLayer], focus: ChunkCoord, scenario: Rid) -> bool {
+        if let [only] = levels {
+            only.wanted = only.built.keys().copied().collect();
+        } else {
+            let reaches: Vec<FarLevel> = levels.iter().map(|level| level.level).collect();
+            let wanted = far_chunks_drawn(focus, &reaches, |index, chunk| {
+                levels[index].built.contains_key(&chunk)
+            });
+            for (level, wanted) in levels.iter_mut().zip(wanted) {
+                // The chunks beside one that comes or goes gain or lose the skirt between them.
+                let beside: BTreeSet<ChunkCoord> = level
+                    .wanted
+                    .symmetric_difference(&wanted)
+                    .flat_map(|&chunk| ring(chunk))
+                    .map(far_group_of)
+                    .collect();
+                level.redraw.extend(beside);
+                level.wanted = wanted;
+            }
+        }
+        for level in &mut *levels {
+            let missing: Vec<ChunkCoord> = level
+                .wanted
+                .difference(&level.shown)
+                .copied()
+                .filter(|&chunk| level.has_geometry(chunk))
+                .collect();
+            level.redraw.extend(missing.into_iter().map(far_group_of));
+        }
+        let coming = levels.iter().any(|level| {
+            level
+                .wanted
+                .difference(&level.shown)
+                .any(|&chunk| level.has_geometry(chunk))
+        });
+        if !coming {
+            for level in &mut *levels {
+                let over: Vec<ChunkCoord> =
+                    level.shown.difference(&level.wanted).copied().collect();
+                level.redraw.extend(over.into_iter().map(far_group_of));
+            }
+        }
+        let mut waiting: Vec<(u32, usize, ChunkCoord)> = Vec::new();
+        for (index, level) in levels.iter().enumerate() {
+            let still_due: BTreeSet<ChunkCoord> =
+                level.due.iter().copied().map(far_group_of).collect();
+            let scale = level.level.scale as i32 * FAR_GROUP;
+            waiting.extend(
+                level
+                    .redraw
+                    .difference(&still_due)
+                    .map(|&group| (lattice_distance(focus, group, scale), index, group)),
+            );
+        }
+        waiting.sort_unstable();
+        let drawing = std::time::Instant::now();
+        for (_, index, group) in waiting {
+            if elapsed_ms(drawing) >= FAR_GROUNDS_BUDGET_MS {
+                break;
+            }
+            let level = &mut levels[index];
+            level.redraw.remove(&group);
+            let mut members = level.wanted.clone();
+            if coming {
+                members.extend(level.shown.iter().copied());
+            }
+            self.draw_far_group(level, group, &members, scenario);
+        }
+        !coming && levels.iter().all(|level| level.redraw.is_empty())
+    }
+
+    /// Draws the far ground of the coarse chunks `shown` of `group` of `level` as one mesh with one
+    /// material, or frees it when none of them has any: their meshes side by side from the group's first, and
     /// with a ground material, a copy of it holding all their categories on one grid.
-    fn draw_far_group(&mut self, group: ChunkCoord, scale: i32, scenario: Rid) {
+    fn draw_far_group(
+        &self,
+        level: &mut FarLayer,
+        group: ChunkCoord,
+        shown: &BTreeSet<ChunkCoord>,
+        scenario: Rid,
+    ) {
+        let scale = level.level.scale as i32;
         let mut rendering = RenderingServer::singleton();
-        if let Some(old) = self.far_grounds.remove(&group) {
+        if let Some(old) = level.grounds.remove(&group) {
             rendering.free_rid(old.instance);
             rendering.free_rid(old.mesh);
         }
@@ -4822,9 +4935,14 @@ impl WaveForgeStages {
             .flat_map(|y| (0..FAR_GROUP).map(move |x| (x, y)))
             .filter_map(|(x, y)| {
                 let chunk = ChunkCoord::new(first.x + x, first.y + y, 0);
-                self.far_built.get(&chunk).map(|built| (chunk, built))
+                level.built.get(&chunk).map(|built| (chunk, built))
             })
+            // The near ground may cover a coarse chunk whole, and then there is nothing of it to
+            // draw.
+            .filter(|(chunk, built)| shown.contains(chunk) && !built.far.indices.is_empty())
             .collect();
+        level.shown.retain(|&chunk| far_group_of(chunk) != group);
+        level.shown.extend(members.iter().map(|&(chunk, _)| chunk));
         let Some(&(_, any)) = members.first() else {
             return;
         };
@@ -4832,16 +4950,32 @@ impl WaveForgeStages {
         let mut vertices = PackedVector3Array::new();
         let mut normals = PackedVector3Array::new();
         let mut colours = PackedColorArray::new();
+        let mut coarser = PackedFloat32Array::new();
         let mut indices: Vec<u32> = Vec::new();
+        let mut bounds: Option<Aabb> = None;
         // One grid of categories for the group, the members' side by side, sharing their edges.
         let group_side = FAR_GROUP as u32 * (side - 1) + 1;
+        let several = !self.far_ground_coarser_stages.is_empty();
+        // Deep enough to cover the pixel where two levels' edges meet.
+        let skirt_depth = 0.1 * scale as f32 * self.cell_size.x;
         let mut grid = vec![0u8; (group_side * group_side) as usize];
         let mut cavity = vec![0.0_f32; (group_side * group_side) as usize];
         for &(chunk, built) in &members {
             let offset = self.chunk_corner(lattice(chunk)) - origin;
             let base = vertices.len() as u32;
             for &[x, y, z] in &built.far.positions {
-                vertices.push(Vector3::new(x, y, z) + offset);
+                let at = Vector3::new(x, y, z) + offset;
+                vertices.push(at);
+                bounds = Some(match bounds {
+                    Some(bounds) => bounds.expand(at),
+                    None => Aabb::new(at, Vector3::ZERO),
+                });
+            }
+            // A vertex may be drawn anywhere between its own height and the next level's.
+            for (&[x, _, z], next) in built.far.positions.iter().zip(&built.coarser) {
+                coarser.extend(next.iter().copied());
+                let at = Vector3::new(x, next[0], z) + offset;
+                bounds = bounds.map(|bounds| bounds.expand(at));
             }
             for &[x, y, z] in &built.far.normals {
                 normals.push(Vector3::new(x, y, z));
@@ -4850,6 +4984,28 @@ impl WaveForgeStages {
                 colours.push(colour);
             }
             indices.extend(built.far.indices.iter().map(|&index| index + base));
+            if several {
+                let ends = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| {
+                    !level
+                        .wanted
+                        .contains(&ChunkCoord::new(chunk.x + dx, chunk.y + dy, 0))
+                });
+                let (hung, skirt) = far_skirt(side, built.far.positions.len() as u32, ends);
+                indices.extend(skirt.into_iter().map(|index| index + base));
+                for top in hung {
+                    let top = top as usize;
+                    let [x, y, z] = built.far.positions[top];
+                    vertices.push(Vector3::new(x, y - skirt_depth, z) + offset);
+                    let [x, y, z] = built.far.normals[top];
+                    normals.push(Vector3::new(x, y, z));
+                    if let Some(&colour) = built.colours.get(top) {
+                        colours.push(colour);
+                    }
+                    if let Some(&[y, nx, ny, nz]) = built.coarser.get(top) {
+                        coarser.extend([y - skirt_depth, nx, ny, nz]);
+                    }
+                }
+            }
             let (at_x, at_y) = (
                 (chunk.x - first.x) as u32 * (side - 1),
                 (chunk.y - first.y) as u32 * (side - 1),
@@ -4871,16 +5027,15 @@ impl WaveForgeStages {
         }
         let coloured = colours.len() == vertices.len();
         // The group's own copy of the ground material.
-        let copy = match (&self.far_look, &self.palette) {
+        let copy = match (&level.look, &self.palette) {
             (Some(look), Some((_, template)))
                 if members.iter().all(|(_, built)| !built.grid.is_empty()) =>
             {
                 let cell = self.cell_size;
-                let steps = (side - 1) / scale as u32;
                 let spacing = Vector2::new(
                     self.chunk_cells.x.max(1) as f32 * cell.x,
                     self.chunk_cells.y.max(1) as f32 * cell.z,
-                ) / steps as f32;
+                ) * (scale as f32 / (side - 1) as f32);
                 let first_vertex = Vector2::new(0.5 * cell.x, 0.5 * cell.z) / spacing;
                 let coarseness = spacing.x / cell.x;
                 let mut copy = far_material(
@@ -4892,7 +5047,22 @@ impl WaveForgeStages {
                     first_vertex,
                     coarseness,
                 );
-                if !self.far_ground_cavity_stage.is_empty() {
+                if let Some([from, to]) = level.morph {
+                    copy.set_shader_parameter(
+                        "wave_forge_morph",
+                        &Vector2::new(from, to).to_variant(),
+                    );
+                    copy.set_shader_parameter(
+                        "wave_forge_span",
+                        &Vector2::new(
+                            self.chunk_cells.x.max(1) as f32 * cell.x,
+                            self.chunk_cells.y.max(1) as f32 * cell.z,
+                        )
+                        .to_variant(),
+                    );
+                    copy.set_shader_parameter("wave_forge_focus", &self.followed_at.to_variant());
+                }
+                if !level.cavity.is_empty() {
                     copy.set_shader_parameter(
                         "wave_forge_channels",
                         &far_channels(&cavity, group_side).to_variant(),
@@ -4910,7 +5080,11 @@ impl WaveForgeStages {
         if coloured {
             arrays.set(ArrayType::COLOR.ord() as usize, &colours.to_variant());
         }
-        add_levelled_surface(rid, &mut arrays, &indices, &[]);
+        let moves = coarser.len() == 4 * vertices.len();
+        if moves {
+            arrays.set(ArrayType::CUSTOM0.ord() as usize, &coarser.to_variant());
+        }
+        add_far_surface(rid, &mut arrays, &indices, moves);
         let material = match (&copy, &self.ground_material, coloured) {
             (Some(copy), _, _) => Some(copy.get_rid()),
             (None, Some(material), _) => Some(material.get_rid()),
@@ -4925,8 +5099,11 @@ impl WaveForgeStages {
         }
         let instance = rendering.instance_create2(rid, scenario);
         rendering.instance_set_transform(instance, Transform3D::new(Basis::IDENTITY, origin));
+        if let (true, Some(bounds)) = (moves, bounds) {
+            rendering.instance_set_custom_aabb(instance, bounds);
+        }
         Gi::Static.apply(instance);
-        self.far_grounds.insert(
+        level.grounds.insert(
             group,
             FarDrawn {
                 mesh: rid,
@@ -5629,13 +5806,11 @@ impl WaveForgeStages {
             };
             // As wide as the view or the far ground, whichever reaches further, in chunks of the
             // lattice, and a chunk more on each side so its edge is never in it.
-            let far_reach = if self.far_ground_stage.is_empty() {
-                0
-            } else {
-                self.target_radii
-                    .get(&StringName::from(&self.far_ground_stage))
-                    .unwrap_or(0)
-            };
+            let far_reach = std::iter::once(&self.far_ground_stage)
+                .chain(self.far_ground_coarser_stages.as_slice())
+                .filter_map(|stage| self.target_radii.get(&StringName::from(stage)))
+                .max()
+                .unwrap_or(0);
             let reach = self.view_radius.max(0).max(far_reach);
             let side = (2 * reach + 3) as f32 * size[0].max(size[1]);
             // With a water stage the chunks with ground draw their own water, the sea's level
@@ -5836,6 +6011,7 @@ impl WaveForgeStages {
                 ));
             }
         }
+        self.far_level_problems(pack, &mut problems);
         for (stage, _) in self.curve_decals.iter_shared() {
             let curves = matches!(
                 pack.kind(&stage.to_string()),
@@ -5949,11 +6125,158 @@ impl WaveForgeStages {
         }
     }
 
-    /// The colour of each category of `far_ground_material_stage`, by index: the colour
+    /// The stages of the far ground's levels, finest first: each one's height, colouring and shading
+    /// stage, empty for none.
+    fn far_stages(&self) -> Vec<[String; 3]> {
+        if self.far_ground_stage.is_empty() {
+            return Vec::new();
+        }
+        let first = [
+            &self.far_ground_stage,
+            &self.far_ground_material_stage,
+            &self.far_ground_cavity_stage,
+        ]
+        .map(ToString::to_string);
+        let coarser = self
+            .far_ground_coarser_stages
+            .as_slice()
+            .iter()
+            .zip(self.far_ground_coarser_material_stages.as_slice())
+            .map(|(stage, material)| [stage.to_string(), material.to_string(), String::new()]);
+        std::iter::once(first).chain(coarser).collect()
+    }
+
+    /// The far ground's levels as `pack` and `target_radii` give them, or why they do not fit
+    /// together.
+    fn far_reaches(&self, pack: &Pack) -> Result<Vec<FarLevel>, String> {
+        let stages: Vec<(u32, u32)> = self
+            .far_stages()
+            .iter()
+            .filter_map(|[stage, ..]| {
+                let radius = self
+                    .target_radii
+                    .get(&StringName::from(stage.as_str()))
+                    .unwrap_or(self.view_radius);
+                Some((pack.scale(stage)?, radius.max(0) as u32))
+            })
+            .collect();
+        far_levels(&stages)
+    }
+
+    /// The far ground's levels, with nothing built.
+    fn far_layers(&self, pack: &Pack) -> Result<Vec<FarLayer>, String> {
+        let levels = self.far_reaches(pack)?;
+        // Ground built near the player stays drawn as long as its field is there.
+        let kept = self.target_radii.get(&StringName::from(&self.ground_stage));
+        let near = kept.unwrap_or(0).max(self.view_radius).max(0);
+        let morphs = far_morphs(near as u32, &levels);
+        self.far_stages()
+            .into_iter()
+            .zip(levels)
+            .enumerate()
+            .map(|(index, ([stage, material, cavity], level))| {
+                let colours = self.far_category_colours(pack, &material);
+                // With a ground material, the far ground is drawn with copies of it, so its
+                // colours, borders and rock match the near ground's where they meet.
+                let look = if self.palette.is_some() && !colours.is_empty() {
+                    Some(self.far_look(pack, &material, &colours)?)
+                } else {
+                    None
+                };
+                Ok(FarLayer {
+                    stage,
+                    material,
+                    cavity,
+                    level,
+                    morph: morphs.get(index).copied(),
+                    colours,
+                    look,
+                    due: BTreeSet::new(),
+                    redraw: BTreeSet::new(),
+                    built: HashMap::new(),
+                    wanted: BTreeSet::new(),
+                    shown: BTreeSet::new(),
+                    grounds: HashMap::new(),
+                })
+            })
+            .collect()
+    }
+
+    /// Adds to `problems` what keeps the far ground's coarser levels from being drawn.
+    fn far_level_problems(&self, pack: &Pack, problems: &mut Vec<String>) {
+        let (stages, materials) = (
+            self.far_ground_coarser_stages.as_slice(),
+            self.far_ground_coarser_material_stages.as_slice(),
+        );
+        if stages.is_empty() && materials.is_empty() {
+            return;
+        }
+        if self.ground_material_stage.is_empty() || self.far_ground_material_stage.is_empty() {
+            problems.push(
+                "far_ground_coarser_stages needs ground_material_stage and far_ground_material_stage, whose material moves each level onto the next"
+                    .to_owned(),
+            );
+        }
+        if stages.len() != materials.len() {
+            problems.push(format!(
+                "far_ground_coarser_stages names {} stages and far_ground_coarser_material_stages {}: each level needs one of either",
+                stages.len(),
+                materials.len()
+            ));
+        }
+        let before = problems.len();
+        let radius = |stage: &GString| self.target_radii.get(&StringName::from(stage));
+        for (setting, names) in [
+            ("far_ground_coarser_stages", stages),
+            ("far_ground_coarser_material_stages", materials),
+        ] {
+            for (index, value) in names.iter().enumerate() {
+                let stage = value.to_string();
+                let height = stages.get(index).map(ToString::to_string);
+                let fits = if setting == "far_ground_coarser_stages" {
+                    matches!(pack.kind(&stage), Some(StageKind::Field(_)))
+                } else {
+                    matches!(pack.kind(&stage), Some(StageKind::Rules { .. }))
+                        && height.is_some_and(|height| pack.scale(&height) == pack.scale(&stage))
+                };
+                if !fits {
+                    let kind = if setting == "far_ground_coarser_stages" {
+                        "field stage of the pack"
+                    } else {
+                        "Rules stage of the pack at its level's scale"
+                    };
+                    problems.push(format!("{setting} {stage:?} is no {kind}"));
+                } else if !self.targets.as_slice().contains(value) {
+                    problems.push(format!("{setting} {stage:?} is no target"));
+                } else if radius(value) != stages.get(index).and_then(radius) {
+                    problems.push(format!(
+                        "{setting} {stage:?} needs its level's radius in target_radii"
+                    ));
+                }
+            }
+        }
+        if problems.len() > before {
+            return;
+        }
+        match self.far_reaches(pack) {
+            Err(error) => problems.push(format!("far_ground_coarser_stages: {error}")),
+            Ok(levels) => {
+                let nearest = self.view_radius.max(0) as u32 + 2;
+                if let Some(first) = levels.first().filter(|first| first.reach < nearest) {
+                    problems.push(format!(
+                        "far_ground_stage has to reach past the near ground before the next level takes over: its radius in target_radii has to be {} more",
+                        nearest - first.reach
+                    ));
+                }
+            }
+        }
+    }
+
+    /// The colour of each category of the far material stage `stage`, by index: the colour
     /// `ground_palette` gives the category of `ground_material_stage` of the same name, or a colour
-    /// of its own. Empty without a far ground material stage.
-    fn far_category_colours(&self, pack: &Pack) -> Vec<Color> {
-        self.far_category_near(pack)
+    /// of its own. Empty without a stage.
+    fn far_category_colours(&self, pack: &Pack, stage: &str) -> Vec<Color> {
+        self.far_category_near(pack, stage)
             .into_iter()
             .enumerate()
             .map(|(index, near)| match near {
@@ -5963,11 +6286,10 @@ impl WaveForgeStages {
             .collect()
     }
 
-    /// For each category of `far_ground_material_stage`, by index, the category of
-    /// `ground_material_stage` of the same name, if it has one. Empty without a far ground material
-    /// stage.
-    fn far_category_near(&self, pack: &Pack) -> Vec<Option<usize>> {
-        let Some(far) = pack.kind(&self.far_ground_material_stage.to_string()) else {
+    /// For each category of the far material stage `stage`, by index, the category of
+    /// `ground_material_stage` of the same name, if it has one. Empty without a stage.
+    fn far_category_near(&self, pack: &Pack, stage: &str) -> Vec<Option<usize>> {
+        let Some(far) = pack.kind(stage) else {
             return Vec::new();
         };
         let near: Vec<&str> = pack
@@ -5980,15 +6302,15 @@ impl WaveForgeStages {
             .collect()
     }
 
-    /// What the far ground's materials are copied from when the near ground is drawn with a ground
-    /// material: the far categories' palette, ramps and reliefs, each that of the near category of
-    /// the same name.
-    fn far_look(&self, pack: &Pack) -> Result<FarLook, String> {
-        let near = self.far_category_near(pack);
+    /// What the materials of the far ground `stage` colours, its categories in `colours`, are copied
+    /// from when the near ground is drawn with a ground material: the far categories' palette, ramps
+    /// and reliefs, each that of the near category of the same name.
+    fn far_look(&self, pack: &Pack, stage: &str, colours: &[Color]) -> Result<FarLook, String> {
+        let near = self.far_category_near(pack, stage);
         let near_of = |index: usize| near.get(index).copied().flatten();
         Ok(FarLook {
             palette: palette_texture(|index| {
-                self.far_colours
+                colours
                     .get(index)
                     .copied()
                     .unwrap_or_else(|| palette_colour(&PackedColorArray::new(), index))
@@ -6215,13 +6537,17 @@ impl WaveForgeStages {
             rendering.free_rid(instance);
             rendering.free_rid(multimesh);
         }
-        self.far_due.clear();
-        self.far_redraw.clear();
-        for (_, FarDrawn { mesh, instance, .. }) in self.far_grounds.drain() {
-            rendering.free_rid(instance);
-            rendering.free_rid(mesh);
+        for level in &mut self.far_levels {
+            level.due.clear();
+            level.redraw.clear();
+            for (_, FarDrawn { mesh, instance, .. }) in level.grounds.drain() {
+                rendering.free_rid(instance);
+                rendering.free_rid(mesh);
+            }
+            level.built.clear();
+            level.wanted.clear();
+            level.shown.clear();
         }
-        self.far_built.clear();
         for (_, (_, mesh, instance)) in self.grounds.drain() {
             rendering.free_rid(instance);
             rendering.free_rid(mesh);
@@ -6252,6 +6578,7 @@ struct StartedWith {
     chunk_cells: Vector3i,
     cell_size: Vector3,
     stages: [GString; 8],
+    coarser: [PackedStringArray; 2],
 }
 
 impl StartedWith {
@@ -6268,6 +6595,10 @@ impl StartedWith {
                 node.volume_stage.clone(),
                 node.fluid_stage.clone(),
                 node.grass_stage.clone(),
+            ],
+            coarser: [
+                node.far_ground_coarser_stages.clone(),
+                node.far_ground_coarser_material_stages.clone(),
             ],
         }
     }
@@ -6790,8 +7121,6 @@ fn placement_items(placing: &Placing, stage: &str, chunk: ChunkCoord) -> Option<
     };
     Some(items)
 }
-/// A coarse chunk's far ground as it is drawn: its `RenderingServer` mesh and instance, and its
-/// vertices and their colours for `far_ground_surface`.
 /// A group of coarse chunks' far ground as drawn.
 struct FarDrawn {
     mesh: Rid,
@@ -6809,7 +7138,77 @@ struct FarBuilt {
     grid: Vec<u8>,
     /// The cavity of each vertex of its grid from `far_ground_cavity_stage`, empty without one.
     cavity: Vec<f32>,
+    /// The height and normal the next level has at each vertex, empty for the last level.
+    coarser: Vec<[f32; 4]>,
     side: u32,
+}
+
+/// One level of the far ground: its stages, how far it is drawn, and what is built and drawn of it.
+struct FarLayer {
+    stage: String,
+    /// The Rules stage colouring it and the field stage shading it, empty for none.
+    material: String,
+    cavity: String,
+    level: FarLevel,
+    /// Between which distances from the followed position, in lattice chunks, its vertices move
+    /// onto the next level; none for the last.
+    morph: Option<[f32; 2]>,
+    /// The colour of each category of `material`, by index, from `ground_palette`.
+    colours: Vec<Color>,
+    /// The categories' palette, ramps and reliefs, with a ground material stage.
+    look: Option<FarLook>,
+    /// Chunks whose far ground may have to be built again: a field around them arrived, or near
+    /// ground came or went on or beside them.
+    due: BTreeSet<ChunkCoord>,
+    /// Groups whose mesh has to be drawn again, which a frame draws within
+    /// [`FAR_GROUNDS_BUDGET_MS`], nearest the followed position first.
+    redraw: BTreeSet<ChunkCoord>,
+    /// Each chunk's far ground as built, with what colours it; drawn by its group.
+    built: HashMap<ChunkCoord, FarBuilt>,
+    /// The built chunks to draw from the followed position: all of them, unless another level is
+    /// drawn over some.
+    wanted: BTreeSet<ChunkCoord>,
+    /// The chunks its groups' meshes hold.
+    shown: BTreeSet<ChunkCoord>,
+    /// Each group of [`FAR_GROUP`] by [`FAR_GROUP`] chunks with far ground drawn, by the group's
+    /// coordinates: one mesh and one material for all of them.
+    grounds: HashMap<ChunkCoord, FarDrawn>,
+}
+
+impl FarLayer {
+    /// Moves its vertices onto the next level by their distance from `position`.
+    fn follow(&mut self, position: Vector2) {
+        if self.morph.is_none() {
+            return;
+        }
+        for drawn in self.grounds.values_mut() {
+            if let Some(material) = &mut drawn.material {
+                material.set_shader_parameter("wave_forge_focus", &position.to_variant());
+            }
+        }
+    }
+
+    /// Whether a chunk's mesh has nothing left to wait for but being drawn.
+    fn has_geometry(&self, chunk: ChunkCoord) -> bool {
+        self.built
+            .get(&chunk)
+            .is_some_and(|built| !built.far.indices.is_empty())
+    }
+}
+
+/// `chunk` and the eight chunks around it.
+fn ring(chunk: ChunkCoord) -> impl Iterator<Item = ChunkCoord> {
+    (-1..=1)
+        .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
+        .map(move |(dx, dy)| ChunkCoord::new(chunk.x + dx, chunk.y + dy, 0))
+}
+
+/// How many lattice chunks lie from `focus` to the first corner of `block`, `scale` of them wide,
+/// along the farther axis.
+fn lattice_distance(focus: ChunkCoord, block: ChunkCoord, scale: i32) -> u32 {
+    (block.x * scale - focus.x)
+        .unsigned_abs()
+        .max((block.y * scale - focus.y).unsigned_abs())
 }
 
 /// The group of [`FAR_GROUP`] by [`FAR_GROUP`] coarse chunks `chunk` is drawn with.
