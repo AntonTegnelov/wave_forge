@@ -653,6 +653,49 @@ fn survey_mountains(runtime: &mut Runtime, pack: &Pack, values: [(&str, f32); 3]
     }
 }
 
+/// The rivers and the ice of a region leave its border as it was, so ground that rose there would
+/// stand unworn in a straight line.
+#[test]
+fn no_massif_stands_on_the_border_between_two_regions() {
+    let pack = preset("mountains");
+    // Four regions of 16 chunks of the world map meet at the origin, whose chunks span 8 of the
+    // lattice's.
+    let crossing: Vec<(ChunkCoord, bool)> = (-16..16)
+        .flat_map(|along| [(0, along, true), (along, 0, false)])
+        .map(|(x, y, on_x)| (ChunkCoord::new(x, y, 0), on_x))
+        .collect();
+    let focus: Vec<FocusPoint> = crossing
+        .iter()
+        .map(|&(at, _)| FocusPoint::new(ChunkCoord::new(at.x * 8, at.y * 8, 0), 0))
+        .collect();
+    for seed in [1, 2, 3] {
+        let mut runtime = Runtime::new(Arc::clone(&pack), seed, SIZE);
+        runtime
+            .set_params(&BTreeMap::from([("peaks".to_owned(), 1.0)]))
+            .expect("a value in range");
+
+        runtime
+            .request(&focus, &["far_height"])
+            .expect("the stages");
+        runtime.run_until_idle().expect("the stages run");
+
+        for &(chunk, on_x) in &crossing {
+            let field = runtime.field("far_height", chunk).expect("generated");
+            for k in 0..SIZE[0] {
+                let height = if on_x {
+                    field.get(0, k)
+                } else {
+                    field.get(k, 0)
+                };
+                assert!(
+                    height < 10.0,
+                    "{height} cells high on a border, in {chunk:?} with seed {seed}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn every_value_in_the_mountains_ranges_gives_a_sound_world_and_makes_more_of_its_own() {
     let pack = preset("mountains");

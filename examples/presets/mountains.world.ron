@@ -24,14 +24,16 @@
     },
     stages: [
         // The land is shaped over a world map of 8 by 8 cells a column, in regions of 1 024 cells:
-        // how far a column lies from its region's edge, where the rivers leave it, moved about by
-        // noise so the lowland between the massifs winds and widens.
+        // how far a column lies from its region's edge, where the rivers leave it.
+        (name: "inside", scale: 8, kind: Field(Min(
+            Sub(Constant(512.0), Abs(Sub(Sub(X, Mul(Constant(1024.0), Floor(Mul(X, Constant(0.0009765625))))), Constant(512.0)))),
+            Sub(Constant(512.0), Abs(Sub(Sub(Y, Mul(Constant(1024.0), Floor(Mul(Y, Constant(0.0009765625))))), Constant(512.0)))),
+        ))),
+        // The massifs stand off the edge by a distance noise moves about, so the lowland between
+        // them winds and widens; the edge itself stays low, since neither rivers nor ice wear it.
         (name: "inland", scale: 8, kind: Field(Smoothstep(20.0, 300.0, Add(
-            Min(
-                Sub(Constant(512.0), Abs(Sub(Sub(X, Mul(Constant(1024.0), Floor(Mul(X, Constant(0.0009765625))))), Constant(512.0)))),
-                Sub(Constant(512.0), Abs(Sub(Sub(Y, Mul(Constant(1024.0), Floor(Mul(Y, Constant(0.0009765625))))), Constant(512.0)))),
-            ),
-            Mul(FastNoise("footprint"), Constant(120.0)),
+            Input("inside"),
+            Mul(Mul(FastNoise("footprint"), Constant(120.0)), Smoothstep(0.0, 200.0, Input("inside"))),
         )))),
         // What the ground would rise to if no river wore it, from a level lowland, so the ground
         // meets each region's edge without a step. A massif stands as tall as the broadest noise has it.

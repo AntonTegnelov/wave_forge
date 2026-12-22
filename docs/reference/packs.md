@@ -172,7 +172,11 @@ The presets in `examples/presets`, each with three parameters:
 - `city.world.ron`: a city of the city module set (`examples/city.ron`) solved on a levelled site
   beside the world's centre, the same place whatever the seed, in rolling countryside with woods,
   whose `density` runs from parks with no building to every block built, whose `hills` run from
-  gentle swells to steep hills, and whose `trees` run from open country to thick woods.
+  gentle swells to steep hills, and whose `trees` run from open country to thick woods;
+- `mountains.world.ron`: massifs worn by rivers and then by ice, with lakes in the mouths of their
+  troughs and lowland winding between them, whose `peaks` run from hills to tall ranges, whose `ice`
+  runs from valleys only rivers cut to deep troughs and cirques, and whose `forest` runs from open
+  meadow to woods over all the low ground.
 
 Each preset with a ground, every one but the cave, also has a coarse `far_height`, its ground's
 height formula over a world map, and a `far_surface` of its ground's categories, for a far ground

@@ -547,7 +547,7 @@ under the key `wave_forge`, on the right by default:
   placing it on that category, standing on `ground_stage`, at least 2 cells apart and off steep
   ground, named after the scene (a number added if taken), bound to the scene in `scenes` and
   added to `targets`, as one undo action that makes the node's pack a stack if it was a file and
-  starts a preview again (`rule_drop.gd`, N3). The hills, islands and city bind their trees,
+  starts a preview again (`rule_drop.gd`, N3). The hills, islands, mountains and city bind their trees,
   undergrowth and rocks to the plugin's nature kit, several variants a kind
   ([Scenes](#scenes)): `pine` and `broadleaf` trees of five variants each, `bush` of two, `fern` of
   three and `rock` of three, a curated subset of Quaternius's Stylized Nature MegaKit (CC0,
@@ -569,7 +569,7 @@ level. The small city binds
   and a lone-mesh scene per module, written from its models by `tools/make_city_kit.gd`), so its
   city is drawn and collided with no code ([Scenes](#scenes)). Every preset but the cave draws a far
 ground from its pack's `far_height` and `far_surface` out to about 1 km beyond the view, so its
-horizon is terrain, and the islands' and archipelago's sea reaches as far. The presets' colours are
+horizon is terrain, and the islands' and archipelago's sea and the mountains' lakes reach as far. The presets' colours are
 measured ground's ([terrain-look.md](../research/terrain-look.md#measured-albedo)); they darken
 their hollows through a cavity channel, wet their shores and tint covered ground toward the grass.
 The hills' and islands' meadows dry toward a measured dry grass up the hills and on slopes, and
