@@ -1,7 +1,8 @@
 ## Scatters trees far out and checks that few MultiMeshes draw every one of them.
 ##
 ## Run by `../verify.sh`. The pack (`blocks.world.ron`) scatters trees on level ground, kept 20
-## chunks out, where a stage is drawn in blocks of chunks. At each of three stops the MultiMeshes
+## chunks out, where a stage is drawn in blocks of chunks, and at the last of four stops, its radius
+## raised on the running node, 28. At each the MultiMeshes
 ## hold as many trees as the stage has points in reach, no more and no fewer, in at most as many
 ## draws as blocks touch the reach. With a real renderer, seen from above, the trees also shrink
 ## into the ground before the stage ends: they cover less than half as much in the middle of the
@@ -10,13 +11,11 @@
 extends SceneTree
 
 const CELLS := 8
-const RADIUS := 20
-const REACH := float(CELLS * RADIUS)
 const TIMEOUT_S := 50.0
 ## The followed cell at each stop: a start, a step within its blocks, and a jump over most of them.
-const STOPS: Array[Vector2] = [Vector2(4, 4), Vector2(28, 4), Vector2(-150, 90)]
-## Blocks of 8 chunks that 41 chunks can touch along an axis.
-const MOST_BLOCKS := 6
+const STOPS: Array[Vector2] = [Vector2(4, 4), Vector2(28, 4), Vector2(-150, 90), Vector2(-130, 90)]
+## The trees' radius in chunks at each stop: the last is changed on the running node.
+const RADII := [20, 20, 20, 28]
 
 var world: Node
 var camera: Camera3D
@@ -28,8 +27,6 @@ func _initialize() -> void:
 	world = ClassDB.instantiate("WaveForgeStages")
 	world.pack_file = "res://blocks.world.ron"
 	world.targets = PackedStringArray(["trees"])
-	var radii: Dictionary[StringName, int] = {&"trees": RADIUS}
-	world.target_radii = radii
 	world.chunk_cells = Vector3i(CELLS, CELLS, CELLS)
 	world.view_radius = 1
 	world.collider_radius = -1
@@ -38,7 +35,6 @@ func _initialize() -> void:
 	root.add_child(world)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = REACH * 2.5
 	camera.far = 200.0
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -47,6 +43,8 @@ func _initialize() -> void:
 	environment.ambient_light_color = Color.WHITE
 	camera.environment = environment
 	root.add_child(camera)
+	var first: Dictionary[StringName, int] = {&"trees": RADII[0]}
+	world.target_radii = first
 	if not world.start():
 		_fail("the stages did not start")
 		return
@@ -71,6 +69,9 @@ func _tree() -> PackedScene:
 
 func _go() -> void:
 	var at := STOPS[stop]
+	var radii: Dictionary[StringName, int] = {&"trees": RADII[stop]}
+	world.target_radii = radii
+	camera.size = CELLS * RADII[stop] * 2.5
 	world.follow(Vector3(at.x, 0, at.y))
 	camera.look_at_from_position(Vector3(at.x, 100, at.y), Vector3(at.x, 0, at.y), Vector3.FORWARD)
 	settled = 0
@@ -80,8 +81,9 @@ func _go() -> void:
 func _points() -> int:
 	var centre := Vector2i((STOPS[stop] / CELLS).floor())
 	var count := 0
-	for y in range(-RADIUS, RADIUS + 1):
-		for x in range(-RADIUS, RADIUS + 1):
+	var radius: int = RADII[stop]
+	for y in range(-radius, radius + 1):
+		for x in range(-radius, radius + 1):
 			var sets: Array = world.point_sets("trees", Vector3i(centre.x + x, centre.y + y, 0))
 			if sets.is_empty():
 				return -1
@@ -106,7 +108,9 @@ func _process(_delta: float) -> bool:
 			return false
 		_fail("%d trees drawn for %d points at stop %d" % [stats["placed_instances"], points, stop])
 		return true
-	if points == 0 or stats["placed_draws"] > MOST_BLOCKS * MOST_BLOCKS:
+	# The most blocks of 8 chunks that the chunks in reach touch along an axis.
+	var across := ceili((2 * RADII[stop] + 1) / 8.0) + 1
+	if points == 0 or stats["placed_draws"] > across * across:
 		_fail("%d trees in %d draws" % [points, stats["placed_draws"]])
 		return true
 	if DisplayServer.get_name() != "headless" and not _shrinks():

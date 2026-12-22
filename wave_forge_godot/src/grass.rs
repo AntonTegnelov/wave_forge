@@ -425,28 +425,17 @@ impl Drop for Grass {
     }
 }
 
-/// Registers the global parameters the reference shaders read, unless the project's settings declare
-/// them: the wind, blowing along +x gently, and the followed position on the ground plane, which
-/// plants shrink with their distance from. The extension calls it once, as it loads.
-pub(crate) fn ensure_globals() {
-    use godot::classes::rendering_server::GlobalShaderParameterType;
-    let settings = godot::classes::ProjectSettings::singleton();
-    for (name, kind, value) in [
-        (
-            "wave_forge_wind",
-            GlobalShaderParameterType::VEC4,
-            Vector4::new(1.0, 0.0, 0.15, 1.5).to_variant(),
-        ),
-        (
-            "wave_forge_followed",
-            GlobalShaderParameterType::VEC2,
-            Vector2::ZERO.to_variant(),
-        ),
-    ] {
-        if !settings.has_setting(&format!("shader_globals/{name}")) {
-            RenderingServer::singleton().global_shader_parameter_add(name, kind, &value);
-        }
+/// Registers the global wind parameter the grass and vegetation shaders read, blowing along +x
+/// gently, unless the project's settings declare it. The extension calls it once, as it loads.
+pub(crate) fn ensure_wind() {
+    if godot::classes::ProjectSettings::singleton().has_setting("shader_globals/wave_forge_wind") {
+        return;
     }
+    RenderingServer::singleton().global_shader_parameter_add(
+        "wave_forge_wind",
+        godot::classes::rendering_server::GlobalShaderParameterType::VEC4,
+        &Vector4::new(1.0, 0.0, 0.15, 1.5).to_variant(),
+    );
 }
 
 #[cfg(test)]

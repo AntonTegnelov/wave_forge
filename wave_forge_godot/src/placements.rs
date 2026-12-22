@@ -16,7 +16,7 @@ use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::rendering_server::MultimeshTransformFormat;
 use godot::classes::{
     DisplayServer, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node, Node3D,
-    PackedScene, RenderingServer, ResourceLoader,
+    PackedScene, RenderingServer, ResourceLoader, ShaderMaterial,
 };
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -40,6 +40,11 @@ const BLOCK: i32 = 8;
 /// vanishes at once where its chunk arrives or goes.
 const SHRINKS_FROM: f32 = 0.75;
 
+/// The uniforms by which a shader shrinks a plant: the two distances, and the position along x and z
+/// they are measured from.
+const SHRINKS: &str = "wave_forge_shrinks";
+const FOCUS: &str = "wave_forge_focus";
+
 /// The floats of an instance in a MultiMesh's buffer: its transform, a colour and custom data.
 const INSTANCE_FLOATS: usize = 20;
 
@@ -47,7 +52,7 @@ const INSTANCE_FLOATS: usize = 20;
 enum Binding {
     /// A scene still loading on Godot's loader threads, by its path.
     Loading(GString),
-    /// A lone mesh, drawn as a MultiMesh per chunk.
+    /// A lone mesh, drawn as a MultiMesh per chunk or block of them.
     Mesh(Gd<Mesh>),
     /// A scene that cannot be placed, and why: it failed to load, or its root is not a `Node3D`.
     /// Reported once; its kind places nothing.
@@ -96,6 +101,14 @@ type Drawn = (Rid, Rid, usize);
 /// A kind and the index of one of its bound scenes.
 type Bound = (String, usize);
 
+/// A kind's mesh as a stage draws it: with copies of the materials that shrink with the distance
+/// from the followed position, which hold that position and this stage's reach, or the kind's own
+/// mesh if none does.
+struct Plant {
+    mesh: Gd<Mesh>,
+    shrinking: Vec<Gd<ShaderMaterial>>,
+}
+
 /// Every kind's bindings, one per variant, the chunks waiting to be placed, what each placed, and
 /// the nodes of pooled scenes waiting outside the tree to be placed again, by kind and variant. A
 /// pool only holds nodes that were placed at once before, so it never outgrows the most its
@@ -109,9 +122,13 @@ pub(crate) struct Placements {
     /// blocks a chunk of changed since they were made.
     blocks: HashMap<(String, ChunkCoord), Vec<Drawn>>,
     stale: BTreeSet<(String, ChunkCoord)>,
-    /// How many chunks from the followed one each stage reaches, and a chunk's width in world units.
+    /// What each stage's kinds are drawn with, once drawn.
+    plants: HashMap<(String, Bound), Plant>,
+    /// How many chunks from the followed one each stage reaches, a chunk's width in world units, and
+    /// the followed position on the ground plane.
     reaches: HashMap<String, i32>,
     chunk_width: f32,
+    followed: Vector2,
     pools: HashMap<Bound, Vec<Gd<Node3D>>>,
 }
 
@@ -123,17 +140,13 @@ pub(crate) type Spawned = (Gd<Node3D>, ChunkCoord, i64);
 
 impl Placements {
     /// The bindings of `scenes`, kind to a `PackedScene` or a path to one, or to an array of
-    /// them, its variants, whose loading starts on Godot's loader threads. `reaches` is how many
-    /// chunks from the followed one each stage is generated.
+    /// them, its variants, whose loading starts on Godot's loader threads, on chunks `chunk_width`
+    /// world units wide.
     ///
     /// # Errors
     /// Naming the kind whose value is none of these or an empty array, or whose path cannot be
     /// loaded.
-    pub(crate) fn new(
-        scenes: &VarDictionary,
-        reaches: HashMap<String, i32>,
-        chunk_width: f32,
-    ) -> Result<Self, String> {
+    pub(crate) fn new(scenes: &VarDictionary, chunk_width: f32) -> Result<Self, String> {
         let mut bindings = BTreeMap::new();
         for (kind, value) in scenes.iter_shared() {
             let kind = kind.to::<GString>().to_string();
@@ -152,7 +165,6 @@ impl Placements {
         }
         Ok(Self {
             bindings,
-            reaches,
             chunk_width,
             ..Self::default()
         })
@@ -206,18 +218,65 @@ impl Placements {
         }
     }
 
-    /// How many chunks wide the blocks are that `stage` is drawn in.
-    fn block_width(&self, stage: &str) -> i32 {
-        if self.reaches[stage] >= BLOCKED_FROM {
-            BLOCK
-        } else {
-            1
+    /// Takes how many chunks from the followed one each stage reaches, which plants shrink short of
+    /// and blocks are as wide as.
+    pub(crate) fn set_reaches(&mut self, mut reaches: HashMap<String, i32>) {
+        // A stage nothing asks for any more keeps its reach until its chunks are dropped.
+        for (stage, &reach) in &self.reaches {
+            reaches.entry(stage.clone()).or_insert(reach);
+        }
+        if reaches == self.reaches {
+            return;
+        }
+        let resized: BTreeSet<&String> = reaches
+            .iter()
+            .filter(|(stage, reach)| {
+                let before = self.reaches.get(*stage);
+                before.is_some_and(|&before| block_width(before) != block_width(**reach))
+            })
+            .map(|(stage, _)| stage)
+            .collect();
+        let blocks = self
+            .blocks
+            .keys()
+            .filter(|(stage, _)| resized.contains(stage));
+        for block in blocks.cloned().collect::<Vec<_>>() {
+            free_drawn(self.blocks.remove(&block).expect("just listed"));
+        }
+        self.stale.retain(|(stage, _)| !resized.contains(stage));
+        let chunks: Vec<(String, ChunkCoord)> = self
+            .placed
+            .keys()
+            .filter(|(stage, _)| resized.contains(stage))
+            .cloned()
+            .collect();
+        self.reaches = reaches;
+        for key in chunks {
+            self.stale.insert(self.block_of(&key));
+        }
+        for ((stage, _), plant) in &mut self.plants {
+            let shrinks = shrinks(self.reaches[stage], self.chunk_width);
+            for material in &mut plant.shrinking {
+                material.set_shader_parameter(SHRINKS, &shrinks.to_variant());
+            }
+        }
+    }
+
+    /// Has plants shrink with their distance from `position` on the ground plane.
+    pub(crate) fn follow(&mut self, position: Vector2) {
+        self.followed = position;
+        for material in self
+            .plants
+            .values_mut()
+            .flat_map(|plant| &mut plant.shrinking)
+        {
+            material.set_shader_parameter(FOCUS, &position.to_variant());
         }
     }
 
     /// The block a stage's chunk is drawn in, by its first chunk.
     fn block_of(&self, (stage, chunk): &(String, ChunkCoord)) -> (String, ChunkCoord) {
-        let width = self.block_width(stage);
+        let width = block_width(self.reaches[stage]);
         let first = |at: i32| at.div_euclid(width) * width;
         (
             stage.clone(),
@@ -225,62 +284,77 @@ impl Placements {
         )
     }
 
-    /// Makes the MultiMeshes of every block a chunk of changed, of all its chunks have placed.
-    fn draw_stale(&mut self, scenario: Rid) {
-        let mut rendering = RenderingServer::singleton();
-        for block in std::mem::take(&mut self.stale) {
-            for (multimesh, instance, _) in self.blocks.remove(&block).unwrap_or_default() {
-                rendering.free_rid(instance);
-                rendering.free_rid(multimesh);
-            }
-            let (stage, first) = &block;
-            let width = self.block_width(stage);
-            let mut buffers: BTreeMap<&Bound, (Gi, Vec<f32>)> = BTreeMap::new();
-            for (x, y) in (0..width).flat_map(|y| (0..width).map(move |x| (x, y))) {
+    /// The first chunk of `block` and the chunks beside it that it is drawn of.
+    fn chunks_of(&self, (stage, first): &(String, ChunkCoord)) -> Vec<(String, ChunkCoord)> {
+        let width = block_width(self.reaches[stage]);
+        (0..width)
+            .flat_map(|y| (0..width).map(move |x| (x, y)))
+            .map(|(x, y)| {
                 let chunk = ChunkCoord::new(first.x + x, first.y + y, first.z);
-                let Some(placed) = self.placed.get(&(stage.clone(), chunk)) else {
+                (stage.clone(), chunk)
+            })
+            .collect()
+    }
+
+    /// Draws again the blocks a chunk of changed: a chunk drawn alone at once, and a wider block
+    /// once none of its chunks waits to be placed, so filling it draws it once, while `within` the
+    /// frame's budget and at least one.
+    fn draw_stale(&mut self, scenario: Rid, within: impl Fn() -> bool) {
+        let mut wide = 0;
+        for block in std::mem::take(&mut self.stale) {
+            let chunks = self.chunks_of(&block);
+            if chunks.len() > 1 {
+                let waits = chunks.iter().any(|chunk| self.due.contains(chunk));
+                if waits || (wide > 0 && !within()) {
+                    self.stale.insert(block);
                     continue;
-                };
-                for (bound, part) in &placed.drawn {
-                    let gi = placed.gi.expect("a chunk that draws has its items' class");
-                    buffers
-                        .entry(bound)
-                        .or_insert_with(|| (gi, Vec::new()))
-                        .1
-                        .extend(part);
                 }
+                wide += 1;
             }
-            let reach = self.reaches[stage] as f32 * self.chunk_width;
-            let shrinks = Vector2::new(reach * SHRINKS_FROM, reach);
-            let drawn: Vec<Drawn> = buffers
-                .into_iter()
-                .map(|((kind, variant), (gi, buffer))| {
-                    let mesh = match &self.bindings[kind][*variant] {
-                        Binding::Mesh(mesh) => mesh,
-                        Binding::Nodes { proxy, .. } => {
-                            &proxy.as_ref().expect("only a scene with a mesh is drawn").0
-                        }
-                        Binding::Loading(_) | Binding::Failed(_) => {
-                            unreachable!("only a loaded scene is drawn")
-                        }
-                    };
-                    let (multimesh, instance) = multimesh(mesh, &buffer, gi, scenario);
-                    // Within a stage that reaches no chunk beyond the followed one, nothing is far
-                    // enough to shrink.
-                    if reach > 0.0 {
-                        rendering.instance_geometry_set_shader_parameter(
-                            instance,
-                            "wave_forge_shrinks",
-                            &shrinks.to_variant(),
-                        );
-                    }
-                    (multimesh, instance, buffer.len() / INSTANCE_FLOATS)
-                })
-                .collect();
+            if let Some(old) = self.blocks.remove(&block) {
+                free_drawn(old);
+            }
+            let drawn = self.draw(&block.0, &chunks, scenario);
             if !drawn.is_empty() {
                 self.blocks.insert(block, drawn);
             }
         }
+    }
+
+    /// The MultiMeshes of what `chunks` of `stage` have placed, one per kind and variant.
+    fn draw(&mut self, stage: &str, chunks: &[(String, ChunkCoord)], scenario: Rid) -> Vec<Drawn> {
+        let mut buffers: BTreeMap<Bound, (Gi, Vec<f32>)> = BTreeMap::new();
+        for placed in chunks.iter().filter_map(|chunk| self.placed.get(chunk)) {
+            for (bound, part) in &placed.drawn {
+                let gi = placed.gi.expect("a chunk that draws has its items' class");
+                let (_, buffer) = buffers
+                    .entry(bound.clone())
+                    .or_insert_with(|| (gi, Vec::new()));
+                buffer.extend(part);
+            }
+        }
+        buffers
+            .into_iter()
+            .map(|(bound, (gi, buffer))| {
+                let shrinks = shrinks(self.reaches[stage], self.chunk_width);
+                let plant = self
+                    .plants
+                    .entry((stage.to_owned(), bound))
+                    .or_insert_with_key(|(_, (kind, variant))| {
+                        let mesh = match &self.bindings[kind][*variant] {
+                            Binding::Mesh(mesh) => mesh,
+                            Binding::Nodes { proxy, .. } => {
+                                &proxy.as_ref().expect("only a scene with a mesh is drawn").0
+                            }
+                            Binding::Loading(_) | Binding::Failed(_) => {
+                                unreachable!("only a loaded scene is drawn")
+                            }
+                        };
+                        plant(mesh, shrinks, self.followed)
+                    });
+                multimesh(&plant.mesh, &buffer, gi, scenario)
+            })
+            .collect()
     }
 
     /// How many nodes and how many MultiMesh instances are placed.
@@ -303,9 +377,9 @@ impl Placements {
         self.pools.values().map(Vec::len).sum()
     }
 
-    /// Chunks waiting to be placed.
+    /// Chunks waiting to be placed and blocks waiting to be drawn with what they placed.
     pub(crate) fn pending(&self) -> usize {
-        self.due.len()
+        self.due.len() + self.stale.len()
     }
 
     /// Places due chunks, and chunks that crossed the promotion radius, nearest `focus` first,
@@ -357,6 +431,7 @@ impl Placements {
             if let Some(old) = self.placed.remove(&key) {
                 self.release(old);
             }
+            self.stale.insert(self.block_of(&key));
             // Dropped since it arrived: nothing to place.
             let Some(items) = items(&key.0, chunk) else {
                 continue;
@@ -410,10 +485,11 @@ impl Placements {
                     Binding::Loading(_) => unreachable!("placing waits for every scene to load"),
                 }
             }
-            self.stale.insert(self.block_of(&key));
             self.placed.insert(key, placed);
         }
-        self.draw_stale(scenario);
+        self.draw_stale(scenario, || {
+            started.elapsed().as_secs_f64() * 1000.0 < budget_ms
+        });
         (spawned, failed)
     }
 
@@ -483,10 +559,8 @@ impl Placements {
                     .chain(placed.pooled.into_values().flatten()),
             );
         }
-        let mut rendering = RenderingServer::singleton();
-        for (multimesh, instance, _) in self.blocks.drain().flat_map(|(_, drawn)| drawn) {
-            rendering.free_rid(instance);
-            rendering.free_rid(multimesh);
+        for (_, drawn) in self.blocks.drain() {
+            free_drawn(drawn);
         }
         for (_, pool) in self.pools.drain() {
             for node in pool {
@@ -682,16 +756,16 @@ pub(crate) fn meshes(node: &Gd<Node>, at: Transform3D) -> Vec<(Gd<Mesh>, Transfo
     found
 }
 
-/// A MultiMesh of `mesh` for every instance in `buffer`, drawn in `scenario`: the MultiMesh and its
-/// instance.
-fn multimesh(mesh: &Gd<Mesh>, buffer: &[f32], gi: Gi, scenario: Rid) -> (Rid, Rid) {
+/// A MultiMesh of `mesh` for every instance in `buffer`, drawn in `scenario`.
+fn multimesh(mesh: &Gd<Mesh>, buffer: &[f32], gi: Gi, scenario: Rid) -> Drawn {
     let mut rendering = RenderingServer::singleton();
     let multimesh = rendering.multimesh_create();
+    let count = buffer.len() / INSTANCE_FLOATS;
     rendering.multimesh_set_mesh(multimesh, mesh.get_rid());
     rendering
         .multimesh_allocate_data_ex(
             multimesh,
-            (buffer.len() / INSTANCE_FLOATS) as i32,
+            count as i32,
             MultimeshTransformFormat::TRANSFORM_3D,
         )
         .color_format(true)
@@ -700,7 +774,7 @@ fn multimesh(mesh: &Gd<Mesh>, buffer: &[f32], gi: Gi, scenario: Rid) -> (Rid, Ri
     rendering.multimesh_set_buffer(multimesh, &PackedFloat32Array::from(buffer));
     let instance = rendering.instance_create2(multimesh, scenario);
     gi.apply(instance);
-    (multimesh, instance)
+    (multimesh, instance, count)
 }
 
 /// A MultiMesh's buffer of `items`, each standing at its transform times `offset`: its transform's
@@ -720,6 +794,67 @@ fn buffer(items: &[&Item], offset: Transform3D) -> Vec<f32> {
             ]
         })
         .collect()
+}
+
+/// Frees a block's MultiMeshes.
+fn free_drawn(drawn: Vec<Drawn>) {
+    let mut rendering = RenderingServer::singleton();
+    for (multimesh, instance, _) in drawn {
+        rendering.free_rid(instance);
+        rendering.free_rid(multimesh);
+    }
+}
+
+/// How many chunks wide the blocks are that a stage reaching `reach` chunks is drawn in.
+fn block_width(reach: i32) -> i32 {
+    if reach >= BLOCKED_FROM { BLOCK } else { 1 }
+}
+
+/// The distances a plant starts to shrink at and is gone at in a stage reaching `reach` chunks:
+/// never in one that reaches no chunk beyond the followed one, where nothing is far enough.
+fn shrinks(reach: i32, chunk_width: f32) -> Vector2 {
+    if reach == 0 {
+        return Vector2::new(1e9, 2e9);
+    }
+    let reach = reach as f32 * chunk_width;
+    Vector2::new(reach * SHRINKS_FROM, reach)
+}
+
+/// `mesh` as a stage draws it: a copy, if a shader of its materials shrinks plants, whose copies of
+/// those materials do so over the distances `shrinks` from `followed`.
+fn plant(mesh: &Gd<Mesh>, shrinks: Vector2, followed: Vector2) -> Plant {
+    let materials: Vec<(i32, Gd<ShaderMaterial>)> = (0..mesh.get_surface_count())
+        .filter_map(|surface| {
+            let material = mesh.surface_get_material(surface)?;
+            let material = material.try_cast::<ShaderMaterial>().ok()?;
+            let shader = material.get_shader()?;
+            shader
+                .get_code()
+                .contains(SHRINKS)
+                .then_some((surface, material))
+        })
+        .collect();
+    if materials.is_empty() {
+        return Plant {
+            mesh: mesh.clone(),
+            shrinking: Vec::new(),
+        };
+    }
+    let mut copy = mesh.duplicate_resource();
+    let shrinking = materials
+        .into_iter()
+        .map(|(surface, material)| {
+            let mut material = material.duplicate_resource();
+            material.set_shader_parameter(SHRINKS, &shrinks.to_variant());
+            material.set_shader_parameter(FOCUS, &followed.to_variant());
+            copy.surface_set_material(surface, &material);
+            material
+        })
+        .collect();
+    Plant {
+        mesh: copy,
+        shrinking,
+    }
 }
 
 /// Frees nodes a chunk placed. One the game freed already is left alone.

@@ -768,11 +768,12 @@ made again when a chunk of it arrives or goes. `stats()` counts them as `placed_
 
 The reference vegetation shader shrinks a plant into the ground over the last quarter of its
 stage's reach, measured on the ground plane from the followed position, so none appears or vanishes
-at once and a camera high above sees the same trees as the player. It reads the followed position
-from the global shader parameter `wave_forge_followed`, registered as the wind is, and the two
-distances from `wave_forge_shrinks`, an instance uniform the node sets on each MultiMesh. A plant's
-own shader that wants it declares both and scales its vertices the same way; without them a plant
-appears and goes with its chunk.
+at once and a camera high above sees the same trees as the player. It shrinks a vertex toward its
+mesh's origin, which belongs at the plant's root. The node draws a plant whose shader has the uniform
+`wave_forge_shrinks` with copies of its mesh and that material, on which it sets the two distances and
+the followed position, `wave_forge_focus`; a material changed after a plant is first drawn does not
+change the copy. A plant's own shader that wants it declares both and scales its vertices the same
+way; without them a plant appears and goes with its chunk.
 
 **Pooling.** A scene whose root script defines `_wave_forge_reset()` is pooled. When its chunk is
 dropped or crosses the promotion radius, each of its nodes is reset by that method, while still in
