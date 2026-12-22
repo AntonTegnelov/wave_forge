@@ -1,0 +1,122 @@
+// The mountains preset (docs/product/user-stories.md, N2): massifs worn by rivers and then by
+// glaciers, with broad troughs between steep walls, cirques at their heads, snow on the summits,
+// scree at the walls' feet and pines on the low ground. Three parameters tune it: how tall the
+// peaks rise, how low the ice of its ice age reached, and how much of the low ground the woods
+// cover. Every value in their ranges gives a sound world (tests/presets.rs sweeps them).
+(
+    version: 1,
+    // The troughs' floors and the lowland's hollows below this height hold lakes.
+    water: Some((level: 0.0)),
+    params: {
+        // From high fells at 0 to tall peaks at 1.
+        "peaks": (default: 0.5, range: (0.0, 1.0)),
+        // From cirques in the summits alone at 0 to troughs through every valley at 1.
+        "ice": (default: 0.6, range: (0.0, 1.0)),
+        // From open meadow at 0 to woods over all the low ground at 1.
+        "forest": (default: 0.5, range: (0.0, 1.0)),
+    },
+    noises: {
+        "range": (noise_type: SimplexSmooth, seed: 41, frequency: 0.004, fractal_octaves: 4),
+        "footprint": (noise_type: SimplexSmooth, seed: 42, frequency: 0.0015, fractal_octaves: 3),
+        "foothills": (noise_type: SimplexSmooth, seed: 45, frequency: 0.012, fractal_octaves: 4),
+        "ground": (noise_type: SimplexSmooth, seed: 43, frequency: 0.05, fractal_octaves: 4),
+        "woods": (noise_type: Perlin, seed: 44, frequency: 0.03, fractal_octaves: 2),
+    },
+    stages: [
+        // The land is shaped over a world map of 8 by 8 cells a column, in regions of 1 024 cells:
+        // how far a column lies from its region's edge, where the rivers leave it, moved about by
+        // noise so the lowland between the massifs winds and widens.
+        (name: "inland", scale: 8, kind: Field(Smoothstep(50.0, 400.0, Add(
+            Min(
+                Sub(Constant(512.0), Abs(Sub(Sub(X, Mul(Constant(1024.0), Floor(Mul(X, Constant(0.0009765625))))), Constant(512.0)))),
+                Sub(Constant(512.0), Abs(Sub(Sub(Y, Mul(Constant(1024.0), Floor(Mul(Y, Constant(0.0009765625))))), Constant(512.0)))),
+            ),
+            Mul(FastNoise("footprint"), Constant(170.0)),
+        )))),
+        // What the ground would rise to if no river wore it, from a level lowland, so the ground
+        // meets each region's edge without a step. A massif stands as tall as the broadest noise has it.
+        (name: "rise", scale: 8, kind: Field(Add(
+            Constant(5.0),
+            Mul(Input("inland"), Mul(
+                Add(Constant(90.0), Mul(Param("peaks"), Constant(130.0))),
+                Max(Add(Constant(0.9), Add(Mul(FastNoise("footprint"), Constant(0.6)), Mul(FastNoise("range"), Constant(0.8)))), Constant(0.1)),
+            )),
+        ))),
+        (name: "drained", scale: 8, kind: Uplift(height: "rise", region: 16, wear: 4.0, source: 1600.0)),
+        // The ice's snowline stands 80 cells up; the land lifted under it by the ice amount, and let
+        // down again after, brings it as low as 40 cells.
+        (name: "lifted", scale: 8, kind: Field(Add(Input("drained"), Mul(Param("ice"), Constant(40.0))))),
+        (name: "iced", scale: 8, kind: Glacier(height: "lifted", region: 16, metres: 15.0, snowline: 80.0, depth: 5.0, width: 70.0, fade: 4)),
+        (name: "far_height", scale: 8, kind: Field(Add(
+            Sub(Input("iced"), Mul(Param("ice"), Constant(40.0))),
+            Mul(FastNoise("foothills"), Constant(4.0)),
+        ))),
+        // Near the player the ground follows the world map's, smoothed over a column of it and
+        // roughened, with gullies cut into the steeper slopes (docs/reference/packs.md, "Erode").
+        (name: "smooth", kind: Blur(input: "far_height", radius: 4)),
+        (name: "rough", kind: Field(Add(Input("smooth"), Mul(FastNoise("ground"), Constant(0.5))))),
+        (name: "eroded", kind: Erode(input: "rough", spacing: 20.0, octaves: 4, depth: 1.4, slope: 0.7, smooth: 3)),
+        // Debris shed by the walls settles below them; the walls keep their faces, so the ground is
+        // the higher of the two, and the debris how far the weathered ground stands above the
+        // eroded ground.
+        (name: "weathered", kind: Talus(height: "eroded", region: 4, slope: 0.9, passes: 30, fade: 8)),
+        (name: "height", kind: Field(Max(Input("eroded"), Input("weathered")))),
+        (name: "debris", kind: Field(Max(Sub(Input("weathered"), Input("eroded")), Constant(0.0)))),
+        (name: "steep", kind: Delta(input: "height", radius: 1)),
+        // The lakes' level where the ground dips under it.
+        (name: "water", kind: Field(Constant(0.0))),
+        // 0 to 1: where the woods lie under the forest amount, thinning with height.
+        (name: "woods", kind: Field(Add(
+            Clamp(Remap(FastNoise("woods"), (-0.6, 0.6), (0.0, 1.0)), 0.0, 1.0),
+            Smoothstep(18.0, 36.0, Input("height")),
+        ))),
+        (name: "surface", kind: Rules(rules: [
+            (category: "cliff", when: [Greater(Input("steep"), Constant(2.6))]),
+            // Snow lies on what is high and not too steep to hold it.
+            (category: "snow", when: [Greater(Input("height"), Add(Constant(70.0), Mul(FastNoise("foothills"), Constant(12.0))))]),
+            (category: "scree", when: [Greater(Input("debris"), Constant(0.25))]),
+            (category: "rock", when: [Greater(Input("steep"), Constant(1.9))]),
+            // Gravel along the lakes' shores and beds.
+            (category: "gravel", when: [Less(Input("height"), Constant(0.4))]),
+            (category: "forest_floor", when: [Less(Input("woods"), Param("forest"))]),
+            // Above the woods the grass is short and thin.
+            (category: "fell", when: [Greater(Input("height"), Add(Constant(34.0), Mul(FastNoise("foothills"), Constant(8.0))))]),
+        ], otherwise: "meadow")),
+        (name: "cover", kind: Field(Add(Mul(Is("surface", ["meadow"]), Constant(0.7)), Mul(Is("surface", ["fell"]), Constant(0.25))))),
+        // Pines through the woods, thinning toward their edge and smaller than in the lowlands.
+        (name: "thicket", kind: Field(Clamp(Mul(Sub(Param("forest"), Input("woods")), Constant(8.0)), 0.0, 1.0))),
+        (name: "trees", kind: Scatter(kind: "pine", variants: 5, height: "height", spacing: 3, apart: 3,
+            density: Some("thicket"), scale: (0.5, 1.0), stretch: (0.9, 1.2),
+            when: [Greater(Is("surface", ["forest_floor"]), Constant(0.5))])),
+        (name: "undergrowth", kind: Scatter(height: "height", spacing: 2, chance: 0.4,
+            kinds: [(kind: "bush", variants: 2), (kind: "fern", weight: 2.0, variants: 3)],
+            scale: (0.5, 1.0), block: [("trees", 1.0)],
+            when: [Greater(Is("surface", ["forest_floor"]), Constant(0.5))])),
+        // Boulders the ice left on the fells and the walls shed onto the scree.
+        (name: "rocks", kind: Scatter(kind: "rock", variants: 3, height: "height", spacing: 6,
+            chance: 0.5, scale: (0.3, 1.2), tilt: (0.0, 15.0), align: 0.6,
+            when: [Greater(Is("surface", ["scree", "fell", "gravel"]), Constant(0.5))])),
+        // How much of the sky the land within 8 coarse columns hides from each (docs/reference/packs.md,
+        // "Horizon"): the far ground's cavity, and the near ground's in its valleys, so the two
+        // darken alike where they meet.
+        (name: "far_occlusion", scale: 8, kind: Horizon(input: "far_height", reach: 8)),
+        // 0 to 1: how far a column lies below the ground around it, or how much of the sky the land
+        // hides from it, for the ground shader's cavity channel.
+        (name: "around", kind: Blur(input: "height", radius: 4)),
+        (name: "hollow", kind: Field(Max(Clamp(Mul(Sub(Input("around"), Input("height")), Constant(0.4)), 0.0, 1.0), Input("far_occlusion")))),
+        (name: "far_steep", scale: 8, kind: Delta(input: "far_height", radius: 1)),
+        (name: "far_woods", scale: 8, kind: Field(Add(
+            Clamp(Remap(FastNoise("woods"), (-0.6, 0.6), (0.0, 1.0)), 0.0, 1.0),
+            Smoothstep(18.0, 36.0, Input("far_height")),
+        ))),
+        // The far ground's materials, by the near ground's rules as far as its columns resolve them.
+        (name: "far_surface", scale: 8, kind: Rules(rules: [
+            (category: "cliff", when: [Greater(Input("far_steep"), Constant(21.0))]),
+            (category: "snow", when: [Greater(Input("far_height"), Add(Constant(70.0), Mul(FastNoise("foothills"), Constant(12.0))))]),
+            (category: "rock", when: [Greater(Input("far_steep"), Constant(15.0))]),
+            (category: "gravel", when: [Less(Input("far_height"), Constant(0.4))]),
+            (category: "forest_floor", when: [Less(Input("far_woods"), Param("forest"))]),
+            (category: "fell", when: [Greater(Input("far_height"), Add(Constant(34.0), Mul(FastNoise("foothills"), Constant(8.0))))]),
+        ], otherwise: "meadow")),
+    ],
+)

@@ -562,7 +562,7 @@ under the key `wave_forge`, on the right by default:
   archipelago bind `cactus` and `palm` to the plugin's built-in props (`addons/wave_forge/cactus.tscn`
   and `palm.tscn`, each one vertex-coloured mesh written by `tools/make_props.gd`), the cave its
   trees to the kit's as the hills do, and the presets draw the sea with
-  `addons/wave_forge/sea.tres`, or the archipelago's clearer `lagoon.tres`, both the reference water
+  `addons/wave_forge/sea.tres`, or the archipelago's and the mountains' clearer `lagoon.tres`, both the reference water
 shader, and draw their sea near the player as water by its depth through a water stage at the sea's
 level. The small city binds
   the city module set's modules to the plugin's city kit (`addons/wave_forge/city/`, the module set
@@ -578,13 +578,16 @@ stepped in rock bands that shed scree, and darken with wetness where the land dr
 flow over their far height). The islands rise from shallow shelves through a narrow beach and
 coastal plains to rough hills, gullied, their spines shedding scree, and wet where they drain as
 along their shores. The archipelago's islands are gullied, shedding scree from their crags, and the
-canyon's floors carry dry washes of gravel where the desert drains. The small city's countryside lies
+canyon's floors carry dry washes of gravel where the desert drains. The mountains are
+massifs an Uplift and a Glacier stage wear over their far height
+([packs.md](packs.md#glacier)): troughs and cirques between snowy crests, scree under their walls,
+lakes in the troughs' mouths and pines on the low ground. The small city's countryside lies
 on valley floors between gullied hills, wet where it drains, and the cave level's hills rise from
-valley floors over its caves. The hills, islands, canyon and
-small city darken their
+valley floors over its caves. The hills, islands, canyon, mountains
+and small city darken their
 valleys near and far by how much of the sky the land around hides, a Horizon stage over their far
-height given as the far ground's cavity and to the near ground's (`far_ground_cavity_stage`). The hills, islands, archipelago and small city draw their
-grass, sand, rock and forest floor with the plugin's texture sets
+height given as the far ground's cavity and to the near ground's (`far_ground_cavity_stage`). The hills, islands, archipelago, mountains and small city draw their
+grass, sand, rock, snow and forest floor with the plugin's texture sets
 ([Ground and colliders](#ground-and-colliders)), their ramps tinting them; the canyon keeps its
 colours, since no set is red rock. The node follows the current camera,
   so a game's own player, or any camera, sees the world come in around it; a player is the game's

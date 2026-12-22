@@ -1,8 +1,9 @@
 //! Presets and their parameters (docs/product/user-stories.md, N2): a pack's parameters change
 //! what reads them and nothing else, and every value in each preset's ranges gives a sound world,
 //! swept over a grid of values: at two seeds for the islands, hills and forests, the canyon desert,
-//! the archipelago and the cave level, and at one for the small city, whose city the reference
-//! solver solves, which makes each world of it slow to generate.
+//! the archipelago and the cave level, and at one for the mountains, whose rivers and ice wear a
+//! whole region at a time, and the small city, whose city the reference solver solves, which make
+//! each world of them slow to generate.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -590,6 +591,113 @@ fn wider_canyons_more_strata_and_more_cacti_each_make_more_of_theirs() {
     assert!(cacti.windows(2).all(|pair| pair[0] < pair[1]), "{cacti:?}");
 }
 
+/// What the mountains hold around the middle of one of their regions.
+struct Mountains {
+    /// The highest column, in cells.
+    summit: f32,
+    /// The mean height, in cells.
+    mean: f32,
+    trees: usize,
+}
+
+/// Generates the mountains over the middle of the region at the origin with `values` and surveys
+/// them, checking on the way that every height is finite and within the preset's reach and every
+/// tree stands on forest floor above the lakes.
+fn survey_mountains(runtime: &mut Runtime, pack: &Pack, values: [(&str, f32); 3]) -> Mountains {
+    runtime
+        .set_params(&params(values))
+        .expect("values in range");
+    let middle: Vec<ChunkCoord> = (48..64)
+        .flat_map(|y| (48..64).map(move |x| ChunkCoord::new(x, y, 0)))
+        .collect();
+    let focus: Vec<FocusPoint> = middle.iter().map(|&c| FocusPoint::new(c, 0)).collect();
+    runtime
+        .request(&focus, &["height", "surface", "trees"])
+        .expect("the stages");
+    runtime.run_until_idle().expect("the stages run");
+    let names = pack.kind("surface").expect("a surface stage").categories();
+    let floor = names
+        .iter()
+        .position(|&name| name == "forest_floor")
+        .expect("a forest floor") as u8;
+    let (mut summit, mut sum, mut columns, mut trees) = (f32::MIN, 0.0, 0, 0);
+    for &chunk in &middle {
+        for &value in &runtime.field("height", chunk).expect("generated").values {
+            assert!(
+                value.is_finite() && (-30.0..260.0).contains(&value),
+                "a height of {value}"
+            );
+            summit = summit.max(value);
+            sum += value;
+            columns += 1;
+        }
+        let surface = runtime.categories("surface", chunk).expect("generated");
+        for tree in runtime.points("trees", chunk).expect("generated") {
+            assert!(tree.position[2] > 0.0, "a tree at {:?}", tree.position);
+            let [x, y] = [tree.position[0], tree.position[1]].map(|at| at.floor() as i64);
+            let local =
+                [x - i64::from(chunk.x) * 8, y - i64::from(chunk.y) * 8].map(|at| at as u32);
+            assert_eq!(
+                surface.get(local[0], local[1]),
+                floor,
+                "a tree off the forest floor at {:?}",
+                tree.position
+            );
+            trees += 1;
+        }
+    }
+    Mountains {
+        summit,
+        mean: sum / columns as f32,
+        trees,
+    }
+}
+
+#[test]
+fn every_value_in_the_mountains_ranges_gives_a_sound_world_and_makes_more_of_its_own() {
+    let pack = preset("mountains");
+    // One runtime for the sweep: a changed parameter wears again only what reads it.
+    let mut runtime = Runtime::new(Arc::clone(&pack), 1, SIZE);
+    let grid = [0.0, 0.5, 1.0];
+
+    let mut surveyed = BTreeMap::new();
+    for (i, peaks) in grid.into_iter().enumerate() {
+        for (j, ice) in grid.into_iter().enumerate() {
+            for (k, forest) in grid.into_iter().enumerate() {
+                let values = [("peaks", peaks), ("ice", ice), ("forest", forest)];
+                let survey = survey_mountains(&mut runtime, &pack, values);
+                println!(
+                    "peaks {peaks}, ice {ice}, forest {forest}: summit {}, mean {}, {} trees",
+                    survey.summit, survey.mean, survey.trees
+                );
+                surveyed.insert([i, j, k], survey);
+            }
+        }
+    }
+
+    for (&[i, j, k], survey) in &surveyed {
+        let at = [i, j, k].map(|step| grid[step]);
+        assert!(
+            survey.summit > 40.0,
+            "a summit of {} at {at:?}",
+            survey.summit
+        );
+        // Taller peaks rise higher, more ice wears more of the range away, and woods hold trees.
+        if let Some(taller) = surveyed.get(&[i + 1, j, k]) {
+            assert!(taller.summit > survey.summit, "no taller than at {at:?}");
+        }
+        if let Some(icier) = surveyed.get(&[i, j + 1, k]) {
+            assert!(icier.mean < survey.mean, "no more worn than at {at:?}");
+        }
+        if let Some(wooded) = surveyed.get(&[i, j, k + 1]) {
+            assert!(wooded.trees > survey.trees, "no more trees than at {at:?}");
+        }
+        if k == 0 {
+            assert_eq!(survey.trees, 0, "trees at {at:?}");
+        }
+    }
+}
+
 /// The archipelago's land share of the area, the share under a reef's shallow water, and how many
 /// palms stand in it, checking on the way that every height is finite and every palm stands on land
 /// above the waves.
@@ -1053,6 +1161,7 @@ fn every_far_ground_stands_where_its_ground_does() {
         ("hills", "height"),
         ("islands", "height"),
         ("archipelago", "height"),
+        ("mountains", "height"),
         ("canyon", "height"),
         ("city", "level"),
     ] {

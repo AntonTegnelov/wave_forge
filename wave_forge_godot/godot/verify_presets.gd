@@ -28,13 +28,13 @@ const ALBEDO := {
 }
 ## The class of ground of each material the presets name.
 const CLASSES := {
-	"meadow": "grass", "grass": "grass", "forest_floor": "foliage", "jungle": "foliage",
+	"meadow": "grass", "grass": "grass", "fell": "grass", "forest_floor": "foliage", "jungle": "foliage",
 	"rock": "rock", "stone": "rock", "cliff": "rock", "pale_cliff": "rock", "pale_rock": "rock",
-	"red_rock": "rock", "scree": "rock", "sand": "sand", "wash": "sand", "dirt": "soil",
+	"red_rock": "rock", "scree": "rock", "gravel": "rock", "sand": "sand", "wash": "sand", "dirt": "soil",
 }
-## Materials whose colour is no ground's albedo: the sea floor seen through the water, and a crystal
-## that stands out by glowing.
-const NOT_GROUND := ["deep", "crystal"]
+## Materials whose colour is no measured ground's albedo: the sea floor seen through the water, a
+## crystal that stands out by glowing, and snow, which the measurements have none of.
+const NOT_GROUND := ["deep", "crystal", "snow"]
 
 var paths: PackedStringArray
 var index := -1
