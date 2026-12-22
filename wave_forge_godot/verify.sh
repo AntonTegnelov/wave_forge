@@ -23,6 +23,7 @@
 # `godot/verify_water.gd`, which draws a valley's lakes and river as water, then
 # `godot/verify_ambience.gd`, which plays the terrain's sounds along a river and at a shore, then
 # `godot/verify_far.gd`, which draws the far ground where the near ground is missing, then
+# `godot/verify_far_levels.gd`, which draws a far ground of three levels, then
 # `godot/verify_volume.gd`, which draws a volume's surface and collides with its cave, then
 # `godot/verify_bake.gd`, which bakes an area into a scene of plain nodes, then
 # `godot/verify_import.gd`, which proposes a module set from a MeshLibrary, then
@@ -91,6 +92,7 @@ godot_run verify_ground.gd --headless --path "$here/godot" --script verify_groun
 godot_run verify_water.gd --headless --path "$here/godot" --script verify_water.gd
 godot_run verify_ambience.gd --headless --path "$here/godot" --script verify_ambience.gd
 godot_run verify_far.gd --headless --path "$here/godot" --script verify_far.gd
+godot_run verify_far_levels.gd --headless --path "$here/godot" --script verify_far_levels.gd
 godot_run verify_volume.gd --headless --path "$here/godot" --script verify_volume.gd
 godot_run verify_bake.gd --headless --path "$here/godot" --script verify_bake.gd
 godot_run verify_import.gd --headless --path "$here/godot" --script verify_import.gd

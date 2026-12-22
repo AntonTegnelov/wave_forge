@@ -72,6 +72,10 @@ uniform float wet_roughness : hint_range(0.0, 1.0) = 0.35;
 uniform vec2 wave_forge_fade = vec2(1e9, 2e9);
 uniform vec2 wave_forge_span = vec2(1.0);
 uniform vec2 wave_forge_focus = vec2(0.0);
+// Between which distances from `wave_forge_focus`, in `wave_forge_span`s, a far ground's vertices
+// move onto the next, coarser level, whose height and normal there CUSTOM0 holds. A ground shader of
+// a game's own needs this for a far ground of several levels, or cracks show where they meet.
+uniform vec2 wave_forge_morph = vec2(1e9, 2e9);
 // The colour fully covered ground tints toward beyond the grass, the grass's own seen from afar
 // (measured grass, docs/research/terrain-look.md, "Measured albedo"), and how far.
 uniform vec3 cover_colour : source_color = vec3(0.376, 0.384, 0.231);
@@ -108,6 +112,12 @@ varying vec3 world;
 varying vec3 world_normal;
 
 void vertex() {
+	vec2 from_followed = abs((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - wave_forge_focus) / wave_forge_span;
+	float moved = clamp((max(from_followed.x, from_followed.y) - wave_forge_morph.x) / (wave_forge_morph.y - wave_forge_morph.x), 0.0, 1.0);
+	if (moved > 0.0) {
+		VERTEX.y = mix(VERTEX.y, CUSTOM0.x, moved);
+		NORMAL = normalize(mix(NORMAL, CUSTOM0.yzw, moved));
+	}
 	column = VERTEX.xz / wave_forge_cell - wave_forge_first;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;

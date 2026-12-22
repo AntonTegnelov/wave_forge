@@ -1648,6 +1648,30 @@ reaches one coarse chunk less than its field.
 `wave_forge::far_ground_categories(far, categories, scale, cell_size)` gives the category each
 vertex stands on, from a Rules stage at the far ground's scale, for an engine to colour it by.
 
+A view of tens of kilometres needs a far ground that coarsens with distance: one scale is too coarse
+at its near edge or too fine at its far one. `wave_forge::far_levels(&[(scale, radius), ...])` lays
+several height stages out as levels, finest first, each scale a whole multiple of the one before it,
+from the radius each is generated within. A level reaches as far as its radius less one of its own
+chunks and one of the next level's, and has to reach a chunk of its own further than the level before
+it; the call says what does not fit. About one column per 1/35 of the distance changes few pixels of
+a mountain view (measured in [#535](https://github.com/AntonTegnelov/wave_forge/issues/535)). The
+levels' heights are stages of their own, each the same formula at its scale: data flows only from
+coarse to fine, so a level cannot be averaged from a finer one, and a coarse level reads the coarse
+stages the finer ones read.
+
+- `far_chunks_drawn(focus, &levels, built)` gives the chunks each level draws around the followed
+  one. They are a quadtree: a chunk is drawn whole, or replaced by all the chunks of the next finer
+  level over it once those are `built`, so every place in reach is under one level.
+- The first level is `far_ground`'s, which meets the near ground;
+  `far_level_ground(chunk, scale, field, cell_size)` builds the others', a vertex per column.
+- `far_ground_coarser(&far, scale, coarser_scale, field, cell_size)` gives the height and the normal
+  the next level has at each vertex, and `far_morphs(near, &levels)` between which distances from
+  the followed position, along the farther axis and in lattice chunks, a level's vertices move
+  there. An engine moves them in its vertex shader. Where a level ends its surface is the next
+  one's, so nothing jumps as a chunk is replaced and no crack opens beside it.
+- `far_skirt(side, vertices, edges)` gives a short skirt below the edges where a level ends, which
+  covers the single pixels a rasterizer leaves between a fine edge and a coarse one along it.
+
 ### Water surfaces
 
 `wave_forge::water_surface(chunk, water, ground, cell_size, sea)` builds a chunk's lakes and rivers as a

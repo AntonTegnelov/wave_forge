@@ -1,0 +1,58 @@
+// The world of the far levels measurement (measure_far_levels.gd): massifs up to 1 900 m on a plain
+// at sea level, at full detail near the player and at nine coarse scales, 8 to 2 048 cells a column,
+// each with its surface.
+(
+    version: 1,
+    stages: [
+        (name: "height", kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "height_surface", kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("height"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("height"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far8", scale: 8, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far8_surface", scale: 8, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far8"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far8"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far16", scale: 16, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far16_surface", scale: 16, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far16"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far16"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far32", scale: 32, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far32_surface", scale: 32, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far32"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far32"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far64", scale: 64, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far64_surface", scale: 64, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far64"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far64"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far128", scale: 128, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far128_surface", scale: 128, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far128"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far128"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far256", scale: 256, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far256_surface", scale: 256, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far256"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far256"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far512", scale: 512, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far512_surface", scale: 512, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far512"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far512"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far1024", scale: 1024, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far1024_surface", scale: 1024, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far1024"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far1024"), Constant(600.0))]),
+        ], otherwise: "grass")),
+        (name: "far2048", scale: 2048, kind: Field(Mul(Smoothstep(0.35, 0.75, Noise(frequency: 0.00012, octaves: 3, name: Some("massif"))), Add(Constant(200.0), Mul(Noise(frequency: 0.0009, octaves: 7, name: Some("ridges")), Constant(1700.0)))))),
+        (name: "far2048_surface", scale: 2048, kind: Rules(rules: [
+            (category: "snow", when: [Greater(Input("far2048"), Constant(1100.0))]),
+            (category: "rock", when: [Greater(Input("far2048"), Constant(600.0))]),
+        ], otherwise: "grass")),
+    ],
+)
