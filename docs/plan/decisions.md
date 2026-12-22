@@ -110,25 +110,21 @@ version, licence, where the source is) and ships nothing; the owner reads it bef
 valleys. Erode, Droplets and Talus are fluvial or thermal, and a trough drawn as a Field expression
 reads as placed rather than worn.
 
-**Choice: B,** a Glacier stage that wears a region as an ice age would, from where ice gathers and
-how it flows. Over epochs the snowline falls from the summits to the pack's height, so small
-glaciers wear cirques first and valley glaciers wear troughs last. In each epoch the ice settles:
-each column's steady flux is the snow above it less what melted, routed down the ice surface, and
-its thickness is the one whose flow carries that flux (Budd's flow law). The ice spreads across its
-valley to a nearly level surface within a coupling length of a few ice thicknesses, slides as a plug
-and slows where the walls close in, which widens a V before it deepens it (Harbor, 1992; Seddik and
-others, 2009). The bed wears by abrasion under fast ice and by quarrying where it falls away under
-the ice. How deep it wears is the pack's `depth`, given to the fastest-wearing tenth: glaciology's
-rates stepped over epochs of thousands of years would wear kilometres before the ice settled into
-what it wore. It runs over a region and fades at its edges as Droplets does, so it has the same
-guarantees, can be sampled, and suits a coarse stage, which is also the far ground's.
+**Choice: B,** two stages. An Uplift stage raises ground while rivers wear it by the stream power law
+(Braun and Willett, 2013; Cordonnier and others, 2016), which gives a range whose valleys branch. A
+Glacier stage then gathers snow above a snowline, runs it down those valleys as ice until it has
+melted, and wears a trough under every column that carries ice. The trough's depth and width come
+from measured landforms: they grow as the 0.36 power of the snowfield (Bahr and others, 1997), with a
+flat-floored, near-parabolic section (Svensson, 1959). The ground is the lowest of the troughs, so
+aretes, cirques and hanging tributaries follow from where the ice runs. Both run over a region and
+keep Droplets' guarantees: any order, no seams, sampled, and coarse for the far ground.
 
 **Not taken.** A, a recipe from existing stages: the issue's own finding is that shapes placed by
-expression read as placed. C, ice flow solved in time as Cordonnier and others do (a higher-order
-flow model, a learned solver, a multi-scale transport law): truer transients, but explicit
-shallow-ice flow at 30 to 60 m columns needs time steps of about 10⁻⁴ years, millions per region,
-and their solver is a trained network on a GPU. D, the shallow-ice approximation without the
-coupling: it cuts V-shaped grooves, the failure Cordonnier and others and Seddik and others
-describe (the stage's test of a V valley fails with the walls' drag off). E, wear at glaciology's
-absolute rates: tried first, it wore kilometres in an epoch. A snowline varying over the map, a
-field rather than a height, waits for a pack that needs it.
+expression read as placed. C, the ice's flow and its sliding solved for the wear, which the Glacier
+stage did first: with the walls' drag spread over a coupling length it widened a V valley's floor to
+4 columns, but over a range with real valleys it cut narrow slots, and took 6 s where the troughs
+take under 1 s. D, that flow solved in time as Cordonnier and others do: truer transients, but
+explicit shallow-ice flow at 30 to 60 m columns needs time steps of about 10⁻⁴ years, millions per
+region, and their solver is a trained network on a GPU. E, sediment laid down by the rivers and the
+ice (moraines, valley fill): waits for a game that needs it, as #348 does. A snowline varying over
+the map, a field rather than a height, waits for a pack that needs it.

@@ -1,96 +1,65 @@
-//! The Glacier stage's simulation: ground worn by valley glaciers, as a range is during an ice age.
+//! The Glacier stage's simulation: ground worn by valley glaciers, as a range is over its ice ages.
 //!
-//! Snow gathers above the equilibrium line and melts below it (the mass balance of Cordonnier and
-//! others, "Forming Terrains by Glacial Erosion", 2023: `min(p_max, β (s − E))`). Each column passes
-//! on the balance flux of everything above it that has not melted (Budd and Warner, 1996), routed
-//! down the ice surface to all its lower neighbours, hollows filled to where they spill. Each
-//! column's thickness is the one whose flow carries that flux, by the flow law of Budd and others
-//! (1979) that Oerlemans' glacier models use: a depth-averaged speed of `f_d H τ³ + f_s τ³ / H`
-//! under the driving stress `τ = ρ g H α`, the slope `α` taken over a coupling length of a few ice
-//! thicknesses (stress-gradient coupling, Kamb and Echelmeyer, 1986).
+//! Snow gathers above the snowline and melts below it, and the ice runs down the ground to where it
+//! has all melted (a balance flux, Budd and Warner, 1996, with the mass balance of Cordonnier and
+//! others, "Forming Terrains by Glacial Erosion", 2023). What the ice leaves is taken from measured
+//! landforms rather than from its flow: a glacier's thickness grows as the 0.36 power of the
+//! snowfield that feeds it (Bahr, Meier and Peckham, "The physical basis of glacier volume-area
+//! scaling", 1997), the troughs it wears are as much wider as they are deeper, and their sections
+//! are close to parabolas, flatter in the floor (Svensson, "Is the cross-section of a glacial valley
+//! a parabola?", 1959; Harbor and Wheeler, 1992). So every column that carries ice wears a trough of
+//! its glacier's depth and width, and the ground becomes the lowest of them all.
 //!
-//! Shallow-ice flow alone slides fastest where the ice is thickest, at a V-shaped valley's apex,
-//! and only deepens the V (Seddik and others, 2009). In a real valley the ice's surface is nearly
-//! level from wall to wall and the walls drag on it, so it slides slowest at a tight apex and
-//! fastest partway up the sides, which widens the valley into a U (Harbor, 1992). The stage spreads
-//! each glacier's surface and speed across its valley within the coupling length, and slows the
-//! ice where its bed lies deep below the bed around it.
+//! The landforms of a glaciated range follow. A valley the ice fills becomes a trough with a broad
+//! floor; the bowl round a glacier's first column is a cirque; the crest where two of them cut back
+//! into one another is an arete, and where three do, a horn; and a tributary, whose ice is thinner,
+//! wears less deep than the glacier it joins and is left hanging above it.
 //!
-//! The bed wears by abrasion, as the 2.02 power of the sliding speed (Herman and others, 2015), and
-//! by quarrying, in proportion to the speed and to how steeply the bed falls away under the flowing
-//! ice (Egholm and others, 2012), which wears cirque headwalls and steps. How deep the ice wears is
-//! the pack's: the fastest-wearing tenth of the ice wears the epoch's share of `depth`.
-//! Glaciology's rates, stepped over epochs of thousands of years, would wear kilometres where ice
-//! races down a steep valley before it could settle into what it wore.
-//!
-//! The ice age runs in epochs, its snowline falling from the summits to the pack's snowline: in each
-//! the ice settles over the bed as it stands, then wears it. The first glaciers are small ones at
-//! the heads of valleys, which wear cirques, and the last fill the valleys, which wear troughs, as
-//! the many glaciations that shaped a real range have done. Every pass works from the field as it
-//! stands, in a fixed order, so a region is the same on every run. The change fades in from the
-//! region's edges, as a Droplets stage's does, so regions never read each other.
+//! Every pass works in a fixed order, so a region is the same on every run. The change fades in from
+//! the region's edges, as a Droplets stage's does, so regions never read each other.
 
 use super::droplets::fade_to;
 
 /// How a Glacier stage wears its region, as its pack declares it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Glacier {
-    /// Metres a cell spans, across and up: the ice's flow depends on its size.
+    /// Metres a cell spans, along the ground and in height.
     pub metres: f32,
-    /// The equilibrium line: the height, in cells, above which snow gathers into ice.
+    /// The height, in cells, above which more snow falls in a year than melts.
     pub snowline: f32,
-    /// How deep, in cells, the ice wears the ground where it slides as fast as its fastest tenth
-    /// does.
+    /// How deep, in cells, a glacier fed by a square kilometre of snow wears.
     pub depth: f32,
-    /// How many times the ice settles over the bed as the bed wears.
-    pub epochs: u32,
+    /// How wide, in cells, the trough of a glacier fed by a square kilometre of snow is.
+    pub width: f32,
     /// Columns from the region's edge over which the change fades in.
     pub fade: u32,
 }
 
-/// Seconds in a year: the flow law's constants are per second.
-const YEAR_S: f64 = 31_556_926.0;
-/// The density of ice, kg/m³, times gravity, m/s².
-const RHO_G: f64 = 910.0 * 9.81;
-/// The deformation constant of Budd's flow law, Pa⁻³ s⁻¹, per year.
-const F_DEFORM: f64 = 1.9e-24 * YEAR_S;
-/// The sliding constant of Budd's flow law, Pa⁻³ m² s⁻¹, per year.
-const F_SLIDE: f64 = 5.7e-20 * YEAR_S;
-/// How fast the mass balance grows with height above the equilibrium line, per year.
-const BALANCE_GRADIENT: f64 = 0.01;
-/// The most snow a year adds, metres of ice.
-const MOST_ACCUMULATION: f64 = 2.0;
-/// Abrasion wears the bed `ABRASION u^ABRASION_POWER` metres a year under ice sliding `u` metres a
-/// year (Herman and others, "Erosion by an Alpine glacier", Science, 2015), the constant the
-/// geometric mean of the range Cordonnier and others use.
-const ABRASION: f64 = 3.8e-7;
-const ABRASION_POWER: f64 = 2.02;
-/// Quarrying wears the bed `QUARRYING u Q` metres a year, `Q` the share of the bed's lee it plucks
-/// (Egholm and others, 2012, as Cordonnier and others use it, the constant the geometric mean of
-/// their range): it outweighs abrasion under ice slower than a few hundred metres a year, the
-/// small glaciers that wear cirques back into the summits.
-const QUARRYING: f64 = 9.1e-5;
-/// The most a column wears in an epoch, against the epoch's share of `depth`: the cap keeps a
-/// column the ice races over from wearing a shaft in one epoch, before the ice has settled into it.
-const MOST_WEAR: f64 = 1.5;
-/// The gentlest ice surface the flow law is solved on: a flat surface would need infinite ice.
-const LEAST_SLOPE: f64 = 0.02;
-/// The thickest ice the flow law is solved for, metres.
-const THICKEST: f64 = 2_000.0;
-/// Rounds of routing and thickness that settle the ice over a bed.
-const ROUNDS: u32 = 24;
-/// The coupling length over which the walls' drag spreads the core's speed, in ice thicknesses.
-const COUPLING: f64 = 4.0;
-/// The share of the ice's mean thickness at its margins over which it shears from a standstill.
-const MARGIN: f64 = 0.5;
-/// How far below its mean over the coupling length the bed lies, as a share of that length, where
-/// the walls' drag halves the ice's speed.
-const DRAG: f64 = 0.1;
-/// The longest coupling length, in columns.
-const MOST_REACH: usize = 64;
+/// Metres above the snowline by which a column gathers all the snow it can, and below it by which it
+/// melts as much; ice melts faster the lower it reaches, up to `MOST_MELT` times that.
+const FULL_SNOW: f64 = 200.0;
+const MOST_MELT: f64 = 3.0;
+/// The power of the snowfield's area a glacier's depth and width grow by.
+const AREA_POWER: f64 = 0.36;
+/// The snowfield, in square kilometres of full snow, under which ice stays a snow patch and wears
+/// nothing: about the smallest a cirque glacier has.
+const LEAST_SNOWFIELD: f64 = 0.3;
+/// The power of the distance from its middle a trough's floor rises by, up to where it is as steep as
+/// `WALL`, the slope its sides keep from there on.
+const SECTION_POWER: f64 = 4.0;
+const WALL: f64 = 1.2;
+/// How far a trough's sides have risen half its width from its middle, in depths of the trough.
+const SIDE_RISE: f64 = 1.5;
+/// The steepest a trough's floor falls along its glacier: where the ground falls more steeply the
+/// trough comes down it in steps, as a glacier's does.
+const STEEPEST_FLOOR: f64 = 0.4;
+/// Rounds of smoothing along a glacier, each over the columns beside each other on its way down: ice
+/// evens out the steps of its bed, the corners it runs round and the jump in its size where another
+/// glacier joins it.
+const EVENING: u32 = 200;
 
 /// The eight neighbours of a column and how far each lies, in columns.
-const NEIGHBOURS: [([isize; 2], f64); 8] = [
+pub(super) const NEIGHBOURS: [([isize; 2], f64); 8] = [
     ([-1, 0], 1.0),
     ([1, 0], 1.0),
     ([0, -1], 1.0),
@@ -101,85 +70,179 @@ const NEIGHBOURS: [([isize; 2], f64); 8] = [
     ([1, 1], std::f64::consts::SQRT_2),
 ];
 
-/// What a region's ice age leaves: the worn ground and the ice at its last epoch, in cells.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Glaciated {
-    /// The ground the ice wore, faded into the input from the region's edges.
-    pub worn: Vec<f32>,
-    /// How thick the ice stood over each column in the last epoch.
-    pub ice: Vec<f32>,
-}
-
-/// `heights`, `size[0]` columns by `size[1]` rows, x fastest, in cells, worn by `glacier`'s ice
-/// with columns `cell` cells wide.
+/// `heights`, `size[0]` columns by `size[1]` rows, x fastest, in cells, worn by `glacier`'s ice with
+/// columns `cell` cells wide, faded into the input from the region's edges.
 #[must_use]
-pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier) -> Glaciated {
+pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier) -> Vec<f32> {
     let [width, depth] = size;
     assert_eq!(heights.len(), width * depth, "a height per column");
     let metres = f64::from(glacier.metres);
     let dx = f64::from(cell) * metres;
-    let lowest = f64::from(glacier.snowline) * metres;
-    let mut bed: Vec<f64> = heights.iter().map(|&h| f64::from(h) * metres).collect();
-    let mut ice = vec![0.0f64; bed.len()];
-    let epoch_depth = f64::from(glacier.depth) * metres / f64::from(glacier.epochs);
-    for epoch in 0..glacier.epochs {
-        // The ice age advances: the snowline falls from the summits to its lowest over the
-        // epochs, so the first glaciers are small ones at the heads of valleys, which wear
-        // cirques, and the last fill the valleys, which wear troughs.
-        let summit = bed.iter().copied().fold(f64::MIN, f64::max);
-        let advance = f64::from(epoch + 1) / f64::from(glacier.epochs);
-        let snowline = summit + (lowest - summit).min(0.0) * advance;
-        // How high ice that reaches a hollow of the bed fills it: to where it spills.
-        let spill = filled(&bed, size);
-        let mut flux = vec![0.0f64; bed.len()];
-        for _ in 0..ROUNDS {
-            let surface = filled(
-                &bed.iter()
-                    .zip(&ice)
-                    .map(|(b, h)| b + h)
-                    .collect::<Vec<f64>>(),
-                size,
-            );
-            flux = balance_flux(&surface, size, dx, snowline);
-            let reach = coupling_reach(&ice, dx);
-            let slope = coupled(&surface_slope(&surface, size, dx), &ice, size, reach);
-            for (column, thickness) in ice.iter_mut().enumerate() {
-                let settled = if flux[column] > 0.0 {
-                    thickness_for(flux[column] / dx, slope[column]).max(spill[column] - bed[column])
-                } else {
-                    0.0
-                };
-                *thickness = 0.5 * (*thickness + settled);
-            }
-        }
-        let (across, sliding) =
-            across_valleys(&bed, &ice, &flux, size, dx, coupling_reach(&ice, dx));
-        ice = across;
-        let lee = lee_share(&bed, &ice, size, dx);
-        let wear: Vec<f64> = sliding
-            .iter()
-            .zip(&lee)
-            .map(|(&u, &q)| ABRASION * libm::pow(u, ABRASION_POWER) + QUARRYING * u * q)
+    let bed: Vec<f64> = heights.iter().map(|&h| f64::from(h) * metres).collect();
+    let ice = glaciers(&bed, size, dx, f64::from(glacier.snowline) * metres);
+    // How much a glacier outgrows one fed by a square kilometre of snow, in depth and in width.
+    let growth: Vec<f64> = ice
+        .snow
+        .iter()
+        .map(|&snow| libm::pow(snow, AREA_POWER))
+        .collect();
+    let growth = evened(&growth, &ice);
+    let ground = evened(&bed, &ice);
+    // The glacier's middle, evened too: a run of columns zigzags where ice would run straight.
+    let place = |axis: fn(usize, usize) -> usize| -> Vec<f64> {
+        let places: Vec<f64> = (0..bed.len())
+            .map(|column| axis(column, width) as f64 * dx)
             .collect();
-        let fastest = fastest_tenth(&wear, &ice);
-        if fastest > 0.0 {
-            for (height, rate) in bed.iter_mut().zip(&wear) {
-                *height -= epoch_depth * (rate / fastest).min(MOST_WEAR);
+        evened(&places, &ice)
+    };
+    let (east, south) = (
+        place(|column, width| column % width),
+        place(|column, width| column / width),
+    );
+    let summit = bed.iter().copied().fold(f64::MIN, f64::max);
+    let mut worn = bed.clone();
+    for column in (0..bed.len()).filter(|&column| ice.snow[column] > 0.0) {
+        let deep = f64::from(glacier.depth) * metres * growth[column];
+        let half = 0.5 * f64::from(glacier.width) * metres * growth[column];
+        let floor = ground[column].min(bed[column]) - deep;
+        // The way the glacier runs here, and how much its floor falls each metre along it.
+        let (above, below) = (ice.from[column], ice.toward[column]);
+        let run = [east[below] - east[above], south[below] - south[above]];
+        let length = (run[0] * run[0] + run[1] * run[1]).sqrt();
+        let (way, fall) = if length > 0.0 {
+            let fall = (ground[above] - ground[below]) / length;
+            (
+                run.map(|along| along / length),
+                fall.clamp(0.0, STEEPEST_FLOOR),
+            )
+        } else {
+            ([0.0; 2], 0.0)
+        };
+        // The section rises `rise * distance^SECTION_POWER` as far as `bend`, then at `WALL`.
+        let rise = SIDE_RISE * deep / libm::pow(half, SECTION_POWER);
+        let bend = libm::pow(WALL / (rise * SECTION_POWER), 1.0 / (SECTION_POWER - 1.0));
+        let at_bend = rise * libm::pow(bend, SECTION_POWER);
+        let section = |distance: f64| {
+            if distance < bend {
+                rise * libm::pow(distance, SECTION_POWER)
+            } else {
+                at_bend + (distance - bend) * WALL
+            }
+        };
+        // Beyond this the trough stands above the highest ground.
+        let reach = bend + (summit - floor).max(0.0) / (WALL - STEEPEST_FLOOR);
+        let columns = |middle: f64, count: usize| {
+            let first = ((middle - reach) / dx).floor().max(0.0) as usize;
+            let last = ((middle + reach) / dx).ceil() as usize;
+            first..=last.min(count - 1)
+        };
+        for y in columns(south[column], depth) {
+            for x in columns(east[column], width) {
+                let away = [x as f64 * dx - east[column], y as f64 * dx - south[column]];
+                let along = away[0] * way[0] + away[1] * way[1];
+                let distance = (away[0] * away[0] + away[1] * away[1]).sqrt();
+                let there = y * width + x;
+                worn[there] = worn[there].min(floor - along * fall + section(distance));
             }
         }
     }
-    let worn: Vec<f32> = bed.iter().map(|&b| (b / metres) as f32).collect();
-    Glaciated {
-        worn: fade_to(heights, &worn, size, glacier.fade),
-        ice: ice.iter().map(|&h| (h / metres) as f32).collect(),
-    }
+    let worn: Vec<f32> = worn
+        .iter()
+        .zip(heights)
+        .map(|(&height, &input)| ((height / metres) as f32).min(input))
+        .collect();
+    fade_to(heights, &worn, size, glacier.fade)
 }
 
-/// `surface` with every hollow filled to where it spills over the region's edge, rising a little
-/// toward its outlet so that every column but the edge's has a lower neighbour (priority flood,
-/// Barnes and others, 2014). Columns are taken lowest first, ties by index, so the filling is the
-/// same on every run.
-fn filled(surface: &[f64], size: [usize; 2]) -> Vec<f64> {
+/// The glaciers on a region: what each column's ice amounts to and where it runs.
+struct Ice {
+    /// The snow feeding the ice at each column, less what has melted on the way, in square
+    /// kilometres of full snow; 0 where no glacier is.
+    snow: Vec<f64>,
+    /// The column each column's ice runs to, itself where the ice ends.
+    toward: Vec<usize>,
+    /// The column that brings each column the most ice, itself where the ice begins.
+    from: Vec<usize>,
+}
+
+/// The glaciers `bed`, in metres, holds with the snowline at `snowline`: ice gathers from the highest
+/// column down and runs the steepest way over the bed with its hollows filled. Columns are taken
+/// highest first, ties by index, so the ice is the same on every run.
+fn glaciers(bed: &[f64], size: [usize; 2], dx: f64, snowline: f64) -> Ice {
+    let [width, depth] = size;
+    let surface = filled(bed, size, |column| {
+        let (x, y) = (column % width, column / width);
+        x == 0 || y == 0 || x == width - 1 || y == depth - 1
+    });
+    let mut downhill: Vec<usize> = (0..bed.len()).collect();
+    downhill.sort_unstable_by(|&a, &b| surface[b].total_cmp(&surface[a]).then(a.cmp(&b)));
+    let mut snow = vec![0.0f64; bed.len()];
+    let mut most = vec![0.0f64; bed.len()];
+    let mut glacier = vec![false; bed.len()];
+    let mut toward: Vec<usize> = (0..bed.len()).collect();
+    let mut from = toward.clone();
+    let area = dx * dx / 1e6;
+    for &column in &downhill {
+        let balance = ((surface[column] - snowline) / FULL_SNOW).clamp(-MOST_MELT, 1.0);
+        snow[column] = (snow[column] + balance * area).max(0.0);
+        glacier[column] |= snow[column] >= LEAST_SNOWFIELD;
+        if snow[column] == 0.0 {
+            continue;
+        }
+        let (next, _) = downhill_neighbour(&surface, size, column, [1.0; 8]);
+        if next == column {
+            continue;
+        }
+        toward[column] = next;
+        snow[next] += snow[column];
+        glacier[next] |= glacier[column];
+        if snow[column] > most[next] {
+            (most[next], from[next]) = (snow[column], column);
+        }
+    }
+    for (snow, glacier) in snow.iter_mut().zip(glacier) {
+        if !glacier {
+            *snow = 0.0;
+        }
+    }
+    Ice { snow, toward, from }
+}
+
+/// `values` evened out along each glacier, from where it begins to where it ends or joins a larger
+/// one: a tributary keeps its own depth and bed up to where they meet.
+fn evened(values: &[f64], ice: &Ice) -> Vec<f64> {
+    let beside = |column: usize| -> [usize; 2] {
+        let (above, below) = (ice.from[column], ice.toward[column]);
+        let joins = ice.from[below] != column || ice.snow[below] == 0.0;
+        [
+            if ice.snow[above] > 0.0 { above } else { column },
+            if joins { column } else { below },
+        ]
+    };
+    let glaciers: Vec<(usize, [usize; 2])> = (0..values.len())
+        .filter(|&column| ice.snow[column] > 0.0)
+        .map(|column| (column, beside(column)))
+        .collect();
+    let mut values = values.to_vec();
+    let mut next = values.clone();
+    for _ in 0..EVENING {
+        for &(column, [above, below]) in &glaciers {
+            next[column] = 0.25 * values[above] + 0.5 * values[column] + 0.25 * values[below];
+        }
+        std::mem::swap(&mut values, &mut next);
+    }
+    values
+}
+
+/// `surface` with every hollow filled to where it spills toward the columns `outlet` says water
+/// leaves at, the region's edge among them, rising a little away from them so that every other
+/// column has a lower neighbour (priority flood, Barnes and others, 2014). Columns are taken lowest
+/// first, ties by index, so the filling is the same on every run.
+pub(super) fn filled(
+    surface: &[f64],
+    size: [usize; 2],
+    outlet: impl Fn(usize) -> bool,
+) -> Vec<f64> {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
 
@@ -202,14 +265,9 @@ fn filled(surface: &[f64], size: [usize; 2]) -> Vec<f64> {
     let mut out = surface.to_vec();
     let mut done = vec![false; surface.len()];
     let mut open = BinaryHeap::new();
-    for y in 0..depth {
-        for x in 0..width {
-            if x == 0 || y == 0 || x == width - 1 || y == depth - 1 {
-                let column = y * width + x;
-                done[column] = true;
-                open.push(Reverse((Height(out[column]), column)));
-            }
-        }
+    for column in (0..surface.len()).filter(|&column| outlet(column)) {
+        done[column] = true;
+        open.push(Reverse((Height(out[column]), column)));
     }
     while let Some(Reverse((Height(height), column))) = open.pop() {
         let (x, y) = (column % width, column / width);
@@ -223,7 +281,7 @@ fn filled(surface: &[f64], size: [usize; 2]) -> Vec<f64> {
                 continue;
             }
             done[there] = true;
-            // A millimetre a column toward the outlet keeps the filled surface draining.
+            // A thousandth of a unit a column toward the outlet keeps the filled surface draining.
             out[there] = out[there].max(height + 1e-3);
             open.push(Reverse((Height(out[there]), there)));
         }
@@ -231,370 +289,154 @@ fn filled(surface: &[f64], size: [usize; 2]) -> Vec<f64> {
     out
 }
 
-/// The ice each column passes downhill a year, m³: the snow gathered above it, less what melted,
-/// routed over `surface` to every lower neighbour by how steeply it lies below (multiple flow
-/// directions, Quinn and others, 1991), so ice spreads across a valley as it fills it. Columns are
-/// taken from the highest down, ties by index, so the routing is the same on every run.
-fn balance_flux(surface: &[f64], size: [usize; 2], dx: f64, snowline: f64) -> Vec<f64> {
-    let [width, depth] = size;
-    let mut order: Vec<usize> = (0..surface.len()).collect();
-    order.sort_by(|&a, &b| surface[b].total_cmp(&surface[a]).then(a.cmp(&b)));
-    let mut inflow = vec![0.0f64; surface.len()];
-    let mut through = vec![0.0f64; surface.len()];
-    for column in order {
-        let balance = (BALANCE_GRADIENT * (surface[column] - snowline)).min(MOST_ACCUMULATION);
-        let out = inflow[column] + balance * dx * dx;
-        if out <= 0.0 {
+/// The neighbour of `at` what runs down it runs to over `surface`, and how many columns away it is: the
+/// steepest way down with each neighbour's fall weighed by `draw`, 0 to 1. Drawn at random, water over
+/// a smooth hillside spreads the way it slopes and not the way the grid runs (Fairfield and Leymarie,
+/// "Drainage networks from grid digital elevation models", 1991).
+pub(super) fn downhill_neighbour(
+    surface: &[f64],
+    [width, depth]: [usize; 2],
+    at: usize,
+    draw: [f64; 8],
+) -> (usize, f64) {
+    let (x, y) = (at % width, at / width);
+    let mut best = (at, 1.0);
+    let mut fall = 0.0;
+    for (k, &([ox, oy], distance)) in NEIGHBOURS.iter().enumerate() {
+        let (Some(nx), Some(ny)) = (x.checked_add_signed(ox), y.checked_add_signed(oy)) else {
+            continue;
+        };
+        if nx >= width || ny >= depth {
             continue;
         }
-        through[column] = out;
-        let (x, y) = (column % width, column / width);
-        let mut weights = [0.0f64; 8];
-        let mut total = 0.0;
-        for (k, &([ox, oy], distance)) in NEIGHBOURS.iter().enumerate() {
-            let (nx, ny) = (x as isize + ox, y as isize + oy);
-            if nx < 0 || ny < 0 || nx >= width as isize || ny >= depth as isize {
-                continue;
-            }
-            let drop = surface[column] - surface[ny as usize * width + nx as usize];
-            if drop > 0.0 {
-                weights[k] = libm::pow(drop / (distance * dx), 1.1) * distance;
-                total += weights[k];
-            }
-        }
-        // A column lower than its neighbours holds its ice; the next round thickens it until it
-        // spills.
-        if total <= 0.0 {
-            continue;
-        }
-        for (k, &([ox, oy], _)) in NEIGHBOURS.iter().enumerate() {
-            if weights[k] > 0.0 {
-                let there = (y as isize + oy) as usize * width + (x as isize + ox) as usize;
-                inflow[there] += out * weights[k] / total;
-            }
+        let there = ny * width + nx;
+        let steepness = (surface[at] - surface[there]) / distance * (0.5 + 0.5 * draw[k]);
+        if steepness > fall {
+            (best, fall) = ((there, distance), steepness);
         }
     }
-    through
-}
-
-/// How steeply `surface` falls at each column, metres a metre, from the columns either side.
-fn surface_slope(surface: &[f64], size: [usize; 2], dx: f64) -> Vec<f64> {
-    let [width, depth] = size;
-    let at = |x: usize, y: usize| surface[y * width + x];
-    let mut slope = vec![0.0f64; surface.len()];
-    for y in 0..depth {
-        for x in 0..width {
-            let (west, east) = (x.saturating_sub(1), (x + 1).min(width - 1));
-            let (north, south) = (y.saturating_sub(1), (y + 1).min(depth - 1));
-            let along = (at(east, y) - at(west, y)) / (dx * (east - west).max(1) as f64);
-            let across = (at(x, south) - at(x, north)) / (dx * (south - north).max(1) as f64);
-            slope[y * width + x] = (along * along + across * across).sqrt();
-        }
-    }
-    slope
-}
-
-/// The ice thickness, metres, whose flow down `slope` carries `flux` square metres a year across
-/// a metre: the root of `(ρ g α)³ (f_d H⁵ + f_s H³) = flux`, found by halving.
-fn thickness_for(flux: f64, slope: f64) -> f64 {
-    if flux <= 0.0 {
-        return 0.0;
-    }
-    let stress = RHO_G * slope.max(LEAST_SLOPE);
-    let carried = |h: f64| stress * stress * stress * (F_DEFORM * h.powi(5) + F_SLIDE * h.powi(3));
-    let (mut low, mut high) = (0.0f64, THICKEST);
-    if carried(high) <= flux {
-        return high;
-    }
-    for _ in 0..40 {
-        let middle = 0.5 * (low + high);
-        if carried(middle) < flux {
-            low = middle;
-        } else {
-            high = middle;
-        }
-    }
-    0.5 * (low + high)
-}
-
-/// The share of each ice-covered column's bed that quarrying plucks, `Q = (erf(d / 0.4) + 1) / 2`
-/// for a bed falling `d` metres a metre along the ice's flow, which runs down the ice surface: all
-/// of a step or a headwall the ice flows down, half of a flat bed, none of a bed the ice climbs.
-fn lee_share(bed: &[f64], ice: &[f64], size: [usize; 2], dx: f64) -> Vec<f64> {
-    let [width, depth] = size;
-    let gradient = |field: &dyn Fn(usize) -> f64, x: usize, y: usize| {
-        let (west, east) = (x.saturating_sub(1), (x + 1).min(width - 1));
-        let (north, south) = (y.saturating_sub(1), (y + 1).min(depth - 1));
-        let gx = (field(y * width + east) - field(y * width + west))
-            / (dx * (east - west).max(1) as f64);
-        let gy = (field(south * width + x) - field(north * width + x))
-            / (dx * (south - north).max(1) as f64);
-        [gx, gy]
-    };
-    let surface = |i: usize| bed[i] + ice[i];
-    let ground = |i: usize| bed[i];
-    (0..bed.len())
-        .map(|i| {
-            if ice[i] <= 0.0 {
-                return 0.0;
-            }
-            let (x, y) = (i % width, i / width);
-            let [sx, sy] = gradient(&surface, x, y);
-            let fall = (sx * sx + sy * sy).sqrt();
-            if fall == 0.0 {
-                return 0.5;
-            }
-            let [bx, by] = gradient(&ground, x, y);
-            // The ice flows down the surface; the bed falls along that by ∇z·∇s / |∇s|.
-            let drop = (bx * sx + by * sy) / fall;
-            0.5 * (libm::erf(drop / 0.4) + 1.0)
-        })
-        .collect()
-}
-
-/// The wear the fastest-wearing tenth of the ice-covered columns reaches: the 90th percentile of
-/// `wear` over the columns `ice` covers, 0 with no ice.
-fn fastest_tenth(wear: &[f64], ice: &[f64]) -> f64 {
-    let mut covered: Vec<f64> = wear
-        .iter()
-        .zip(ice)
-        .filter(|&(_, &h)| h > 0.0)
-        .map(|(&a, _)| a)
-        .collect();
-    if covered.is_empty() {
-        return 0.0;
-    }
-    covered.sort_by(f64::total_cmp);
-    covered[covered.len() * 9 / 10]
-}
-
-/// How fast the ice slides over each column, metres a year: its mean speed, its flux across a
-/// metre over its thickness. A temperate valley glacier slides over meltwater for much of its
-/// speed, and its mean speed is greatest near the equilibrium line, where it carries the most ice
-/// for its thickness. Ice filling a basin is thicker than its flux needs, so it moves slower
-/// there.
-fn sliding_speed(ice: &[f64], flux: &[f64], dx: f64) -> Vec<f64> {
-    ice.iter()
-        .zip(flux)
-        .map(|(&h, &through)| if h > 0.0 { through / dx / h } else { 0.0 })
-        .collect()
-}
-
-/// The coupling length, in columns: ice transmits stress over a few times its thickness
-/// (stress-gradient coupling, Kamb and Echelmeyer, 1986), `COUPLING` times the thickness of the
-/// thickest tenth of the ice, from a column to `MOST_REACH`. Small glaciers at the heads of valleys
-/// couple over a short length and a valley glacier over a long one.
-fn coupling_reach(ice: &[f64], dx: f64) -> usize {
-    let mut thick: Vec<f64> = ice.iter().copied().filter(|&h| h > 0.0).collect();
-    if thick.is_empty() {
-        return 1;
-    }
-    thick.sort_by(f64::total_cmp);
-    let thickest = thick[thick.len() * 9 / 10];
-    ((COUPLING * thickest / dx).round() as usize).clamp(1, MOST_REACH)
-}
-
-/// `value` averaged over the ice-covered columns within `reach` columns of each ice-covered column:
-/// a glacier's driving slope is its surface's slope over the coupling length. Columns without ice
-/// keep their own value.
-fn coupled(value: &[f64], ice: &[f64], size: [usize; 2], reach: usize) -> Vec<f64> {
-    let covered: Vec<f64> = ice
-        .iter()
-        .map(|&h| if h > 0.0 { 1.0 } else { 0.0 })
-        .collect();
-    let weighted: Vec<f64> = value.iter().zip(&covered).map(|(v, c)| v * c).collect();
-    let sum = smoothed(&weighted, size, reach);
-    let cover = smoothed(&covered, size, reach);
-    (0..value.len())
-        .map(|i| {
-            if covered[i] > 0.0 {
-                sum[i] / cover[i]
-            } else {
-                value[i]
-            }
-        })
-        .collect()
-}
-
-/// The ice spread across its valleys, and how fast it slides there. A valley glacier's surface is
-/// nearly level from wall to wall, and its walls' drag spreads its core's speed across it: each
-/// column takes the mean ice surface and speed of the ice within the coupling length, `reach`
-/// columns, weighted by the ice each column carries, and its ice is that surface less its own bed,
-/// so the margin is where the surface meets the walls. It fades out where few columns around carry
-/// ice, so it ends where the ice ends. The ice moves as a plug, shearing over its thinnest ice at
-/// the margins, and walls close on both sides slow it: in a V-shaped valley the ice is slowest at
-/// the apex and fastest partway up the sides, so the valley wears wider until its floor is flat,
-/// then deeper, into a U (Harbor, 1992; Seddik and others, "Numerical simulation of the evolution
-/// of glacial valley cross sections", 2009). How tight a valley is the stage takes from how far its
-/// bed lies below the bed's mean over the coupling length.
-fn across_valleys(
-    bed: &[f64],
-    ice: &[f64],
-    flux: &[f64],
-    size: [usize; 2],
-    dx: f64,
-    reach: usize,
-) -> (Vec<f64>, Vec<f64>) {
-    let speed = sliding_speed(ice, flux, dx);
-    let count = bed.len();
-    let carried: Vec<f64> = (0..count)
-        .map(|i| if ice[i] > 0.0 { flux[i] } else { 0.0 })
-        .collect();
-    let covered: Vec<f64> = ice
-        .iter()
-        .map(|&h| if h > 0.0 { 1.0 } else { 0.0 })
-        .collect();
-    let of = |value: &dyn Fn(usize) -> f64| {
-        smoothed(
-            &(0..count)
-                .map(|i| carried[i] * value(i))
-                .collect::<Vec<f64>>(),
-            size,
-            reach,
-        )
-    };
-    let weight = smoothed(&carried, size, reach);
-    let surface = of(&|i| bed[i] + ice[i]);
-    let fast = of(&|i| speed[i]);
-    let thick = of(&|i| ice[i]);
-    let all = smoothed(&vec![1.0f64; count], size, reach);
-    let share = smoothed(&covered, size, reach);
-    let bed_mean = smoothed(bed, size, reach);
-    let reach_m = reach as f64 * dx;
-    let mut across = vec![0.0f64; count];
-    let mut sliding = vec![0.0f64; count];
-    for i in 0..count {
-        if weight[i] <= 0.0 {
-            continue;
-        }
-        let presence = (2.0 * share[i] / all[i]).min(1.0);
-        across[i] = (surface[i] / weight[i] - bed[i]).max(0.0)
-            * presence
-            * presence
-            * (3.0 - 2.0 * presence);
-        let mean_ice = thick[i] / weight[i];
-        if across[i] > 0.0 && mean_ice > 0.0 {
-            let margin = (across[i] / (MARGIN * mean_ice)).min(1.0).sqrt();
-            let tightness = (bed_mean[i] / all[i] - bed[i]).max(0.0);
-            let drag = 1.0 / (1.0 + tightness / (DRAG * reach_m));
-            sliding[i] = fast[i] / weight[i] * margin * drag;
-        }
-    }
-    (across, sliding)
-}
-
-/// `field` summed over about `radius` columns around each column with weights falling off as a
-/// Gaussian's do: three passes of a box half as wide, so no square edge shows in what it spreads.
-fn smoothed(field: &[f64], size: [usize; 2], radius: usize) -> Vec<f64> {
-    let half = (radius / 2).max(1);
-    let once = box_blur(field, size, half);
-    let twice = box_blur(&once, size, half);
-    box_blur(&twice, size, half)
-}
-
-/// The sum of `field` over the square of `radius` columns around each column, cut at the edges,
-/// from running sums along the rows and then the columns.
-fn box_blur(field: &[f64], size: [usize; 2], radius: usize) -> Vec<f64> {
-    let [width, depth] = size;
-    let mut rows = vec![0.0f64; field.len()];
-    let mut running = vec![0.0f64; width.max(depth) + 1];
-    for y in 0..depth {
-        for x in 0..width {
-            running[x + 1] = running[x] + field[y * width + x];
-        }
-        for x in 0..width {
-            let (from, to) = (x.saturating_sub(radius), (x + radius).min(width - 1));
-            rows[y * width + x] = running[to + 1] - running[from];
-        }
-    }
-    let mut out = vec![0.0f64; field.len()];
-    for x in 0..width {
-        for y in 0..depth {
-            running[y + 1] = running[y] + rows[y * width + x];
-        }
-        for y in 0..depth {
-            let (from, to) = (y.saturating_sub(radius), (y + radius).min(depth - 1));
-            out[y * width + x] = running[to + 1] - running[from];
-        }
-    }
-    out
+    best
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A valley running down +x between two ridges, V-shaped across: 128 columns of 60 m by 64,
-    /// its floor falling from 1 600 m to 400 m and its walls rising 20 m a column.
-    fn v_valley() -> (Vec<f32>, [usize; 2]) {
-        let size = [128, 64];
-        let mut heights = Vec::new();
-        for y in 0..size[1] {
-            for x in 0..size[0] {
-                let along = 1_600.0 - 1_200.0 * x as f32 / size[0] as f32;
-                let across = (y as f32 - 32.0).abs() * 20.0;
-                heights.push((along + across) / 60.0);
-            }
-        }
-        (heights, size)
+    const SIZE: [usize; 2] = [128, 96];
+    /// Rows of the main valley's floor, and columns of its tributary's.
+    const MAIN: usize = 64;
+    const TRIBUTARY: usize = 64;
+
+    /// Columns of 60 m: a valley falling along +x at row `MAIN` from 1 600 m to 640 m between walls
+    /// of 1 in 3, and a tributary falling along +y into it at column `TRIBUTARY`, where the two
+    /// floors meet at one height.
+    fn valleys() -> Vec<f32> {
+        (0..SIZE[0] * SIZE[1])
+            .map(|at| {
+                let (x, y) = ((at % SIZE[0]) as f32, (at / SIZE[0]) as f32);
+                let main = |x: f32| 1_600.0 - 7.5 * x;
+                let valley = main(x) + 20.0 * (y - MAIN as f32).abs();
+                let tributary = main(TRIBUTARY as f32)
+                    + 8.0 * (MAIN as f32 - y).max(0.0)
+                    + 20.0 * (x - TRIBUTARY as f32).abs();
+                let ground = if y < MAIN as f32 {
+                    valley.min(tributary)
+                } else {
+                    valley
+                };
+                ground / 60.0
+            })
+            .collect()
     }
 
     const GLACIER: Glacier = Glacier {
         metres: 60.0,
-        snowline: 1_300.0 / 60.0,
-        depth: 300.0 / 60.0,
-        epochs: 8,
+        snowline: 1_200.0 / 60.0,
+        depth: 150.0 / 60.0,
+        width: 600.0 / 60.0,
         fade: 4,
     };
 
-    /// Columns across the valley at `x` whose bed lies within `within` metres of its lowest.
-    fn floor_width(heights: &[f32], size: [usize; 2], x: usize, within: f32) -> usize {
-        let across: Vec<f32> = (0..size[1])
-            .map(|y| heights[y * size[0] + x] * 60.0)
-            .collect();
-        let lowest = across.iter().copied().fold(f32::MAX, f32::min);
-        across.iter().filter(|&&h| h <= lowest + within).count()
+    /// The lowest height in metres of a row or a column of columns.
+    fn lowest(heights: &[f32], columns: impl Iterator<Item = [usize; 2]>) -> f32 {
+        columns
+            .map(|[x, y]| heights[y * SIZE[0] + x] * 60.0)
+            .fold(f32::MAX, f32::min)
     }
 
     #[test]
     fn ground_below_the_snowline_is_left_as_it_was() {
-        let (heights, size) = v_valley();
         let warm = Glacier {
-            snowline: 3_000.0 / 60.0,
+            snowline: 9_000.0 / 60.0,
             ..GLACIER
         };
 
-        let glaciated = glaciate(&heights, size, 1.0, &warm);
-
-        assert_eq!(glaciated.worn, heights);
-        assert!(glaciated.ice.iter().all(|&h| h == 0.0));
+        assert_eq!(glaciate(&valleys(), SIZE, 1.0, &warm), valleys());
     }
 
     #[test]
-    fn the_ice_widens_a_v_shaped_valley_into_a_trough() {
-        let (heights, size) = v_valley();
+    fn a_v_shaped_valley_becomes_a_trough_with_a_broad_floor_and_steep_sides() {
+        let worn = glaciate(&valleys(), SIZE, 1.0, &GLACIER);
 
-        let worn = glaciate(&heights, size, 1.0, &GLACIER).worn;
-
-        // The V's floor is one column within 15 m of its lowest; the trough's is several.
-        assert_eq!(floor_width(&heights, size, 16, 15.0), 1);
-        let trough = floor_width(&worn, size, 16, 15.0);
-        assert!(trough >= 4, "a floor {trough} columns wide");
+        let across = |heights: &[f32]| -> Vec<f32> {
+            (0..SIZE[1])
+                .map(|y| heights[y * SIZE[0] + 40] * 60.0)
+                .collect()
+        };
+        let (before, after) = (across(&valleys()), across(&worn));
+        // Columns within 15 m of the lowest, and the steepest step from one column to the next.
+        let floor = |heights: &[f32]| {
+            let lowest = heights.iter().copied().fold(f32::MAX, f32::min);
+            heights
+                .iter()
+                .filter(|&&height| height <= lowest + 15.0)
+                .count()
+        };
+        let side = |heights: &[f32]| {
+            heights
+                .windows(2)
+                .map(|pair| (pair[1] - pair[0]).abs())
+                .fold(0.0, f32::max)
+        };
+        assert_eq!(floor(&before), 1);
+        assert!(floor(&after) >= 5, "a floor {} columns wide", floor(&after));
+        assert!(
+            side(&after) > 2.0 * side(&before),
+            "sides of {} m",
+            side(&after)
+        );
     }
 
     #[test]
-    fn the_ice_wears_only_down_and_only_where_it_reaches() {
-        let (heights, size) = v_valley();
+    fn a_tributary_is_left_hanging_above_the_glacier_it_joins() {
+        let worn = glaciate(&valleys(), SIZE, 1.0, &GLACIER);
 
-        let glaciated = glaciate(&heights, size, 1.0, &GLACIER);
+        // How far the tributary's floor stands above the main valley's where they meet, and how far
+        // it does twenty columns up, beyond the main trough, whose sides are about fifteen away.
+        let main =
+            |heights: &[f32]| lowest(heights, (MAIN - 3..=MAIN + 3).map(|y| [TRIBUTARY + 4, y]));
+        let up = |heights: &[f32]| {
+            lowest(
+                heights,
+                (TRIBUTARY - 4..=TRIBUTARY + 4).map(|x| [x, MAIN - 20]),
+            )
+        };
+        let (before, after) = (up(&valleys()) - main(&valleys()), up(&worn) - main(&worn));
+        assert!(
+            after > before + 100.0,
+            "{after} m above, {before} m before the ice"
+        );
+    }
 
-        for (column, (&before, &after)) in heights.iter().zip(&glaciated.worn).enumerate() {
+    #[test]
+    fn the_ice_wears_only_down() {
+        let worn = glaciate(&valleys(), SIZE, 1.0, &GLACIER);
+
+        for (column, (after, before)) in worn.iter().zip(&valleys()).enumerate() {
             assert!(
                 after <= before,
                 "column {column} rose from {before} to {after}"
             );
         }
-        // The ridge tops at the valley's foot, far below the snowline, stay as they were.
-        assert_eq!(glaciated.worn[size[0] - 8], heights[size[0] - 8]);
     }
 }

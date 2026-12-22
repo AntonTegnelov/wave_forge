@@ -23,6 +23,7 @@ pub mod runtime;
 pub mod save;
 mod talus;
 mod town_thread;
+mod uplift;
 pub mod worker;
 mod world_run;
 
