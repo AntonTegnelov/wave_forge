@@ -193,7 +193,7 @@ fn a_region_stage_that_does_not_fade_to_its_borders_is_refused() {
         pack(r#"(name: "shed", kind: Talus(height: "ground", region: 4, slope: 0.8, fade: 0)),"#);
 
     let iced = pack(
-        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 30.0, snowline: 40.0, depth: 10.0, fade: 0)),"#,
+        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 30.0, snowline: 40.0, depth: 10.0, width: 30.0, fade: 0)),"#,
     );
 
     assert!(refusal(worn, "worn").contains("fade"));
@@ -202,14 +202,26 @@ fn a_region_stage_that_does_not_fade_to_its_borders_is_refused() {
 }
 
 #[test]
-fn a_glacier_of_too_many_epochs_or_no_size_is_refused() {
-    let long = pack(
-        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 30.0, snowline: 40.0, depth: 10.0, epochs: 1000)),"#,
-    );
+fn a_glacier_of_no_size_is_refused() {
     let sizeless = pack(
-        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 0.0, snowline: 40.0, depth: 10.0)),"#,
+        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 0.0, snowline: 40.0, depth: 10.0, width: 30.0)),"#,
+    );
+    let narrow = pack(
+        r#"(name: "iced", kind: Glacier(height: "ground", region: 4, metres: 30.0, snowline: 40.0, depth: 10.0, width: 0.0)),"#,
     );
 
-    assert!(refusal(long, "iced").contains("epochs"));
     assert!(refusal(sizeless, "iced").contains("m cells"));
+    assert!(refusal(narrow, "iced").contains("0 wide"));
+}
+
+#[test]
+fn an_uplift_of_too_many_steps_or_a_negative_wear_is_refused() {
+    let long = pack(
+        r#"(name: "raised", kind: Uplift(height: "ground", region: 4, wear: 4.0, steps: 4000000000)),"#,
+    );
+    let rising =
+        pack(r#"(name: "raised", kind: Uplift(height: "ground", region: 4, wear: -1.0)),"#);
+
+    assert!(refusal(long, "raised").contains("steps"));
+    assert!(refusal(rising, "raised").contains("worn -1"));
 }

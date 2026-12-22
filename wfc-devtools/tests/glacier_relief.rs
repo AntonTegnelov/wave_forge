@@ -1,47 +1,70 @@
-//! A range worn by ice, seen and measured: a pre-glacial range of noise cut by Erode's gullies, then
-//! worn by a Glacier stage, drawn as shaded relief at each step into `target/tmp`, with five
-//! measures of its relief that set a glaciated range such as Sarek (Copernicus GLO-30) apart, over
-//! one window of 7.68 km. `SNOWLINE` and `DEPTH` (metres) and `EPOCHS` set the Glacier; `REFERENCE`, a file of
-//! little-endian f32 heights in metres 256 by 256, is measured beside it.
+//! A range worn by ice, seen and measured: ground raised while rivers wore it (an Uplift stage),
+//! evened, worn by valley glaciers, then roughened, shed and gullied, drawn as shaded
+//! relief at each step into `target/tmp`, with five measures of its relief that set a glaciated range
+//! such as Sarek (Copernicus GLO-30) apart, over the middle 7.68 km of a region of 15.36 km.
+//! `REFERENCE`, a file of little-endian f32 heights in metres 256 by 256, is measured and drawn
+//! beside it; `PACK`, a pack file with the same stages, is drawn in place of the test's own.
 
 use std::sync::Arc;
 use wave_forge::stages::{Pack, Runtime};
 use wave_forge::{ChunkCoord, FocusPoint};
 
 const SIZE: [u32; 2] = [8, 8];
-/// Chunks along the window's side: 32 of 8 columns of 30 m, 7.68 km.
+/// Chunks along the window's side, 32 of 8 columns of 30 m, 7.68 km, and the window's first chunk
+/// along each axis in the region of 64.
 const CHUNKS: i32 = 32;
+const FIRST: i32 = 16;
 const METRES: f32 = 30.0;
 
-fn pack(snowline_m: f32, depth_m: f32) -> String {
-    format!(
-        r#"(
+/// A range about 1 100 m high over a region of 512 columns of 30 m, its rise falling to nothing at
+/// the region's edge.
+const PACK: &str = r#"(
     version: 1,
-    noises: {{
-        "range": (noise_type: SimplexSmooth, seed: 5, frequency: 0.003, fractal_octaves: 5, fractal_gain: 0.45),
-    }},
+    noises: {
+        "range": (noise_type: SimplexSmooth, seed: 5, frequency: 0.008, fractal_octaves: 5),
+        "ground": (noise_type: SimplexSmooth, seed: 9, frequency: 0.04, fractal_octaves: 4),
+    },
     stages: [
-        (name: "uplift", kind: Field(Mul(Add(FastNoise("range"), Constant(1.0)), Constant(35.0)))),
-        (name: "fluvial", kind: Erode(input: "uplift", spacing: 40.0, octaves: 3, depth: 4.0, slope: 0.4, smooth: 4)),
-        (name: "glacial", kind: Glacier(height: "fluvial", region: 32, metres: {METRES}, snowline: {snowline}, depth: {depth}, epochs: {epochs}, fade: 1)),
+        (name: "rise", kind: Field(Mul(
+            Smoothstep(0.0, 60.0, Min(Min(X, Sub(Constant(512.0), X)), Min(Y, Sub(Constant(512.0), Y)))),
+            Add(Constant(31.0), Mul(FastNoise("range"), Constant(34.0))),
+        ))),
+        (name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0)),
+        (name: "evened", kind: Blur(input: "drained", radius: 3)),
+        (name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)),
+        (name: "roughened", kind: Field(Add(Input("iced"), Mul(FastNoise("ground"), Constant(0.35))))),
+        (name: "shed", kind: Talus(height: "roughened", region: 64, slope: 0.65, passes: 60)),
+        (name: "gullied", kind: Erode(input: "shed", spacing: 12.0, octaves: 3, depth: 0.4, slope: 0.55, smooth: 2)),
     ],
-)"#,
-        snowline = snowline_m / METRES,
-        epochs = std::env::var("EPOCHS").unwrap_or_else(|_| "16".to_owned()),
-        depth = depth_m / METRES,
-    )
-}
+)"#;
+const STAGES: [&str; 7] = [
+    "rise",
+    "drained",
+    "evened",
+    "iced",
+    "roughened",
+    "shed",
+    "gullied",
+];
 
-/// The window's heights, in metres, of each stage named, x fastest.
+/// The window's heights, in metres, of each stage named, x fastest, printing how long each took from
+/// the one before it.
 fn heights(pack_text: &str, stages: &[&str]) -> Vec<Vec<f32>> {
     let pack = Pack::parse(pack_text).expect("a valid pack");
     let mut runtime = Runtime::new(Arc::new(pack), 3, SIZE);
     let chunks: Vec<ChunkCoord> = (0..CHUNKS)
-        .flat_map(|y| (0..CHUNKS).map(move |x| ChunkCoord::new(x, y, 0)))
+        .flat_map(|y| (0..CHUNKS).map(move |x| ChunkCoord::new(FIRST + x, FIRST + y, 0)))
         .collect();
     let focus: Vec<FocusPoint> = chunks.iter().map(|&c| FocusPoint::new(c, 0)).collect();
-    runtime.request(&focus, stages).expect("the stages");
-    runtime.run_until_idle().expect("the stages run");
+    for (count, stage) in stages.iter().enumerate() {
+        let started = std::time::Instant::now();
+        runtime
+            .request(&focus, &stages[..=count])
+            .expect("the stages");
+        runtime.run_until_idle().expect("the stages run");
+        let seconds = started.elapsed().as_secs_f32();
+        eprintln!("glacier_relief: {stage} in {seconds:.1} s");
+    }
     let side = (CHUNKS as u32 * SIZE[0]) as usize;
     stages
         .iter()
@@ -51,8 +74,9 @@ fn heights(pack_text: &str, stages: &[&str]) -> Vec<Vec<f32>> {
                 let field = runtime.field(stage, chunk).expect(stage);
                 for y in 0..SIZE[1] {
                     for x in 0..SIZE[0] {
-                        let column = (chunk.y as usize * SIZE[1] as usize + y as usize) * side
-                            + chunk.x as usize * SIZE[0] as usize
+                        let column = ((chunk.y - FIRST) as usize * SIZE[1] as usize + y as usize)
+                            * side
+                            + (chunk.x - FIRST) as usize * SIZE[0] as usize
                             + x as usize;
                         out[column] = field.get(x, y) * METRES;
                     }
@@ -63,7 +87,7 @@ fn heights(pack_text: &str, stages: &[&str]) -> Vec<Vec<f32>> {
         .collect()
 }
 
-/// The measures #534 gives for Sarek: median slope in degrees, the shares under 5° and over 35°,
+/// Five measures of relief: median slope in degrees, the shares under 5° and over 35°,
 /// the median of highest less lowest within 500 m, and the hypsometric integral.
 fn measures(height: &[f32], side: usize) -> [f32; 5] {
     let at = |x: usize, y: usize| height[y * side + x];
@@ -126,16 +150,13 @@ fn shade(height: &[f32], side: usize) -> image::GrayImage {
 #[test]
 #[ignore = "draws and measures; run with --ignored --nocapture in release"]
 fn a_range_worn_by_ice() {
-    let snowline: f32 = std::env::var("SNOWLINE").map_or(1_000.0, |v| v.parse().expect("metres"));
-    let depth: f32 = std::env::var("DEPTH").map_or(600.0, |v| v.parse().expect("metres"));
     let side = (CHUNKS as u32 * SIZE[0]) as usize;
 
-    let started = std::time::Instant::now();
-    let fields = heights(&pack(snowline, depth), &["uplift", "fluvial", "glacial"]);
-    eprintln!(
-        "glacier_relief: generated in {:.1} s",
-        started.elapsed().as_secs_f32()
+    let pack = std::env::var("PACK").map_or_else(
+        |_| PACK.to_owned(),
+        |path| std::fs::read_to_string(path).expect("the pack"),
     );
+    let fields = heights(&pack, &STAGES);
 
     if let Ok(reference) = std::env::var("REFERENCE") {
         let bytes = std::fs::read(&reference).expect("the reference's heights");
@@ -145,21 +166,21 @@ fn a_range_worn_by_ice() {
             .iter()
             .map(|b| f32::from_le_bytes(*b))
             .collect();
-        let [slope, gentle, steep, local, hypsometry] = measures(&field, side);
-        eprintln!(
-            "glacier_relief: reference: median slope {slope:.1}°, under 5° {gentle:.2}, over 35° \
-             {steep:.2}, local relief {local:.0} m, hypsometric integral {hypsometry:.2}"
-        );
+        show("reference", &field, side);
     }
-    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
-    for (name, field) in ["uplift", "fluvial", "glacial"].iter().zip(&fields) {
-        let [slope, gentle, steep, local, hypsometry] = measures(field, side);
-        eprintln!(
-            "glacier_relief: {name}: median slope {slope:.1}°, under 5° {gentle:.2}, over 35° \
-             {steep:.2}, local relief {local:.0} m, hypsometric integral {hypsometry:.2}"
-        );
-        let path = dir.join(format!("glacier_{name}.png"));
-        shade(field, side).save(&path).expect("the picture");
-        eprintln!("glacier_relief: {}", path.display());
+    for (name, field) in STAGES.iter().zip(&fields) {
+        show(name, field, side);
     }
+}
+
+/// Prints the measures of `height` and draws it.
+fn show(name: &str, height: &[f32], side: usize) {
+    let [slope, gentle, steep, local, hypsometry] = measures(height, side);
+    eprintln!(
+        "glacier_relief: {name}: median slope {slope:.1}°, under 5° {gentle:.2}, over 35° \
+         {steep:.2}, local relief {local:.0} m, hypsometric integral {hypsometry:.2}"
+    );
+    let path =
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("glacier_{name}.png"));
+    shade(height, side).save(&path).expect("the picture");
 }

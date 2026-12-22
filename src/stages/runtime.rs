@@ -11,7 +11,7 @@ use super::assemble::Growth;
 use super::brushes::{MAX_BRUSH_RADIUS, MAX_COORDINATE};
 use super::caves::{self, CavePlan, CaveRules};
 use super::connected::connected;
-use super::droplets::{Droplets, drain, droplet_start};
+use super::droplets::{Droplets, drain, region_draw};
 use super::edits::{Edit, Edits};
 use super::erode::{Erosion, erode, fitted_slope};
 use super::evaluate::{Leaves, evaluate, holds, pruned};
@@ -30,6 +30,7 @@ use super::rivers::DownhillRivers;
 use super::save::{FrozenChunk, Save};
 use super::talus::{Talus, slump};
 use super::town_thread::{Done, Job, Masked, Solved, Stopped, TownKey, TownThread};
+use super::uplift::{Uplift, raise};
 use crate::ambience::chunk_ambience;
 use crate::frozen::{FrozenStore, StoreError};
 use crate::noise::NoiseConfig;
@@ -2840,9 +2841,9 @@ impl Runtime {
     /// A stage's value at a point in WFC cells without generating any chunk: a field's value, or a
     /// category's index, at the column of the stage the point lies in. It equals what the chunk
     /// holding that column would hold. Only Field, Rules, Nearest, Painted, Wang, Blur, Delta, Horizon,
-    /// Erode and Area stages, and Lakes, Droplets, Talus, Glacier, Connected and Passages stages, whose
+    /// Erode and Area stages, and Lakes, Droplets, Talus, Uplift, Glacier, Connected and Passages stages, whose
     /// inputs are too can be sampled; the pack's other kinds need neighbouring chunks. A Lakes,
-    /// Droplets, Talus, Glacier, Connected or Passages stage is computed over the whole region a sample
+    /// Droplets, Talus, Uplift, Glacier, Connected or Passages stage is computed over the whole region a sample
     /// lies in, once, from samples of its input. A runtime made only to sample
     /// never holds a product, so a game can keep one on any thread.
     ///
@@ -3124,6 +3125,7 @@ impl Runtime {
             | StageKind::Droplets { .. }
             | StageKind::Talus { .. }
             | StageKind::Glacier { .. }
+            | StageKind::Uplift { .. }
             | StageKind::Connected { .. }
             | StageKind::Passages { .. } => {
                 let size = stage.kind.field_region().expect("a region field stage");
@@ -3483,6 +3485,7 @@ impl Runtime {
             | StageKind::Droplets { height, .. }
             | StageKind::Talus { height, .. }
             | StageKind::Glacier { height, .. }
+            | StageKind::Uplift { height, .. }
             | StageKind::Connected { input: height, .. }
             | StageKind::Passages { open: height, .. },
         ) = (stage.kind.field_region(), &stage.kind)
@@ -3558,7 +3561,7 @@ impl Runtime {
                 };
                 let world = (self.seed as u32) ^ ((self.seed >> 32) as u32);
                 let drained = drain(heights, columns, stage.scale as f32, &settings, |droplet| {
-                    droplet_start(world, stage.salt, region, droplet)
+                    region_draw(world, stage.salt, region, droplet)
                 });
                 match gives {
                     DropletsGive::Height => drained.worn,
@@ -3582,28 +3585,60 @@ impl Runtime {
                     fade,
                 },
             ),
+            StageKind::Uplift {
+                wear,
+                source,
+                steps,
+                ..
+            } => {
+                let world = (self.seed as u32) ^ ((self.seed >> 32) as u32);
+                let sea = self
+                    .pack
+                    .water()
+                    .map_or(f32::NEG_INFINITY, |water| water.level);
+                let settings = Uplift {
+                    wear,
+                    source,
+                    steps,
+                };
+                raise(
+                    heights,
+                    columns,
+                    stage.scale as f32,
+                    sea,
+                    &settings,
+                    |at, step| {
+                        // Three hashed words make eight numbers of twelve bits each.
+                        let index = step
+                            .wrapping_mul(heights.len() as u32)
+                            .wrapping_add(at as u32);
+                        let [a, b, c] = region_draw(world, stage.salt, region, index);
+                        let spare = (a >> 24) << 4 | (b >> 28);
+                        let last = ((b >> 24) & 0xF) << 8 | (c >> 24);
+                        [a, a >> 12, b, b >> 12, c, c >> 12, spare, last]
+                            .map(|bits| f64::from(bits & 0xFFF) / 4095.0)
+                    },
+                )
+            }
             StageKind::Glacier {
                 metres,
                 snowline,
                 depth,
-                epochs,
+                width,
                 fade,
                 ..
-            } => {
-                glaciate(
-                    heights,
-                    columns,
-                    stage.scale as f32,
-                    &Glacier {
-                        metres,
-                        snowline,
-                        depth,
-                        epochs,
-                        fade,
-                    },
-                )
-                .worn
-            }
+            } => glaciate(
+                heights,
+                columns,
+                stage.scale as f32,
+                &Glacier {
+                    metres,
+                    snowline,
+                    depth,
+                    width,
+                    fade,
+                },
+            ),
             // A category's index is a small whole number, read as a field's value.
             StageKind::Connected { .. } => connected(
                 &heights
@@ -3624,7 +3659,7 @@ impl Runtime {
                 field
             }
             _ => unreachable!(
-                "only Lakes, Droplets, Talus, Glacier, Connected and Passages stages compute a region's field"
+                "only Lakes, Droplets, Talus, Uplift, Glacier, Connected and Passages stages compute a region's field"
             ),
         }
     }
@@ -3748,6 +3783,7 @@ impl Runtime {
             | StageKind::Droplets { height, .. }
             | StageKind::Talus { height, .. }
             | StageKind::Glacier { height, .. }
+            | StageKind::Uplift { height, .. }
             | StageKind::Connected { input: height, .. }
             | StageKind::Passages { open: height, .. },
         ) = (stage.kind.field_region(), &stage.kind)
@@ -4754,6 +4790,7 @@ impl Runtime {
             | StageKind::Droplets { region, .. }
             | StageKind::Talus { region, .. }
             | StageKind::Glacier { region, .. }
+            | StageKind::Uplift { region, .. }
             | StageKind::Connected { region, .. }
             | StageKind::Passages { region, .. }
             | StageKind::Wfc { region, .. } => self.region_fields.contains_key(&key(*region)),
@@ -5428,6 +5465,7 @@ impl Runtime {
                     | StageKind::Droplets { .. }
                     | StageKind::Talus { .. }
                     | StageKind::Glacier { .. }
+                    | StageKind::Uplift { .. }
                     | StageKind::Connected { .. }
                     | StageKind::Passages { .. }
                     | StageKind::Wfc { .. } => {

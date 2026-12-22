@@ -351,8 +351,8 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   camera through the mouse.
 - `sample(stage, position)` and `atlas(stage, min, size)`: a stage's value at a position on the
   ground plane, and a world map of its own columns, computed on Godot's thread without chunks, for
-  Field, Rules, Nearest, Painted, Blur, Delta, Horizon, Erode, Area, Lakes, Droplets, Talus, Glacier,
-  Connected and Passages stages (a Lakes, Droplets, Talus, Glacier, Connected or Passages stage computed once over the
+  Field, Rules, Nearest, Painted, Blur, Delta, Horizon, Erode, Area, Lakes, Droplets, Talus, Uplift, Glacier,
+  Connected and Passages stages (a Lakes, Droplets, Talus, Uplift, Glacier, Connected or Passages stage computed once over the
   region a position lies in). An error, and NaN or an empty array, for another stage.
 - `locate(stage, position, within)`: the site of a Sites stage nearest a position, as `sites`
   gives a site, found on Godot's thread without chunks ([packs.md](packs.md#sites)); empty if none

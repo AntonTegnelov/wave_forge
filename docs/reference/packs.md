@@ -60,9 +60,8 @@ what any shipped pack uses:
 | `MAX_REACH` | 256 cells | how far beyond its chunk a stage reads an input: a Blur's radius, a Horizon's reach, an Apply's radius and blend, a Scatter's spacing with its clearances |
 | `MAX_REGION` | 256 chunks | a region's side, for every region stage, and how far a region's read grows |
 | `MAX_LEVELS` | 4096 | a Volume's levels from `bottom` to `top` |
-| `MAX_PASSES` | 1024 | a Talus stage's passes and a droplet's lifetime |
+| `MAX_PASSES` | 1024 | a Talus stage's passes, a droplet's lifetime and an Uplift stage's steps |
 | `MAX_DROPLETS` | 64 | a Droplets stage's droplets per column |
-| `MAX_EPOCHS` | 64 | a Glacier stage's epochs |
 | `MAX_TRIES` | 1024 | a Cave's tries and rerolls, beside Assemble's and Locations' |
 | `MAX_DEPOSIT_TRIES` | 65 536 | a Deposit stage's tries |
 
@@ -356,7 +355,7 @@ factor, and loading refuses anything else. A fine stage reads a coarser field be
 linearly from the four around its column's centre, and a coarser category from the column its own
 lies in. Positions in expressions (`X`, `Y`, `Distance`, `Angle`, and noise) are in WFC cells at
 every scale, so a formula means the same at any scale. Field, Blur, Horizon, Rules, Region, Lakes,
-Droplets, Talus and Glacier stages can be coarse; Sites, Flatten, Solve and Scatter work on the WFC lattice, at scale 1, and may read coarser
+Droplets, Talus, Uplift and Glacier stages can be coarse; Sites, Flatten, Solve and Scatter work on the WFC lattice, at scale 1, and may read coarser
 fields.
 
 ## Stages
@@ -1378,35 +1377,66 @@ ground's colour and a Scatter stage's rules can read:
 (name: "debris", kind: Field(Max(Sub(Input("weathered"), Input("rock")), Constant(0.0)))),
 ```
 
+### Uplift
+
+`Uplift(height: "rise", region: 64, wear: 4.0)`: ground raised to a height field while rivers wear
+it, for a range between valleys that branch and join as a drainage does. In every square region of
+`region` chunks the ground rises from the region's lowest height to `height` over `steps` steps
+(default 60, at most 1024). In each step the water of every column finds its way down, across
+hollows to where they spill, and wears its bed by the stream power law: a river settles to a slope
+of the whole rise over `wear` times the square root of the cells of ground it drains, so the ground
+stands low along the trunk of a drainage and high between its twigs (Braun and Willett, 2013;
+Cordonnier and others, 2016). `source` (default 16) is the size of a hillside, in cells of ground,
+before its water gathers into a channel: a larger one gives fewer, broader valleys. The product is
+the worn ground, at most `height` everywhere, and usually about half of it at the summits: doubling
+the rise doubles every height and keeps the valleys where they are.
+
+Water leaves over the region's edge and into the pack's sea ([Water](#water)), if it has one. Both
+rise unworn, so the field meets its input along every region border, regions never read each other,
+and chunks are the same in any order and in every run. A region works best where its rise falls low
+at its edge, a massif or an island, since a high edge dams the valleys behind it. It is computed
+from the whole region's rise when its first chunk is generated, so it suits a world run ahead of
+time or a coarse stage ([measurements.md](../research/measurements.md), L68). A stage that
+reads the worn ground past a region's edge, as a Blur does, has the region beside it raised too; one
+with nothing to raise, flat or all sea, costs nothing. Loading refuses a region of 0 chunks, no steps
+or more than 1024, and a wear or source that is negative or not finite.
+
 ### Glacier
 
-`Glacier(height: "fluvial", region: 32, metres: 30.0, snowline: 33.0, depth: 20.0)`: a height
-field worn by valley glaciers, as a range is during an ice age. In every square region of `region`
-chunks the ice age runs in `epochs` epochs (default 8, at most 64), its snowline falling from the
-region's summit to `snowline` cells of height. In each, snow gathers above the snowline and melts
-below it, the ice flows down its own surface and settles to the thickness that carries what falls
-above it, and it wears the bed. The first glaciers are small ones at the heads of valleys, which
-wear cirques back into the summits; the last fill the valleys, spread across them to a nearly level
-surface, and wear troughs. Ice slides slowest where a valley is tight, so a V-shaped valley wears
-wider before it wears deeper, into a U. `depth` is how many cells the ice wears in all where it
-wears fastest; the rest wears in proportion, by abrasion under fast ice and by quarrying where the
-bed falls away under it. A cell spans `metres` metres, which the ice's flow needs to know: a
-snowline of 33 cells of 30 m is at 990 m. The stage's notes cite the glaciology it follows
-(`src/stages/glacier.rs`).
+`Glacier(height: "drained", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)`: a
+height field worn by valley glaciers, as a range is over its ice ages. In every square region of
+`region` chunks, snow gathers above `snowline` cells of height and runs down the ground as ice until
+it has all melted below it. Every column that carries ice wears a trough, with a broad floor and
+steep sides, and the ground becomes the lowest of them: `depth` cells deep and `width` cells wide
+under a glacier fed by a square kilometre of snow, and more under a larger one, by the 0.36 power of
+its snowfield. So a valley the ice fills becomes a U-shaped trough, the head of a glacier a cirque,
+the crest between two an arête, and a tributary is left hanging above the glacier it joins. A
+snowfield under 0.3 square kilometres wears nothing. A cell spans `metres` metres, along the ground
+and in height: a snowline of 18 cells of 30 m is at 540 m. `src/stages/glacier.rs` cites the
+measured landforms this follows.
 
 The change fades into the input over `fade` columns (default 16, and at least 1) from the region's
 edges, so regions never read each other, the field meets its input along every region border, and
 chunks are the same in any order and in every run. A region is worn when its first chunk is
-generated, from its whole height field, so a Glacier stage, like a Droplets stage, suits a world run
-ahead of time: a region of 256 by 256 columns takes about a second an epoch in release on the dev
-container ([measurements.md](../research/measurements.md), L68). Loading refuses a region or a fade
-of 0, no epochs or more than 64, cells of no size, a negative depth, and a number that is not
-finite.
+generated, from its whole height field. Loading refuses a region or a fade of 0, cells, a depth or a
+width of no size, and a number that is not finite.
 
-Ice wears what water left: ground worn by an Erode or Droplets stage first gives the ice valleys to
-follow, and a Talus stage after it sheds the oversteepened walls. What the ice wore away is a Field
-stage away, `Sub(Input("fluvial"), Input("glacial"))`, which a ground's colour can read as bare rock.
-`wfc-devtools/tests/glacier_relief.rs` draws such a range as shaded relief and measures it.
+Ice needs valleys to follow. Ground raised by an Uplift stage has them, a Blur stage between the
+two takes the small gullies the ice would have worn away, and the stages after it give the walls
+and the floors their texture: a little noise, debris at the feet of the walls, and gullies in them:
+
+```ron
+(name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0)),
+(name: "evened", kind: Blur(input: "drained", radius: 3)),
+(name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)),
+(name: "roughened", kind: Field(Add(Input("iced"), Mul(FastNoise("ground"), Constant(0.35))))),
+(name: "shed", kind: Talus(height: "roughened", region: 64, slope: 0.65, passes: 60)),
+(name: "gullied", kind: Erode(input: "shed", spacing: 12.0, octaves: 3, depth: 0.4, slope: 0.55, smooth: 2)),
+```
+
+What the ice wore away is a Field stage away, `Sub(Input("evened"), Input("iced"))`, which a ground's
+colour can read as bare rock. `wfc-devtools/tests/glacier_relief.rs` draws this range as shaded
+relief and measures it against a real one.
 
 ### Connected
 
@@ -1525,7 +1555,7 @@ let trees = runtime.points("trees", chunk);
 - `sample(stage, at)` gives a stage's value at a point in WFC cells, and `atlas(stage, min, size)`
   its values over an area of its own columns, row by row with x fastest, without generating any
   chunk: exactly what the chunks would hold. Field, Rules, Nearest, Painted, Wang, Blur, Delta, Horizon, Erode and Area stages whose
-  inputs are too can be sampled, and so can Lakes, Droplets, Talus, Glacier, Connected and Passages stages, each computed once over the
+  inputs are too can be sampled, and so can Lakes, Droplets, Talus, Uplift, Glacier, Connected and Passages stages, each computed once over the
   whole region a sample lies in from samples of its input, the latest eight kept for later
   samples; the others need neighbouring chunks and fail with `StageError::NotSampled`. Sampling
   takes `&self` and holds no products, so a game can build a runtime just to sample, on any thread:

@@ -6,12 +6,12 @@ use std::sync::Arc;
 use wave_forge::stages::{Pack, Runtime};
 use wave_forge::{ChunkCoord, FocusPoint};
 
-/// A range of 30 m cells rising to about 1 800 m, with ice above 1 200 m.
+/// A range of 120 m cells, whose regions of 3.8 km a side hold snow enough for a glacier.
 const PACK: &str = r#"(
     version: 1,
     stages: [
         (name: "ground", kind: Field(Mul(Noise(frequency: 0.03, octaves: 4), Constant(60.0)))),
-        (name: "iced", kind: Glacier(height: "ground", region: 4, metres: 30.0, snowline: 40.0, depth: 4.0, fade: 8)),
+        (name: "iced", kind: Glacier(height: "ground", region: 4, metres: 120.0, snowline: 40.0, depth: 4.0, width: 10.0, fade: 8)),
     ],
 )"#;
 
