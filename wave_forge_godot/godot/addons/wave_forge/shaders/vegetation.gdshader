@@ -30,6 +30,10 @@ varying float random;
 varying float dry;
 // The wind: a direction along x and z, a strength in world units at a blade's tip, and a speed.
 global uniform vec4 wave_forge_wind;
+// The followed position along x and z, and the distances from it a plant starts to shrink at and is
+// gone at, which the node sets for what it places: a little short of where its stage ends.
+global uniform vec2 wave_forge_followed;
+instance uniform vec2 wave_forge_shrinks = vec2(1e9, 2e9);
 
 void vertex() {
 	// Custom data: x the phase as a fraction of a turn, y the stiffness, z the plant's random and
@@ -52,6 +56,7 @@ void vertex() {
 	}
 	float wave = sin(TIME * wave_forge_wind.w * 3.0 + phase + dot(VERTEX, vec3(2.3, 1.7, 3.1)));
 	VERTEX += NORMAL * wave * flutter * up * strength;
+	VERTEX *= 1.0 - smoothstep(wave_forge_shrinks.x, wave_forge_shrinks.y, distance(MODEL_MATRIX[3].xz, wave_forge_followed));
 }
 
 void fragment() {

@@ -97,7 +97,7 @@ unsafe impl ExtensionLibrary for WaveForgeExtension {
         // As soon as the rendering server is there, before a scene loads, so a material compiled
         // anywhere finds the wind.
         if stage == InitStage::MainLoop {
-            grass::ensure_wind();
+            grass::ensure_globals();
         }
     }
 

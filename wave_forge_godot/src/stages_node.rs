@@ -1621,7 +1621,16 @@ impl WaveForgeStages {
         let thread_edits = self.edits.clone();
         let for_thread = Arc::clone(&pack);
         let thread_facts = facts.clone();
-        let placements = match Placements::new(&self.scenes) {
+        let reaches = pack
+            .stage_names()
+            .map(|stage| {
+                let radius = self.target_radii.get(&StringName::from(stage));
+                (stage.to_owned(), radius.unwrap_or(self.view_radius).max(0))
+            })
+            .collect();
+        let chunk_width = (self.chunk_cells.x.max(1) as f32 * self.cell_size.x)
+            .min(self.chunk_cells.y.max(1) as f32 * self.cell_size.z);
+        let placements = match Placements::new(&self.scenes, reaches, chunk_width) {
             Ok(placements) => placements,
             Err(error) => {
                 godot_error!("wave forge: {error}");
@@ -1817,6 +1826,8 @@ impl WaveForgeStages {
             self.chunk_cells.y.max(1) as f32 * self.cell_size.z,
         ];
         self.followed_at = Vector2::new(position.x, position.z);
+        RenderingServer::singleton()
+            .global_shader_parameter_set("wave_forge_followed", &self.followed_at.to_variant());
         for level in &mut self.far_levels {
             level.follow(self.followed_at);
         }
@@ -3730,6 +3741,10 @@ impl WaveForgeStages {
         out.set(
             &"placed_instances".to_variant(),
             &(instances as i64).to_variant(),
+        );
+        out.set(
+            &"placed_draws".to_variant(),
+            &(self.placements.draws() as i64).to_variant(),
         );
         out.set(
             &"pooled_nodes".to_variant(),

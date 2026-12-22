@@ -741,7 +741,8 @@ the process when loaded on a loader thread
 Each scene is drawn one of two ways, chosen when it is bound:
 
 - **A lone mesh:** a scene whose root is a `MeshInstance3D` without children or a script is drawn as
-  one `RenderingServer` MultiMesh per chunk and kind, never as nodes, with the instance's material
+  one `RenderingServer` MultiMesh per chunk and kind, never as nodes (per block of 8 by 8 chunks
+  for a stage that reaches 16 chunks or more, [Trees that reach far](#trees-that-reach-far)), with the instance's material
   override or surface override materials on a copy of its mesh. A point's MultiMesh takes no
   global illumination, as a prop's; an Assemble piece's, Cave room's or town module's is static, as a building's, so
   SDFGI and baked lighting take it in ([Global illumination](#global-illumination)).
@@ -757,6 +758,21 @@ many chunks of the followed position. Farther out it is drawn as a MultiMesh of 
 depth first, where that mesh sits in the scene, or not at all if it has none, which suits a spawner
 that should act only near the player. A chunk that crosses the radius as the player moves is placed
 again, under the same budget, and `instance_spawned` names its nodes again.
+
+#### Trees that reach far
+
+A Scatter stage reaches as far as its radius in `target_radii` says, a few hundred metres for trees
+in a view of open land. From 16 chunks on its MultiMeshes are drawn per block of 8 by 8 chunks, so
+trees 320 m out on chunks of 8 m take some dozens of draws a kind rather than thousands; a block is
+made again when a chunk of it arrives or goes. `stats()` counts them as `placed_draws`.
+
+The reference vegetation shader shrinks a plant into the ground over the last quarter of its
+stage's reach, measured on the ground plane from the followed position, so none appears or vanishes
+at once and a camera high above sees the same trees as the player. It reads the followed position
+from the global shader parameter `wave_forge_followed`, registered as the wind is, and the two
+distances from `wave_forge_shrinks`, an instance uniform the node sets on each MultiMesh. A plant's
+own shader that wants it declares both and scales its vertices the same way; without them a plant
+appears and goes with its chunk.
 
 **Pooling.** A scene whose root script defines `_wave_forge_reset()` is pooled. When its chunk is
 dropped or crosses the promotion radius, each of its nodes is reset by that method, while still in
@@ -978,7 +994,7 @@ the reference vegetation shader, which `vegetation_shader_code()` gives: on a pl
 `scenes`, it bends the plant downwind, more the higher up a vertex is (up to `bend_height`) and the
 less stiff the plant, keeping each vertex's distance from the root, and flutters its outer parts
 along their normals, after GPU Gems 3, chapter 16. Every MultiMesh the node places, one per chunk,
-kind and variant, carries each instance's custom data: its phase in the wind, as a fraction of a turn
+kind and variant or per block of them, carries each instance's custom data: its phase in the wind, as a fraction of a turn
 hashed from its id, and its stiffness, a point's scale, so every plant's top sways by about the
 wind's strength in world units, a larger plant leaning less, and no two move alike; then the
 point's random and its first appearance value, as floats, since Compatibility keeps custom data at

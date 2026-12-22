@@ -3,7 +3,7 @@
 //! A kind (a point's kind, a piece's or cave room's name, or a town's module) is bound to a scene,
 //! or to a list of scenes, its variants, of which each point takes the one its variant names. A
 //! scene whose root is a lone `MeshInstance3D` without a script is drawn as one `RenderingServer`
-//! MultiMesh per chunk, kind and variant, never as nodes; any other scene is instantiated as nodes, off the tree, and
+//! MultiMesh per block of chunks, kind and variant, never as nodes; any other scene is instantiated as nodes, off the tree, and
 //! attached under a per-frame time budget nearest the followed position first. With promotion, a
 //! scene placed as nodes is so only near the followed position; farther out it is drawn as a
 //! MultiMesh of its first mesh, and a chunk crossing the radius is placed again. A chunk that is
@@ -29,6 +29,19 @@ const RESET: &str = "_wave_forge_reset";
 /// `ResourceLoader.ThreadLoadStatus` values.
 const IN_PROGRESS: i64 = 1;
 const LOADED: i64 = 3;
+
+/// How many chunks from the followed one a stage reaches before its MultiMeshes are drawn per
+/// block of [`BLOCK`] by [`BLOCK`] chunks: near, a chunk each culls best, and far out a draw per
+/// chunk would be tens of thousands.
+const BLOCKED_FROM: i32 = 16;
+const BLOCK: i32 = 8;
+
+/// Over which part of its stage's reach a plant shrinks into the ground, so none appears or
+/// vanishes at once where its chunk arrives or goes.
+const SHRINKS_FROM: f32 = 0.75;
+
+/// The floats of an instance in a MultiMesh's buffer: its transform, a colour and custom data.
+const INSTANCE_FLOATS: usize = 20;
 
 /// What a kind is drawn with.
 enum Binding {
@@ -65,16 +78,20 @@ pub(crate) struct Item {
     pub(crate) gi: Gi,
 }
 
-/// What a stage's chunk placed: its MultiMeshes with their instances and how many each draws,
-/// its nodes, and its nodes of pooled scenes by kind.
+/// What a stage's chunk placed: its part of its block's MultiMesh buffers, by kind and variant, the
+/// global illumination those take part in, its nodes, and its nodes of pooled scenes by kind.
 #[derive(Default)]
 struct Placed {
-    multimeshes: Vec<(Rid, Rid, usize)>,
+    drawn: BTreeMap<Bound, Vec<f32>>,
+    gi: Option<Gi>,
     nodes: Vec<Gd<Node3D>>,
     pooled: BTreeMap<Bound, Vec<Gd<Node3D>>>,
     /// Whether it was placed within the promotion radius.
     near: bool,
 }
+
+/// A MultiMesh, its instance and how many it draws.
+type Drawn = (Rid, Rid, usize);
 
 /// A kind and the index of one of its bound scenes.
 type Bound = (String, usize);
@@ -88,6 +105,13 @@ pub(crate) struct Placements {
     bindings: BTreeMap<String, Vec<Binding>>,
     due: BTreeSet<(String, ChunkCoord)>,
     placed: HashMap<(String, ChunkCoord), Placed>,
+    /// Each block's MultiMeshes, by its stage and its first chunk, and the
+    /// blocks a chunk of changed since they were made.
+    blocks: HashMap<(String, ChunkCoord), Vec<Drawn>>,
+    stale: BTreeSet<(String, ChunkCoord)>,
+    /// How many chunks from the followed one each stage reaches, and a chunk's width in world units.
+    reaches: HashMap<String, i32>,
+    chunk_width: f32,
     pools: HashMap<Bound, Vec<Gd<Node3D>>>,
 }
 
@@ -99,12 +123,17 @@ pub(crate) type Spawned = (Gd<Node3D>, ChunkCoord, i64);
 
 impl Placements {
     /// The bindings of `scenes`, kind to a `PackedScene` or a path to one, or to an array of
-    /// them, its variants, whose loading starts on Godot's loader threads.
+    /// them, its variants, whose loading starts on Godot's loader threads. `reaches` is how many
+    /// chunks from the followed one each stage is generated.
     ///
     /// # Errors
     /// Naming the kind whose value is none of these or an empty array, or whose path cannot be
     /// loaded.
-    pub(crate) fn new(scenes: &VarDictionary) -> Result<Self, String> {
+    pub(crate) fn new(
+        scenes: &VarDictionary,
+        reaches: HashMap<String, i32>,
+        chunk_width: f32,
+    ) -> Result<Self, String> {
         let mut bindings = BTreeMap::new();
         for (kind, value) in scenes.iter_shared() {
             let kind = kind.to::<GString>().to_string();
@@ -123,6 +152,8 @@ impl Placements {
         }
         Ok(Self {
             bindings,
+            reaches,
+            chunk_width,
             ..Self::default()
         })
     }
@@ -170,27 +201,101 @@ impl Placements {
         let key = (stage.to_owned(), chunk);
         self.due.remove(&key);
         if let Some(placed) = self.placed.remove(&key) {
+            self.stale.insert(self.block_of(&key));
             self.release(placed);
+        }
+    }
+
+    /// How many chunks wide the blocks are that `stage` is drawn in.
+    fn block_width(&self, stage: &str) -> i32 {
+        if self.reaches[stage] >= BLOCKED_FROM {
+            BLOCK
+        } else {
+            1
+        }
+    }
+
+    /// The block a stage's chunk is drawn in, by its first chunk.
+    fn block_of(&self, (stage, chunk): &(String, ChunkCoord)) -> (String, ChunkCoord) {
+        let width = self.block_width(stage);
+        let first = |at: i32| at.div_euclid(width) * width;
+        (
+            stage.clone(),
+            ChunkCoord::new(first(chunk.x), first(chunk.y), chunk.z),
+        )
+    }
+
+    /// Makes the MultiMeshes of every block a chunk of changed, of all its chunks have placed.
+    fn draw_stale(&mut self, scenario: Rid) {
+        let mut rendering = RenderingServer::singleton();
+        for block in std::mem::take(&mut self.stale) {
+            for (multimesh, instance, _) in self.blocks.remove(&block).unwrap_or_default() {
+                rendering.free_rid(instance);
+                rendering.free_rid(multimesh);
+            }
+            let (stage, first) = &block;
+            let width = self.block_width(stage);
+            let mut buffers: BTreeMap<&Bound, (Gi, Vec<f32>)> = BTreeMap::new();
+            for (x, y) in (0..width).flat_map(|y| (0..width).map(move |x| (x, y))) {
+                let chunk = ChunkCoord::new(first.x + x, first.y + y, first.z);
+                let Some(placed) = self.placed.get(&(stage.clone(), chunk)) else {
+                    continue;
+                };
+                for (bound, part) in &placed.drawn {
+                    let gi = placed.gi.expect("a chunk that draws has its items' class");
+                    buffers
+                        .entry(bound)
+                        .or_insert_with(|| (gi, Vec::new()))
+                        .1
+                        .extend(part);
+                }
+            }
+            let reach = self.reaches[stage] as f32 * self.chunk_width;
+            let shrinks = Vector2::new(reach * SHRINKS_FROM, reach);
+            let drawn: Vec<Drawn> = buffers
+                .into_iter()
+                .map(|((kind, variant), (gi, buffer))| {
+                    let mesh = match &self.bindings[kind][*variant] {
+                        Binding::Mesh(mesh) => mesh,
+                        Binding::Nodes { proxy, .. } => {
+                            &proxy.as_ref().expect("only a scene with a mesh is drawn").0
+                        }
+                        Binding::Loading(_) | Binding::Failed(_) => {
+                            unreachable!("only a loaded scene is drawn")
+                        }
+                    };
+                    let (multimesh, instance) = multimesh(mesh, &buffer, gi, scenario);
+                    // Within a stage that reaches no chunk beyond the followed one, nothing is far
+                    // enough to shrink.
+                    if reach > 0.0 {
+                        rendering.instance_geometry_set_shader_parameter(
+                            instance,
+                            "wave_forge_shrinks",
+                            &shrinks.to_variant(),
+                        );
+                    }
+                    (multimesh, instance, buffer.len() / INSTANCE_FLOATS)
+                })
+                .collect();
+            if !drawn.is_empty() {
+                self.blocks.insert(block, drawn);
+            }
         }
     }
 
     /// How many nodes and how many MultiMesh instances are placed.
     pub(crate) fn counts(&self) -> (usize, usize) {
-        self.placed
+        let nodes = self
+            .placed
             .values()
-            .fold((0, 0), |(nodes, instances), placed| {
-                (
-                    nodes
-                        + placed.nodes.len()
-                        + placed.pooled.values().map(Vec::len).sum::<usize>(),
-                    instances
-                        + placed
-                            .multimeshes
-                            .iter()
-                            .map(|&(_, _, count)| count)
-                            .sum::<usize>(),
-                )
-            })
+            .map(|placed| placed.nodes.len() + placed.pooled.values().map(Vec::len).sum::<usize>());
+        let instances = self.blocks.values().flatten().map(|&(_, _, count)| count);
+        (nodes.sum(), instances.sum())
+    }
+
+    /// How many MultiMeshes draw what is placed.
+    pub(crate) fn draws(&self) -> usize {
+        self.blocks.values().map(Vec::len).sum()
     }
 
     /// How many nodes of pooled scenes wait outside the tree to be placed again.
@@ -259,21 +364,19 @@ impl Placements {
             let by_variant = self.by_variant(&items);
             let mut placed = Placed {
                 near: near(chunk),
+                gi: items.first().map(|item| item.gi),
                 ..Placed::default()
             };
             for ((kind, variant), items) in by_variant {
                 match &self.bindings[&kind][variant] {
-                    Binding::Mesh(mesh) => placed.multimeshes.push(multimesh(
-                        mesh,
-                        Transform3D::IDENTITY,
-                        &items,
-                        scenario,
-                    )),
+                    Binding::Mesh(_) => {
+                        let part = buffer(&items, Transform3D::IDENTITY);
+                        placed.drawn.insert((kind, variant), part);
+                    }
                     Binding::Nodes { proxy, .. } if !placed.near => {
-                        if let Some((mesh, offset)) = proxy {
-                            placed
-                                .multimeshes
-                                .push(multimesh(mesh, *offset, &items, scenario));
+                        if let Some((_, offset)) = proxy {
+                            let part = buffer(&items, *offset);
+                            placed.drawn.insert((kind, variant), part);
                         }
                     }
                     Binding::Nodes { scene, pooled, .. } => {
@@ -307,8 +410,10 @@ impl Placements {
                     Binding::Loading(_) => unreachable!("placing waits for every scene to load"),
                 }
             }
+            self.stale.insert(self.block_of(&key));
             self.placed.insert(key, placed);
         }
+        self.draw_stale(scenario);
         (spawned, failed)
     }
 
@@ -332,7 +437,10 @@ impl Placements {
                     multimesh.set_use_custom_data(true);
                     multimesh.set_mesh(mesh);
                     multimesh.set_instance_count(items.len() as i32);
-                    multimesh.set_buffer(&buffer(&items, Transform3D::IDENTITY));
+                    multimesh.set_buffer(&PackedFloat32Array::from(buffer(
+                        &items,
+                        Transform3D::IDENTITY,
+                    )));
                     let mut instance = MultiMeshInstance3D::new_alloc();
                     instance.set_name(&if variant == 0 {
                         kind.clone()
@@ -366,8 +474,19 @@ impl Placements {
     /// Frees everything placed and every pooled node, and forgets what was due.
     pub(crate) fn clear(&mut self) {
         self.due.clear();
+        self.stale.clear();
         for (_, placed) in self.placed.drain() {
-            free(placed);
+            free(
+                placed
+                    .nodes
+                    .into_iter()
+                    .chain(placed.pooled.into_values().flatten()),
+            );
+        }
+        let mut rendering = RenderingServer::singleton();
+        for (multimesh, instance, _) in self.blocks.drain().flat_map(|(_, drawn)| drawn) {
+            rendering.free_rid(instance);
+            rendering.free_rid(multimesh);
         }
         for (_, pool) in self.pools.drain() {
             for node in pool {
@@ -383,18 +502,8 @@ impl Placements {
     /// of the tree into their kind's pool. A node the game freed or queued for freeing is left to
     /// the game.
     fn release(&mut self, placed: Placed) {
-        let Placed {
-            multimeshes,
-            nodes,
-            pooled,
-            ..
-        } = placed;
-        free(Placed {
-            multimeshes,
-            nodes,
-            ..Placed::default()
-        });
-        for (bound, nodes) in pooled {
+        free(placed.nodes.into_iter());
+        for (bound, nodes) in placed.pooled {
             let pool = self.pools.entry(bound).or_default();
             for mut node in nodes {
                 if !node.is_instance_valid() || node.is_queued_for_deletion() {
@@ -573,35 +682,30 @@ pub(crate) fn meshes(node: &Gd<Node>, at: Transform3D) -> Vec<(Gd<Mesh>, Transfo
     found
 }
 
-/// A MultiMesh of `mesh` at every item's transform, placed at `offset` within it, drawn in
-/// `scenario`: the MultiMesh, its instance and how many it draws.
-fn multimesh(
-    mesh: &Gd<Mesh>,
-    offset: Transform3D,
-    items: &[&Item],
-    scenario: Rid,
-) -> (Rid, Rid, usize) {
+/// A MultiMesh of `mesh` for every instance in `buffer`, drawn in `scenario`: the MultiMesh and its
+/// instance.
+fn multimesh(mesh: &Gd<Mesh>, buffer: &[f32], gi: Gi, scenario: Rid) -> (Rid, Rid) {
     let mut rendering = RenderingServer::singleton();
     let multimesh = rendering.multimesh_create();
     rendering.multimesh_set_mesh(multimesh, mesh.get_rid());
     rendering
         .multimesh_allocate_data_ex(
             multimesh,
-            items.len() as i32,
+            (buffer.len() / INSTANCE_FLOATS) as i32,
             MultimeshTransformFormat::TRANSFORM_3D,
         )
         .color_format(true)
         .custom_data_format(true)
         .done();
-    rendering.multimesh_set_buffer(multimesh, &buffer(items, offset));
+    rendering.multimesh_set_buffer(multimesh, &PackedFloat32Array::from(buffer));
     let instance = rendering.instance_create2(multimesh, scenario);
-    items[0].gi.apply(instance);
-    (multimesh, instance, items.len())
+    gi.apply(instance);
+    (multimesh, instance)
 }
 
 /// A MultiMesh's buffer of `items`, each standing at its transform times `offset`: its transform's
 /// rows, a white colour, and each item's sway and look as custom data.
-fn buffer(items: &[&Item], offset: Transform3D) -> PackedFloat32Array {
+fn buffer(items: &[&Item], offset: Transform3D) -> Vec<f32> {
     items
         .iter()
         .flat_map(|item| {
@@ -618,18 +722,9 @@ fn buffer(items: &[&Item], offset: Transform3D) -> PackedFloat32Array {
         .collect()
 }
 
-/// Frees everything a chunk placed. A node the game freed already is left alone.
-fn free(placed: Placed) {
-    let mut rendering = RenderingServer::singleton();
-    for (multimesh, instance, _) in placed.multimeshes {
-        rendering.free_rid(instance);
-        rendering.free_rid(multimesh);
-    }
-    for mut node in placed
-        .nodes
-        .into_iter()
-        .chain(placed.pooled.into_values().flatten())
-    {
+/// Frees nodes a chunk placed. One the game freed already is left alone.
+fn free(nodes: impl Iterator<Item = Gd<Node3D>>) {
+    for mut node in nodes {
         if node.is_instance_valid() {
             node.queue_free();
         }
