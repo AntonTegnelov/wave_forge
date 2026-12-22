@@ -239,6 +239,25 @@ fn a_level_ends_where_its_neighbours_arrived_and_moves_only_past_the_finer_one()
     }
 }
 
+/// A level whose vertices had no distance to move over would jump, and an engine would divide by it.
+#[test]
+fn every_accepted_level_moves_over_some_distance() {
+    for near in [0, 6, 40] {
+        for radius in 40..200 {
+            let Ok(levels) = far_levels(&[(8, 44), (16, radius), (64, 600)]) else {
+                continue;
+            };
+
+            for [from, to] in far_morphs(near, &levels) {
+                assert!(
+                    to - from >= 1.0,
+                    "{from} to {to}, near {near}, radius {radius}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn levels_that_leave_no_room_between_them_or_do_not_divide_are_refused() {
     let short = far_levels(&[(8, 44), (16, 40)]).expect_err("the second reaches no further");

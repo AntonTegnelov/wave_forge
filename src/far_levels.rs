@@ -29,8 +29,9 @@ pub struct FarLevel {
 /// ones have not all arrived; the last level reaches as far as it is generated but for them.
 ///
 /// # Errors
-/// If a scale is not a whole multiple of the one before it, or a level reaches less than one of its
-/// own chunks further than the one before it, which leaves no room to pass from one to the next.
+/// If a scale is not a whole multiple of the one before it, or a level does not reach more than one
+/// of its own chunks further than the one before it, which leaves no room to pass from one to the
+/// next.
 pub fn far_levels(stages: &[(u32, u32)]) -> Result<Vec<FarLevel>, String> {
     let mut levels: Vec<FarLevel> = Vec::with_capacity(stages.len());
     for (index, &(scale, radius)) in stages.iter().enumerate() {
@@ -43,10 +44,10 @@ pub fn far_levels(stages: &[(u32, u32)]) -> Result<Vec<FarLevel>, String> {
                     finer.scale
                 ));
             }
-            if reach < finer.reach + scale {
+            if reach <= finer.reach + scale {
                 return Err(format!(
                     "the level of scale {scale} needs a radius of at least {} chunks, not {radius}",
-                    finer.reach + scale + coarser + scale
+                    finer.reach + scale + coarser + scale + 1
                 ));
             }
         }
@@ -59,7 +60,7 @@ pub fn far_levels(stages: &[(u32, u32)]) -> Result<Vec<FarLevel>, String> {
 /// along the farther axis, in lattice chunks: from where its vertices start to move to where they
 /// have arrived, its reach. A level starts beyond the first chunks past the finer level's reach, so
 /// that it lies still where the finer one ends on it, and the finest beyond `near`, how far the near
-/// ground beside it is drawn.
+/// ground beside it is drawn. The two are at least a chunk apart.
 #[must_use]
 pub fn far_morphs(near: u32, levels: &[FarLevel]) -> Vec<[f32; 2]> {
     let ends = std::iter::once(near + 1).chain(levels.windows(2).map(|p| p[0].reach + p[1].scale));
@@ -69,7 +70,7 @@ pub fn far_morphs(near: u32, levels: &[FarLevel]) -> Vec<[f32; 2]> {
         .take(levels.len().saturating_sub(1))
         .map(|(level, still)| {
             let end = level.reach as f32;
-            [(MORPH_FROM * end).max(still as f32).min(end), end]
+            [(MORPH_FROM * end).max(still as f32).min(end - 1.0), end]
         })
         .collect()
 }

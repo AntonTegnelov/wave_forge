@@ -499,6 +499,8 @@ pub struct WaveForgeStages {
     ground_builds: u64,
     /// The far ground's levels, finest first: `far_ground_stage`, then the coarser stages.
     far_levels: Vec<FarLayer>,
+    /// The followed chunk the far ground stands around with nothing left to draw or to take away.
+    far_settled: Option<ChunkCoord>,
     /// The followed position, which the far ground's levels move onto each other by.
     followed_at: Vector2,
     /// The texture sets `ground_texture_layers` names, while it names any.
@@ -993,6 +995,7 @@ impl INode for WaveForgeStages {
             ground_revisions: HashMap::new(),
             ground_builds: 0,
             far_levels: Vec::new(),
+            far_settled: None,
             followed_at: Vector2::ZERO,
             volume_stage: GString::new(),
             volume_material: None,
@@ -4682,11 +4685,9 @@ impl WaveForgeStages {
                             )
                         })
                     });
-                    // One that is built has the next level's heights already.
-                    let waiting: Vec<ChunkCoord> = under
-                        .filter(|chunk| !level.built.contains_key(chunk))
-                        .collect();
-                    level.due.extend(waiting);
+                    // One that is built had all nine, so this one was generated again and the
+                    // heights it holds are old.
+                    level.due.extend(under);
                 }
             }
             StageEvent::Dropped { stage, chunk } if *stage == level.stage => {
@@ -4723,7 +4724,14 @@ impl WaveForgeStages {
             .map(|world| world.get_scenario());
         if let Some(scenario) = scenario {
             self.build_far_chunks(&mut levels);
-            self.draw_far_groups(&mut levels, scenario);
+            let focus = self.followed.unwrap_or(ChunkCoord::new(0, 0, 0));
+            // A chunk built or dropped has its group drawn again, so without any the same chunks
+            // are drawn until the player reaches another one.
+            let unchanged = levels.iter().all(|level| level.redraw.is_empty());
+            if !unchanged || self.far_settled != Some(focus) {
+                let settled = self.draw_far_groups(&mut levels, focus, scenario);
+                self.far_settled = settled.then_some(focus);
+            }
         }
         self.far_levels = levels;
     }
@@ -4831,9 +4839,9 @@ impl WaveForgeStages {
     }
 
     /// Draws the groups of `levels` that changed. A chunk that takes over from another level's is
-    /// drawn before that one goes, so the ground never shows a hole between the two.
-    fn draw_far_groups(&self, levels: &mut [FarLayer], scenario: Rid) {
-        let focus = self.followed.unwrap_or(ChunkCoord::new(0, 0, 0));
+    /// drawn before that one goes, so the ground never shows a hole between the two. Returns whether
+    /// everything to draw around `focus` now is, and nothing else.
+    fn draw_far_groups(&self, levels: &mut [FarLayer], focus: ChunkCoord, scenario: Rid) -> bool {
         if let [only] = levels {
             only.wanted = only.built.keys().copied().collect();
         } else {
@@ -4901,6 +4909,7 @@ impl WaveForgeStages {
             }
             self.draw_far_group(level, group, &members, scenario);
         }
+        !coming && levels.iter().all(|level| level.redraw.is_empty())
     }
 
     /// Draws the far ground of the coarse chunks `shown` of `group` of `level` as one mesh with one
@@ -6157,7 +6166,10 @@ impl WaveForgeStages {
     /// The far ground's levels, with nothing built.
     fn far_layers(&self, pack: &Pack) -> Result<Vec<FarLayer>, String> {
         let levels = self.far_reaches(pack)?;
-        let morphs = far_morphs(self.view_radius.max(0) as u32, &levels);
+        // Ground built near the player stays drawn as long as its field is there.
+        let kept = self.target_radii.get(&StringName::from(&self.ground_stage));
+        let near = kept.unwrap_or(0).max(self.view_radius).max(0);
+        let morphs = far_morphs(near as u32, &levels);
         self.far_stages()
             .into_iter()
             .zip(levels)

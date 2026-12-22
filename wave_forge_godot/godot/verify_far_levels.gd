@@ -31,7 +31,7 @@ func _initialize() -> void:
 	radii[&"farther"] = 50
 	radii[&"farther_surface"] = 50
 	short.target_radii = radii
-	if not _refuses(short, "the level of scale 8 needs a radius of at least 64"):
+	if not _refuses(short, "the level of scale 8 needs a radius of at least 65"):
 		return
 	world = Levels.world()
 	root.add_child(world)
