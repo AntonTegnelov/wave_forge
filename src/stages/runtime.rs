@@ -3609,7 +3609,9 @@ impl Runtime {
                     &settings,
                     |at, step| {
                         // Three hashed words make eight numbers of twelve bits each.
-                        let index = step * heights.len() as u32 + at as u32;
+                        let index = step
+                            .wrapping_mul(heights.len() as u32)
+                            .wrapping_add(at as u32);
                         let [a, b, c] = region_draw(world, stage.salt, region, index);
                         let spare = (a >> 24) << 4 | (b >> 28);
                         let last = ((b >> 24) & 0xF) << 8 | (c >> 24);

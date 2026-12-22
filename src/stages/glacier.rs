@@ -47,7 +47,8 @@ const LEAST_SNOWFIELD: f64 = 0.3;
 /// The slope a trough's sides keep once its floor, which rises by the fourth power of the distance
 /// from its middle, has grown as steep.
 const WALL: f64 = 1.2;
-/// How far a trough's sides have risen half its width from its middle, in depths of the trough.
+/// How far a trough's sides rise half its width from its middle, in depths of the trough; a trough
+/// deep for its width reaches `WALL` before that and rises less.
 const SIDE_RISE: f64 = 1.5;
 /// The steepest a trough's floor falls along its glacier: where the ground falls more steeply the
 /// trough comes down it in steps, as a glacier's does.
@@ -122,7 +123,8 @@ pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier)
         let bend = libm::cbrt(WALL / (4.0 * rise));
         let at_bend = 0.25 * WALL * bend;
         // Beyond this the trough stands above the highest ground.
-        let reach = bend + (summit - floor).max(0.0) / (WALL - STEEPEST_FLOOR);
+        let rest = (summit - floor).max(0.0) + WALL * bend - at_bend;
+        let reach = rest / (WALL - STEEPEST_FLOOR);
         let columns = |middle: f64, count: usize| {
             let first = ((middle - reach) / dx).floor().max(0.0) as usize;
             let last = ((middle + reach) / dx).ceil() as usize;
@@ -162,7 +164,7 @@ struct Ice {
     snow: Vec<f64>,
     /// The column each column's ice runs to, itself where the ice ends.
     toward: Vec<usize>,
-    /// The column that brings each column the most ice, itself where the ice begins.
+    /// The column of the largest glacier running into each column, itself where a glacier begins.
     from: Vec<usize>,
 }
 
@@ -197,7 +199,7 @@ fn glaciers(bed: &[f64], size: [usize; 2], dx: f64, snowline: f64) -> Ice {
         toward[column] = next;
         snow[next] += snow[column];
         glacier[next] |= glacier[column];
-        if snow[column] > most[next] {
+        if glacier[column] && snow[column] > most[next] {
             (most[next], from[next]) = (snow[column], column);
         }
     }

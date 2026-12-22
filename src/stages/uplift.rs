@@ -173,8 +173,7 @@ mod tests {
 
     #[test]
     fn rivers_wear_no_deeper_than_the_sea_they_run_into() {
-        let mut input = dome();
-        input.iter_mut().for_each(|height| *height -= 10.0);
+        let input: Vec<f32> = dome().iter().map(|height| height - 10.0).collect();
 
         let raised = raise(&input, [SIDE, SIDE], 1.0, 0.0, &UPLIFT, draw);
 

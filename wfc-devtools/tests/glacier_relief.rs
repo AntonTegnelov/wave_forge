@@ -152,9 +152,10 @@ fn shade(height: &[f32], side: usize) -> image::GrayImage {
 fn a_range_worn_by_ice() {
     let side = (CHUNKS as u32 * SIZE[0]) as usize;
 
-    let pack = std::env::var("PACK").map_or(PACK.to_owned(), |path| {
-        std::fs::read_to_string(path).expect("the pack")
-    });
+    let pack = std::env::var("PACK").map_or_else(
+        |_| PACK.to_owned(),
+        |path| std::fs::read_to_string(path).expect("the pack"),
+    );
     let fields = heights(&pack, &STAGES);
 
     if let Ok(reference) = std::env::var("REFERENCE") {

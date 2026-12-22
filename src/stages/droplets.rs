@@ -83,8 +83,7 @@ pub fn drain(
     }
 }
 
-/// The hashed starts of droplets in a region: three words for droplet `index`, from the world, the
-/// stage's salt and the region.
+/// Three hashed words for draw `index` of a region, from the world, the stage's salt and the region.
 #[must_use]
 pub fn region_draw(world: u32, salt: u32, region: (i32, i32), index: u32) -> [u32; 3] {
     pcg3d([
