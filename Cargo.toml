@@ -37,7 +37,7 @@ bevy_reflect = { version = "0.20.0", optional = true }
 wfc-core = { path = "wfc-core", features = ["reference"] }
 # Reads Godot's golden noise values (tests/fixtures/fastnoise), which Godot writes as JSON; the
 # version wfc-rules already reads JSON with.
-serde_json = "1.0.151"
+serde_json = "1.0.157"
 
 [features]
 default = ["wgpu"]
