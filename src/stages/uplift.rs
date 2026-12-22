@@ -57,6 +57,14 @@ pub fn raise(
             x == 0 || y == 0 || x == width - 1 || y == depth - 1 || f64::from(input[at]) <= sea
         })
         .collect();
+    // Open sea and flat land around a range: whole regions with nothing for rivers to wear.
+    if rise
+        .iter()
+        .zip(&outlet)
+        .all(|(&rise, &outlet)| outlet || rise == 0.0)
+    {
+        return input.to_vec();
+    }
     let wear = f64::from(uplift.wear) / f64::from(uplift.steps);
     let source = f64::from(uplift.source);
     let mut ground: Vec<f64> = vec![lowest; input.len()];

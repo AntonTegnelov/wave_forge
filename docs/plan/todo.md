@@ -183,10 +183,10 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
-1. Ground that reads as worn by ice ([#534]). The Glacier stage is in place (packs.md, "Glacier";
-   measurements.md, L68 and L69). Left: a pre-glacial range whose valleys branch as a drainage
-   does, so the ice has valleys to follow; then the range's shaded relief told apart from Sarek's
-   by eye, a hanging tributary measured, and a preset or demo that uses the stage.
+1. Ground that reads as worn by ice ([#534]). The Uplift and Glacier stages are in place (packs.md)
+   and a range they wear measures like Sarek (measurements.md, L69). Left: a mountain preset that
+   uses them, and walls of more than one steepness, which is what still tells the range from a real
+   one by eye.
 2. Far ground to 50 km and beyond ([#535]): resolution that falls with distance (nested rings of
    doubling scale, morphed between levels so nothing pops, each reading a stage or a mip of one at
    its own scale) and the Earth's curvature beyond about 15 km. Start by choosing between a

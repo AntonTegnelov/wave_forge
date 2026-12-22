@@ -44,9 +44,8 @@ const AREA_POWER: f64 = 0.36;
 /// The snowfield, in square kilometres of full snow, under which ice stays a snow patch and wears
 /// nothing: about the smallest a cirque glacier has.
 const LEAST_SNOWFIELD: f64 = 0.3;
-/// The power of the distance from its middle a trough's floor rises by, up to where it is as steep as
-/// `WALL`, the slope its sides keep from there on.
-const SECTION_POWER: f64 = 4.0;
+/// The slope a trough's sides keep once its floor, which rises by the fourth power of the distance
+/// from its middle, has grown as steep.
 const WALL: f64 = 1.2;
 /// How far a trough's sides have risen half its width from its middle, in depths of the trough.
 const SIDE_RISE: f64 = 1.5;
@@ -118,17 +117,10 @@ pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier)
         } else {
             ([0.0; 2], 0.0)
         };
-        // The section rises `rise * distance^SECTION_POWER` as far as `bend`, then at `WALL`.
-        let rise = SIDE_RISE * deep / libm::pow(half, SECTION_POWER);
-        let bend = libm::pow(WALL / (rise * SECTION_POWER), 1.0 / (SECTION_POWER - 1.0));
-        let at_bend = rise * libm::pow(bend, SECTION_POWER);
-        let section = |distance: f64| {
-            if distance < bend {
-                rise * libm::pow(distance, SECTION_POWER)
-            } else {
-                at_bend + (distance - bend) * WALL
-            }
-        };
+        // The section rises `rise * distance^4` as far as `bend`, then at `WALL`.
+        let rise = SIDE_RISE * deep / (half * half * half * half);
+        let bend = libm::cbrt(WALL / (4.0 * rise));
+        let at_bend = 0.25 * WALL * bend;
         // Beyond this the trough stands above the highest ground.
         let reach = bend + (summit - floor).max(0.0) / (WALL - STEEPEST_FLOOR);
         let columns = |middle: f64, count: usize| {
@@ -140,9 +132,18 @@ pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier)
             for x in columns(east[column], width) {
                 let away = [x as f64 * dx - east[column], y as f64 * dx - south[column]];
                 let along = away[0] * way[0] + away[1] * way[1];
-                let distance = (away[0] * away[0] + away[1] * away[1]).sqrt();
+                let floor = floor - along * fall;
                 let there = y * width + x;
-                worn[there] = worn[there].min(floor - along * fall + section(distance));
+                if floor >= worn[there] {
+                    continue;
+                }
+                let squared = away[0] * away[0] + away[1] * away[1];
+                let section = if squared < bend * bend {
+                    rise * squared * squared
+                } else {
+                    at_bend + (squared.sqrt() - bend) * WALL
+                };
+                worn[there] = worn[there].min(floor + section);
             }
         }
     }

@@ -419,18 +419,19 @@ These rows are from the Proxmox container.
 | L66 | The same with the update of a chunk awaiting a replay kept back, and a repaired chunk kept while a chunk within its reach is near enough to stay | 6 violations across 2 440 seam checks; 6 replayed, at most 112 chunks held | one run, the fix without its transitive step |
 | L67 | The same once a chunk kept so keeps the repair beside it in turn | 0 violations across 2 511 seam checks, 0 inside chunks; 0 holes, 0 chunk-frames late, main thread p99 0.005 ms; 55 repairs, 13 replayed, 622 regions solved, 27.6 s in the solver; at most 123 chunks held (89 before); 55 chunks walked back to, all identical | one run, all seven tests pass |
 
-### Ground worn by ice ([#534], 2026-12-20)
+### Ground worn by ice ([#534], 2026-12-22)
 
 These rows are from the Proxmox container's CPU. The range is `wfc-devtools/tests/glacier_relief.rs`:
-256 by 256 columns of 30 m (7.68 km, one Glacier region of 32 chunks of 8), noise uplift to about
-2 km cut by an Erode stage, then worn by a Glacier stage at a snowline of 1 000 m, 600 m deep.
-The reference is a window of the Copernicus GLO-30 model over Sarek (67.45° N, 17.55° E) measured
-by the same code, and the p10 to p90 ranges are #534's, over 1 073 windows of the range.
+one region of 512 by 512 columns of 30 m, a noise rise raised by an Uplift stage of 60 steps, a Blur,
+a Glacier stage with its snowline at 540 m, a little noise, a Talus and an Erode stage; its middle
+256 by 256 columns, 7.68 km, are measured. The reference is a window of the Copernicus GLO-30 model
+over Sarek (67.45° N, 17.55° E) measured by the same code, and the p10 to p90 ranges are #534's, over
+1 073 windows of the range.
 
 | ID | Measurement | Result | Protocol |
 |---|---|---|---|
-| L68 | A Glacier region's cost: the range with 8 epochs and with 16 | 9.8 to 10.1 s and 18.0 to 20.1 s for the whole range, generation of the uplift and the Erode stage included, so about 1.05 s an epoch for the Glacier region; 13.8 s with 16 epochs (one run) after the fix to how ice settles, within the drift of a host whose disk other containers saturate | `SNOWLINE=… DEPTH=… EPOCHS=… cargo test --release -p wfc-devtools --test glacier_relief -- --ignored --nocapture`, two to three runs each, the host's disk saturated by other containers |
-| L69 | The range's five measures before and after the ice, 16 epochs, against the Sarek window and #534's p10 to p90 | median slope: Erode's range 11.0°, worn 17.6°, Sarek 17.7°, range 7.2 to 19.5. Under 5°: 0.12, 0.07, 0.10, range 0.09 to 0.36. Over 35°: 0.11, 0.27, 0.13, range 0.01 to 0.16. Local relief: 137, 254, 212 m, range 167 to 449. Hypsometric integral: 0.54, 0.53, 0.38, range 0.27 to 0.50. Two of five inside the ranges: the ice steepens the range's walls as it should, but leaves too little flat floor and too much steep ground, and the range stays top-heavy. By eye the worn range has smoothed floors and steepened walls, but its valleys follow the noise's blobs rather than a branching drainage, so it does not yet read as Sarek | as L68, the defaults; shaded relief in `target/tmp/glacier_*.png` |
+| L68 | A region's cost in each stage | Uplift 5.2 to 5.7 s, about 90 ms a step; Glacier 1.1 to 1.2 s, the Blur's columns past the region's border included. Uplift returns a region with nothing to raise as it is: before it did, the eight flat regions around the range, which the Blur's reach asks for, brought the Glacier stage's request to 35.8 s | `cargo test --release -p wfc-devtools --test glacier_relief -- --ignored --nocapture`, three runs, the host's disk saturated by other containers |
+| L69 | The range's five measures at three seeds of its noise (5, 7 and 11) against the Sarek window and #534's p10 to p90 | median slope: 19.2, 15.9 and 18.0°, Sarek 17.2°, range 7.2 to 19.5. Under 5°: 0.12, 0.15 and 0.07, 0.15, range 0.09 to 0.36. Over 35°: 0.11, 0.11 and 0.06, 0.14, range 0.01 to 0.16. Local relief: 216, 189 and 193 m, 206 m, range 167 to 449. Hypsometric integral: 0.48, 0.45 and 0.47, 0.38, range 0.27 to 0.50. All five inside the ranges at two seeds, four at the third, which has too little flat floor. By eye: broad troughs that wind and branch, cirques at their heads, ridges between them and side troughs left hanging; what still tells it from Sarek is that its walls are of one steepness and stand in even rims | as L68, `PACK` a copy with another noise seed, `REFERENCE` the window; shaded relief in `target/tmp/glacier_*.png` |
 
 ### A wide Max ([#514], 2026-12-20)
 

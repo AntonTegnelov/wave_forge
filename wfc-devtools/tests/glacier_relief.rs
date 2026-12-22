@@ -1,9 +1,9 @@
 //! A range worn by ice, seen and measured: ground raised while rivers wore it (an Uplift stage),
-//! evened, worn by valley glaciers and then by small gullies and falling debris, drawn as shaded
+//! evened, worn by valley glaciers, then roughened, shed and gullied, drawn as shaded
 //! relief at each step into `target/tmp`, with five measures of its relief that set a glaciated range
 //! such as Sarek (Copernicus GLO-30) apart, over the middle 7.68 km of a region of 15.36 km.
 //! `REFERENCE`, a file of little-endian f32 heights in metres 256 by 256, is measured and drawn
-//! beside it.
+//! beside it; `PACK`, a pack file with the same stages, is drawn in place of the test's own.
 
 use std::sync::Arc;
 use wave_forge::stages::{Pack, Runtime};
@@ -16,25 +16,36 @@ const CHUNKS: i32 = 32;
 const FIRST: i32 = 16;
 const METRES: f32 = 30.0;
 
-/// A range about 1 000 m high over a region of 512 columns of 30 m, its rise falling to nothing at
+/// A range about 1 100 m high over a region of 512 columns of 30 m, its rise falling to nothing at
 /// the region's edge.
 const PACK: &str = r#"(
     version: 1,
     noises: {
         "range": (noise_type: SimplexSmooth, seed: 5, frequency: 0.008, fractal_octaves: 5),
+        "ground": (noise_type: SimplexSmooth, seed: 9, frequency: 0.04, fractal_octaves: 4),
     },
     stages: [
         (name: "rise", kind: Field(Mul(
             Smoothstep(0.0, 60.0, Min(Min(X, Sub(Constant(512.0), X)), Min(Y, Sub(Constant(512.0), Y)))),
-            Add(Constant(39.0), Mul(FastNoise("range"), Constant(52.0))),
+            Add(Constant(31.0), Mul(FastNoise("range"), Constant(34.0))),
         ))),
         (name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0)),
         (name: "evened", kind: Blur(input: "drained", radius: 3)),
-        (name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 20.0, depth: 4.0, width: 46.0)),
-        (name: "gullied", kind: Erode(input: "iced", spacing: 10.0, octaves: 3, depth: 1.0, slope: 0.5, smooth: 2)),
+        (name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)),
+        (name: "roughened", kind: Field(Add(Input("iced"), Mul(FastNoise("ground"), Constant(0.35))))),
+        (name: "shed", kind: Talus(height: "roughened", region: 64, slope: 0.65, passes: 60)),
+        (name: "gullied", kind: Erode(input: "shed", spacing: 12.0, octaves: 3, depth: 0.4, slope: 0.55, smooth: 2)),
     ],
 )"#;
-const STAGES: [&str; 5] = ["rise", "drained", "evened", "iced", "gullied"];
+const STAGES: [&str; 7] = [
+    "rise",
+    "drained",
+    "evened",
+    "iced",
+    "roughened",
+    "shed",
+    "gullied",
+];
 
 /// The window's heights, in metres, of each stage named, x fastest, printing how long each took from
 /// the one before it.
@@ -141,7 +152,10 @@ fn shade(height: &[f32], side: usize) -> image::GrayImage {
 fn a_range_worn_by_ice() {
     let side = (CHUNKS as u32 * SIZE[0]) as usize;
 
-    let fields = heights(PACK, &STAGES);
+    let pack = std::env::var("PACK").map_or(PACK.to_owned(), |path| {
+        std::fs::read_to_string(path).expect("the pack")
+    });
+    let fields = heights(&pack, &STAGES);
 
     if let Ok(reference) = std::env::var("REFERENCE") {
         let bytes = std::fs::read(&reference).expect("the reference's heights");

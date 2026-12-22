@@ -123,7 +123,7 @@ keep Droplets' guarantees: any order, no seams, sampled, and coarse for the far 
 expression read as placed. C, the ice's flow and its sliding solved for the wear, which the Glacier
 stage did first: with the walls' drag spread over a coupling length it widened a V valley's floor to
 4 columns, but over a range with real valleys it cut narrow slots, and took 6 s where the troughs
-take under 1 s. D, that flow solved in time as Cordonnier and others do: truer transients, but
+take about 1 s. D, that flow solved in time as Cordonnier and others do: truer transients, but
 explicit shallow-ice flow at 30 to 60 m columns needs time steps of about 10⁻⁴ years, millions per
 region, and their solver is a trained network on a GPU. E, sediment laid down by the rivers and the
 ice (moraines, valley fill): waits for a game that needs it, as #348 does. A snowline varying over

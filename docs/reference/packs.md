@@ -1396,12 +1396,14 @@ rise unworn, so the field meets its input along every region border, regions nev
 and chunks are the same in any order and in every run. A region works best where its rise falls low
 at its edge, a massif or an island, since a high edge dams the valleys behind it. It is computed
 from the whole region's rise when its first chunk is generated, so it suits a world run ahead of
-time or a coarse stage ([measurements.md](../research/measurements.md), L68). Loading refuses a
-region of 0 chunks, no steps or more than 1024, and a wear or source that is negative or not finite.
+time or a coarse stage ([measurements.md](../research/measurements.md), L68). A stage that
+reads the worn ground past a region's edge, as a Blur does, has the region beside it raised too; one
+with nothing to raise, flat or all sea, costs nothing. Loading refuses a region of 0 chunks, no steps
+or more than 1024, and a wear or source that is negative or not finite.
 
 ### Glacier
 
-`Glacier(height: "drained", region: 64, metres: 30.0, snowline: 20.0, depth: 4.0, width: 46.0)`: a
+`Glacier(height: "drained", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)`: a
 height field worn by valley glaciers, as a range is over its ice ages. In every square region of
 `region` chunks, snow gathers above `snowline` cells of height and runs down the ground as ice until
 it has all melted below it. Every column that carries ice wears a trough, with a broad floor and
@@ -1410,7 +1412,7 @@ under a glacier fed by a square kilometre of snow, and more under a larger one, 
 its snowfield. So a valley the ice fills becomes a U-shaped trough, the head of a glacier a cirque,
 the crest between two an arête, and a tributary is left hanging above the glacier it joins. A
 snowfield under 0.3 square kilometres wears nothing. A cell spans `metres` metres, along the ground
-and in height: a snowline of 20 cells of 30 m is at 600 m. `src/stages/glacier.rs` cites the
+and in height: a snowline of 18 cells of 30 m is at 540 m. `src/stages/glacier.rs` cites the
 measured landforms this follows.
 
 The change fades into the input over `fade` columns (default 16, and at least 1) from the region's
@@ -1420,14 +1422,16 @@ generated, from its whole height field. Loading refuses a region or a fade of 0,
 width of no size, and a number that is not finite.
 
 Ice needs valleys to follow. Ground raised by an Uplift stage has them, a Blur stage between the
-two takes the small gullies the ice would have worn away, and an Erode stage after it roughens the
-walls again:
+two takes the small gullies the ice would have worn away, and the stages after it give the walls
+and the floors their texture: a little noise, debris at the feet of the walls, and gullies in them:
 
 ```ron
 (name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0)),
 (name: "evened", kind: Blur(input: "drained", radius: 3)),
-(name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 20.0, depth: 4.0, width: 46.0)),
-(name: "gullied", kind: Erode(input: "iced", spacing: 10.0, octaves: 3, depth: 1.0, slope: 0.5)),
+(name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)),
+(name: "roughened", kind: Field(Add(Input("iced"), Mul(FastNoise("ground"), Constant(0.35))))),
+(name: "shed", kind: Talus(height: "roughened", region: 64, slope: 0.65, passes: 60)),
+(name: "gullied", kind: Erode(input: "shed", spacing: 12.0, octaves: 3, depth: 0.4, slope: 0.55, smooth: 2)),
 ```
 
 What the ice wore away is a Field stage away, `Sub(Input("evened"), Input("iced"))`, which a ground's
