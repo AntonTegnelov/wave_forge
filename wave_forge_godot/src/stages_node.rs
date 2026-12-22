@@ -4157,6 +4157,8 @@ impl WaveForgeStages {
                 Transform3D::new(Basis::IDENTITY, self.chunk_corner(chunk)),
             );
             Gi::Static.apply(instance);
+            let drop = self.drop_at(self.view_radius);
+            rendering.instance_set_extra_visibility_margin(instance, drop);
             self.grounds.insert(chunk, (mesh, rid, instance));
             let material = self.water_material.as_ref().or(self.sea_material.as_ref());
             if let (Some(water), Some(material)) =
@@ -4177,6 +4179,7 @@ impl WaveForgeStages {
                 );
                 if self.planet_radius > 0.0 {
                     crate::sea::curve_water(instance, self.curvature());
+                    rendering.instance_set_extra_visibility_margin(instance, drop);
                 }
                 self.waters.insert(chunk, (water, rid, instance));
             }
@@ -5110,12 +5113,10 @@ impl WaveForgeStages {
         }
         let instance = rendering.instance_create2(rid, scenario);
         rendering.instance_set_transform(instance, Transform3D::new(Basis::IDENTITY, origin));
-        if let (true, Some(mut bounds)) = (moves || self.planet_radius > 0.0, bounds) {
-            let drop = self.far_drop();
-            bounds.position.y -= drop;
-            bounds.size.y += drop;
+        if let (true, Some(bounds)) = (moves, bounds) {
             rendering.instance_set_custom_aabb(instance, bounds);
         }
+        rendering.instance_set_extra_visibility_margin(instance, self.drop_at(self.drawn_reach()));
         Gi::Static.apply(instance);
         level.grounds.insert(
             group,
@@ -6022,6 +6023,15 @@ impl WaveForgeStages {
             }
         }
         self.far_level_problems(pack, &mut problems);
+        if self.planet_radius > 0.0
+            && ((!self.ground_stage.is_empty() && self.ground_material_stage.is_empty())
+                || (!self.far_ground_stage.is_empty() && self.far_ground_material_stage.is_empty()))
+        {
+            problems.push(
+                "planet_radius needs ground_material_stage, and far_ground_material_stage with a far ground, whose material curves the ground away as the water curves"
+                    .to_owned(),
+            );
+        }
         for (stage, _) in self.curve_decals.iter_shared() {
             let curves = matches!(
                 pack.kind(&stage.to_string()),
@@ -6221,12 +6231,14 @@ impl WaveForgeStages {
         }
     }
 
-    /// How far the furthest ground drawn drops below the flat world, seen from anywhere the near
-    /// ground reaches.
-    fn far_drop(&self) -> f32 {
+    /// How far below the flat world the shaders draw what stands `reach` lattice chunks from the
+    /// followed position, at most, seen from anywhere the near ground reaches. An instance is
+    /// culled by where its mesh was, so its bounds have to be this much wider.
+    fn drop_at(&self, reach: i32) -> f32 {
         let span = (self.chunk_cells.x.max(1) as f32 * self.cell_size.x)
             .max(self.chunk_cells.y.max(1) as f32 * self.cell_size.z);
-        let corner = std::f32::consts::SQRT_2 * (self.drawn_reach() + 1) as f32 * span;
+        let chunks = (reach.max(0) + self.view_radius.max(0) + 1) as f32;
+        let corner = std::f32::consts::SQRT_2 * chunks * span;
         corner * corner * self.curvature()
     }
 

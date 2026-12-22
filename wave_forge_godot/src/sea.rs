@@ -121,11 +121,7 @@ impl Sea {
         if curvature > 0.0 {
             curve_water(instance, curvature);
             let drop = 2.0 * outer * outer * curvature;
-            let bounds = Aabb::new(
-                Vector3::new(-outer, -drop, -outer),
-                Vector3::new(side, drop, side),
-            );
-            rendering.instance_set_custom_aabb(instance, bounds);
+            rendering.instance_set_extra_visibility_margin(instance, drop);
         }
         Self {
             _mesh: mesh,

@@ -33,6 +33,11 @@ func _initialize() -> void:
 	short.target_radii = radii
 	if not _refuses(short, "the level of scale 8 needs a radius of at least 65"):
 		return
+	var planet: Node = Levels.world()
+	planet.planet_radius = 1000000.0
+	planet.ground_material_stage = ""
+	if not _refuses(planet, "planet_radius needs ground_material_stage"):
+		return
 	world = Levels.world()
 	root.add_child(world)
 	if not world.start():
