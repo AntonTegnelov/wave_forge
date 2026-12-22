@@ -662,7 +662,8 @@ pub fn surface_mesh(surface: &VolumeMesh) -> Mesh {
 /// In a level with a coarser one beyond it, each vertex carries the height and the normal the ground
 /// has there in that level, the height and the normal's x in the first UV and the normal's z in the
 /// second's x, which [`crate::materials::GroundMaterial`] moves it to; and a short skirt hangs below
-/// the chunk's edges, which covers the single pixels between the edges of two levels.
+/// the edges beyond which the level draws no chunk, which covers the single pixels between the edges
+/// of two levels.
 #[must_use]
 pub fn far_ground_mesh(stages: &WaveForgeStages, at: FarChunk) -> Option<Mesh> {
     let layer = stages.far.get(at.level)?;
@@ -682,7 +683,11 @@ pub fn far_ground_mesh(stages: &WaveForgeStages, at: FarChunk) -> Option<Mesh> {
     }
     let mut coarser = coarser.clone();
     let side = stages.far_ground_side(at.level);
-    let (hung, skirt) = far_skirt(side, positions.len() as u32, [true; 4]);
+    let ends = BESIDE.map(|(dx, dy)| {
+        let beside = ChunkCoord::new(at.chunk.x + dx, at.chunk.y + dy, 0);
+        !layer.shown.contains(&beside)
+    });
+    let (hung, skirt) = far_skirt(side, positions.len() as u32, ends);
     let depth = stages.far_skirt_depth(at.level);
     for top in hung {
         let [x, y, z] = positions[top as usize];
@@ -1505,19 +1510,24 @@ struct FarBuilt {
 /// The far ground's levels from its `stages`, each reaching as far as its radius among `targets`
 /// lets it.
 fn far_layers(stages: &[FarStage], targets: &[(String, Option<u32>)]) -> Vec<FarLayer> {
+    let radius_of = |stage: &str| {
+        targets
+            .iter()
+            .find(|(target, _)| target == stage)
+            .and_then(|&(_, radius)| radius)
+            .unwrap_or_else(|| panic!("the far ground's stage {stage:?} needs a radius of its own"))
+    };
     let reached: Vec<(u32, u32)> = stages
         .iter()
         .map(|far| {
-            let radius = targets
-                .iter()
-                .find(|(target, _)| *target == far.height)
-                .and_then(|&(_, radius)| radius);
-            let radius = radius.unwrap_or_else(|| {
-                panic!(
-                    "the far ground's stage {:?} needs a radius of its own",
+            let radius = radius_of(&far.height);
+            if let Some(materials) = &far.materials {
+                assert!(
+                    radius_of(materials) >= radius,
+                    "the far ground's materials {materials:?} need the radius of {:?}, {radius}, or it ends where they do",
                     far.height
-                )
-            });
+                );
+            }
             (far.scale, radius)
         })
         .collect();
@@ -1535,6 +1545,9 @@ fn far_layers(stages: &[FarStage], targets: &[(String, Option<u32>)]) -> Vec<Far
         })
         .collect()
 }
+
+/// The chunks across a chunk's edges, in the order [`far_skirt`] takes the edges in.
+const BESIDE: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
 
 /// `chunk` and the eight around it.
 fn ring(chunk: ChunkCoord) -> impl Iterator<Item = ChunkCoord> {
@@ -1619,21 +1632,22 @@ fn build_far_grounds(stages: &WaveForgeStages, far: &mut [FarLayer]) -> BTreeSet
     rebuilt
 }
 
-/// Announces which chunks of the levels `far` are drawn from now on, those `rebuilt` again, and
-/// which no longer are, with the player in the lattice chunk `focus`.
+/// Announces which chunks of the levels `far` are drawn from now on, again those `rebuilt` and those
+/// beside a chunk that came or went, whose skirts changed, and which no longer are drawn, with the
+/// player in the lattice chunk `focus`; without a player none is.
 fn show_far_grounds(
     focus: Option<ChunkCoord>,
     far: &mut [FarLayer],
     rebuilt: &BTreeSet<FarChunk>,
     grounds: &mut GroundWriters,
 ) {
-    let Some(focus) = focus else {
-        return;
-    };
     let levels: Vec<FarLevel> = far.iter().map(|layer| layer.level).collect();
-    let drawn = far_chunks_drawn(focus, &levels, |level, chunk| {
-        far[level].built.contains_key(&chunk)
-    });
+    let drawn = match focus {
+        Some(focus) => far_chunks_drawn(focus, &levels, |level, chunk| {
+            far[level].built.contains_key(&chunk)
+        }),
+        None => vec![BTreeSet::new(); levels.len()],
+    };
     for (level, (layer, drawn)) in far.iter_mut().zip(drawn).enumerate() {
         for &chunk in layer.shown.difference(&drawn) {
             grounds
@@ -1642,7 +1656,11 @@ fn show_far_grounds(
         }
         for &chunk in &drawn {
             let at = FarChunk { level, chunk };
-            if rebuilt.contains(&at) || !layer.shown.contains(&chunk) {
+            let beside_changed = BESIDE.iter().any(|&(dx, dy)| {
+                let beside = ChunkCoord::new(chunk.x + dx, chunk.y + dy, 0);
+                layer.shown.contains(&beside) != drawn.contains(&beside)
+            });
+            if rebuilt.contains(&at) || !layer.shown.contains(&chunk) || beside_changed {
                 grounds.far_ready.write(FarGroundReady(at));
             }
         }

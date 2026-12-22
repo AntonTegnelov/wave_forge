@@ -262,7 +262,9 @@ no crack opens. `far_ground_material` does it from two things a game keeps up:
 `GroundView::planet_radius` curves the ground, the far ground and the water away from the player, so
 distant land sinks under the horizon: 0, the default, is a flat world, and 7 320 000 m has the
 Earth's look, more than its 6 371 000 because air bends light along the ground. Only what is drawn
-moves, by 7 mm at 320 m and 171 m at 50 km.
+moves, by 7 mm at 320 m and 171 m at 50 km. On a planet of a few kilometres the near
+ground and the water sink by metres too: widen their entities' `Aabb` down by the same square of the
+distance over twice the radius, or Bevy culls them by where they stood.
 
 ## Water
 

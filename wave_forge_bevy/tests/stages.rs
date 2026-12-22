@@ -1739,6 +1739,99 @@ fn a_game_that_follows_the_messages_draws_every_place_in_reach_under_one_level()
     assert!(drawn.0.iter().any(|at| at.level == 1));
 }
 
+/// How many vertices each drawn chunk's mesh had when it was last announced.
+#[derive(Resource, Default)]
+struct Meshed(BTreeMap<FarChunk, usize>);
+
+fn mesh_ready(
+    stages: Res<WaveForgeStages>,
+    mut meshed: ResMut<Meshed>,
+    mut ready: MessageReader<FarGroundReady>,
+) {
+    for &FarGroundReady(at) in ready.read() {
+        let mesh = far_ground_mesh(&stages, at).expect("announced");
+        meshed.0.insert(at, mesh.count_vertices());
+    }
+}
+
+#[test]
+fn a_skirt_hangs_only_where_a_level_ends_in_the_mesh_last_announced() {
+    let mut app = levels_app();
+    app.init_resource::<Drawn>()
+        .init_resource::<Meshed>()
+        .add_systems(Update, (draw, mesh_ready).after(WaveForgeStagesSystems));
+    run_until(&mut app, |app| {
+        let drawn = app.world().resource::<Drawn>();
+        (-40..=40)
+            .step_by(5)
+            .all(|x| (-40..=40).step_by(5).all(|y| covering(drawn, x, y) == 1))
+    });
+    let world = app.world();
+    let (drawn, meshed) = (&world.resource::<Drawn>().0, &world.resource::<Meshed>().0);
+    let stages = world.resource::<WaveForgeStages>();
+
+    let (mut open, mut closed) = (0, 0);
+    for &at in drawn.iter().filter(|at| at.level == 0) {
+        let ends = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+            .iter()
+            .filter(|(dx, dy)| {
+                let chunk = ChunkCoord::new(at.chunk.x + dx, at.chunk.y + dy, 0);
+                !drawn.contains(&FarChunk { level: 0, chunk })
+            })
+            .count();
+        let ground = stages.far_ground(at).expect("drawn").positions.len();
+        // A chunk of 4 has a vertex per lattice chunk or finer along each edge, both ends included.
+        let hung = meshed[&at] - ground;
+        if ends == 0 {
+            assert_eq!(hung, 0, "{at:?} has a skirt inside its level");
+            closed += 1;
+        } else {
+            assert!(
+                hung > 0 && hung.is_multiple_of(ends),
+                "{at:?}: {hung} for {ends}"
+            );
+            open += 1;
+        }
+    }
+    assert!(open > 0 && closed > 0, "{open} at the end, {closed} inside");
+}
+
+#[test]
+#[should_panic(expected = "the far ground's materials \"kinds\" need the radius of \"far\"")]
+fn a_far_grounds_materials_that_reach_less_far_are_refused() {
+    let mut app = App::new();
+    app.add_plugins(
+        WaveForgeStagesPlugin::new(&["far", "kinds"], SETTINGS, || {
+            unreachable!("refused before it is built")
+        })
+        .with_far_ground("far", 4)
+        .with_far_ground_materials("kinds")
+        .with_radius("far", 24)
+        .with_radius("kinds", 20),
+    );
+}
+
+#[test]
+fn a_world_without_a_focus_drops_the_far_ground() {
+    let mut app = levels_app();
+    app.init_resource::<Drawn>()
+        .add_systems(Update, draw.after(WaveForgeStagesSystems));
+    run_until(&mut app, |app| {
+        !app.world().resource::<Drawn>().0.is_empty()
+    });
+
+    let focuses: Vec<Entity> = app
+        .world_mut()
+        .query_filtered::<Entity, With<GenerationFocus>>()
+        .iter(app.world())
+        .collect();
+    for focus in focuses {
+        app.world_mut().despawn(focus);
+    }
+
+    run_until(&mut app, |app| app.world().resource::<Drawn>().0.is_empty());
+}
+
 #[test]
 fn a_levels_mesh_carries_the_next_levels_surface_and_stays_within_its_bounds() {
     let mut app = levels_app();
@@ -1774,10 +1867,6 @@ fn a_levels_mesh_carries_the_next_levels_surface_and_stays_within_its_bounds() {
     for (carried, next) in first.iter().zip(&expected) {
         assert_eq!(carried, &[next[0], next[1]]);
     }
-    assert!(
-        first.len() > expected.len(),
-        "no skirt hangs below the chunk's edges"
-    );
     // The corner of a chunk of 4 that begins where the level ends, 12 out, of 16 units a chunk.
     let away = 2.0 * (16.0_f32 * 16.0).powi(2);
     let drop = away / (2.0 * planet);
