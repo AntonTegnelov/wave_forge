@@ -187,16 +187,12 @@ Each task is one pull request unless it lists steps. Issues carry the details an
    and a range they wear measures like Sarek (measurements.md, L69); the mountains preset uses them.
    Left: walls of more than one steepness, which is what still tells the range from a real one by
    eye.
-2. Far ground to 50 km and beyond ([#535]). The levels are in the library and the Godot node
-   (packs.md, "Far ground"), and so is the planet's curvature (`planet_radius`). Left: both in the
-   Bevy plugin.
-3. A far form for scattered things ([#536]): visibility ranges with fades on a Scatter's
-   MultiMeshes first, then impostors out to a few kilometres, then a kind's density as a field the
-   far ground draws as a forest's tone and canopy height.
-4. Sampling a height that reads a blurred coarse field takes 1.3 ms a point on the mountains
+2. A far form for scattered things ([#536], whose plan is in its comments): trees that reach a few
+   hundred metres and shrink into the ground at the end of it, then the forest beyond on the far
+   ground, as a canopy's height and colour, then both in the presets with woods.
+3. Sampling a height that reads a blurred coarse field takes 1.3 ms a point on the mountains
    ([#545]).
 
 [#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
-[#535]: https://github.com/AntonTegnelov/wave_forge/issues/535
 [#545]: https://github.com/AntonTegnelov/wave_forge/issues/545
 [#536]: https://github.com/AntonTegnelov/wave_forge/issues/536
