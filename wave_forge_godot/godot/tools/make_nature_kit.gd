@@ -14,7 +14,8 @@
 ##
 ## Run from `wave_forge_godot/godot` with the Standard version of the kit unpacked (its `glTF` and
 ## `Textures` folders and `License_Standard.txt`):
-## `godot --headless --path . --script tools/make_nature_kit.gd -- <the unpacked kit>`.
+## `godot --headless --path . --script tools/make_nature_kit.gd -- <the unpacked kit>`, then
+## `tools/level_nature_kit.gd`, which gives the meshes their levels of detail.
 extends SceneTree
 
 const OUT := "res://addons/wave_forge/nature"

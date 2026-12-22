@@ -559,7 +559,9 @@ under the key `wave_forge`, on the right by default:
   shrunk to 512 texels a side and kept losslessly compressed in resources of their own, and its
   colour scaled to the measured brightness of its class
   ([terrain-look.md](../research/terrain-look.md#measured-albedo)); `tools/make_nature_kit.gd`
-  writes the kit from the kit's Standard download. The kit is 2.4 MB; a game that binds its own
+  writes the kit from the kit's Standard download, and `tools/level_nature_kit.gd` gives its meshes
+  levels of detail: trunks and rocks simplified, and crowns of many small leaves drawn with fewer,
+  larger ones. The kit is 2.9 MB; a game that binds its own
   models can leave it out of an export with `addons/wave_forge/nature/*` in the export preset's
   filters to exclude, as long as it uses none of the presets that bind it. The canyon and the
   archipelago bind `cactus` and `palm` to the plugin's built-in props (`addons/wave_forge/cactus.tscn`
