@@ -8,7 +8,9 @@ use bevy_app::{App, Startup, Update};
 use bevy_asset::{Assets, Handle};
 use bevy_color::{Color, ColorToComponents};
 use bevy_ecs::message::{MessageReader, Messages};
-use bevy_ecs::prelude::{Commands, Has, IntoScheduleConfigs, Query, ResMut, Resource, With};
+use bevy_ecs::prelude::{
+    Commands, Entity, Has, IntoScheduleConfigs, Query, Res, ResMut, Resource, With,
+};
 use bevy_image::Image;
 use bevy_math::{Vec3, Vec4};
 use bevy_mesh::{Mesh, MeshTag, VertexAttributeValues};
