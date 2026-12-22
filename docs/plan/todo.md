@@ -188,8 +188,8 @@ Each task is one pull request unless it lists steps. Issues carry the details an
    Left: walls of more than one steepness, which is what still tells the range from a real one by
    eye.
 2. Far ground to 50 km and beyond ([#535]). The levels are in the library and the Godot node
-   (packs.md, "Far ground"). Left, in this order: the Earth's curvature beyond about 15 km, the same
-   drop for the ground and the sea; and the levels in the Bevy plugin.
+   (packs.md, "Far ground"), and so is the planet's curvature (`planet_radius`). Left: both in the
+   Bevy plugin.
 3. A far form for scattered things ([#536]): visibility ranges with fades on a Scatter's
    MultiMeshes first, then impostors out to a few kilometres, then a kind's density as a field the
    far ground draws as a forest's tone and canopy height.

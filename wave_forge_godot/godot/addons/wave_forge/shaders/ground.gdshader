@@ -76,6 +76,9 @@ uniform vec2 wave_forge_focus = vec2(0.0);
 // move onto the next, coarser level, whose height and normal there CUSTOM0 holds. A ground shader of
 // a game's own needs this for a far ground of several levels, or cracks show where they meet.
 uniform vec2 wave_forge_morph = vec2(1e9, 2e9);
+// How far the ground drops below a flat world, times the square of the distance from the camera: one
+// over twice the planet's radius, 0 for a flat world.
+uniform float wave_forge_curvature = 0.0;
 // The colour fully covered ground tints toward beyond the grass, the grass's own seen from afar
 // (measured grass, docs/research/terrain-look.md, "Measured albedo"), and how far.
 uniform vec3 cover_colour : source_color = vec3(0.376, 0.384, 0.231);
@@ -121,6 +124,9 @@ void vertex() {
 	column = VERTEX.xz / wave_forge_cell - wave_forge_first;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	// The planet falls away below the plane the world is made on, from the camera outwards.
+	vec2 from_camera = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - MAIN_CAM_INV_VIEW_MATRIX[3].xz;
+	VERTEX.y -= dot(from_camera, from_camera) * wave_forge_curvature;
 }
 
 // A hash without trigonometry, cheaper than sin and the same on every GPU.

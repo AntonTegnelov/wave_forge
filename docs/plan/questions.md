@@ -42,7 +42,8 @@ Work that needs the owner's machines or a person. Each line names the issue and 
 - **The time into a new world** (P3): the walkthrough from pressing play in the editor, timed on the
   reference desktop.
 - **The view distance** (P2): the frame rate flying over the hills preset with its far ground out
-  to 2 km, `measure_view.gd` in the desktop script's `preset` part (`-Only preset`).
+  to 2 km, `measure_view.gd` in the desktop script's `preset` part (`-Only preset`). On the
+  container's GTX 1080 every frame of it is above 60 a second (E84).
 - **The editor preview** (#224, N2, P6): the preview measured against P6's bar on a desktop, in the
   same `preset` part.
 - **Walkthroughs by people** (#190): N1's five newcomers, N11's afternoon from a clean checkout,

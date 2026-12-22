@@ -129,6 +129,23 @@ region, and their solver is a trained network on a GPU. E, sediment laid down by
 ice (moraines, valley fill): waits for a game that needs it, as #348 does. A snowline varying over
 the map, a field rather than a height, waits for a pack that needs it.
 
+## 2026-12-22: the planet's curvature is drawn, not generated (#535)
+
+**Problem.** At 50 km the Earth's ground lies 171 m below a flat world's, so on a flat world far
+mountains stand too tall and nothing ever sinks under the horizon.
+
+**Choice: A,** the reference ground and water shaders drop each vertex by the square of its distance
+from the camera over twice the planet's radius, which the node's `planet_radius` sets. The world, its
+bodies and every height a game asks for stay flat. It is off by default, since a game's own ground
+shader has to drop its vertices too. Water takes the value per instance, so the material a game
+gives stays the one it can change while it is drawn.
+
+**Not taken.** B, the drop as part of the meshes: every mesh would have to be built again as the
+player moves. C, a world on a sphere: heights, gravity, physics and navigation would all have to
+follow, for a look that shows only from afar. D, the drop for scattered things as well: they stand
+within a few hundred metres, where it is millimetres; their far form ([#536]) takes it if it reaches
+kilometres.
+
 ## 2026-12-22: a far ground whose resolution falls with distance (#535)
 
 **Problem.** A view of 50 km needs columns of 8 m where the far ground begins and of 1 km at its end.
@@ -152,3 +169,5 @@ The coarser levels need the reference ground material, or a shader with its `ver
 colours or a material of a game's own they would crack where they meet. They take no cavity stage, so
 the shading a Horizon stage gives the first level ends with it; the coarser levels get one when a view
 shows it missing.
+
+[#536]: https://github.com/AntonTegnelov/wave_forge/issues/536

@@ -283,6 +283,13 @@ pub struct WaveForgeStages {
     /// `target_radii`.
     #[export]
     far_ground_coarser_material_stages: PackedStringArray,
+    /// The planet's radius in world units, which the ground, the far ground and the sea curve away
+    /// by, so distant land sinks below the horizon; 0 for a flat world. The Earth's look has 7 320 000 m,
+    /// more than its 6 371 000 since air bends light along the ground. It moves what is drawn, by a
+    /// millimetre at 120 m: bodies and heights stay on the flat plane. Drawn by the reference ground and
+    /// water shaders; a shader of a game's own reads `wave_forge_curvature`.
+    #[export]
+    planet_radius: f32,
 
     /// A Volume or Carve stage at scale 1 whose surface is drawn and, within `collider_radius`,
     /// collided with, for overhangs and caves; empty for none. It has to be generated, as a target or as
@@ -956,6 +963,7 @@ impl INode for WaveForgeStages {
             far_ground_cavity_stage: GString::new(),
             far_ground_coarser_stages: PackedStringArray::new(),
             far_ground_coarser_material_stages: PackedStringArray::new(),
+            planet_radius: 0.0,
             kernel_cache: GString::from("user://wave_forge/kernels"),
             frozen_directory: GString::new(),
             play_directory: GString::new(),
@@ -4149,6 +4157,8 @@ impl WaveForgeStages {
                 Transform3D::new(Basis::IDENTITY, self.chunk_corner(chunk)),
             );
             Gi::Static.apply(instance);
+            let drop = self.drop_at(self.view_radius);
+            rendering.instance_set_extra_visibility_margin(instance, drop);
             self.grounds.insert(chunk, (mesh, rid, instance));
             let material = self.water_material.as_ref().or(self.sea_material.as_ref());
             if let (Some(water), Some(material)) =
@@ -4167,6 +4177,10 @@ impl WaveForgeStages {
                     instance,
                     Transform3D::new(Basis::IDENTITY, self.chunk_corner(chunk)),
                 );
+                if self.planet_radius > 0.0 {
+                    crate::sea::curve_water(instance, self.curvature());
+                    rendering.instance_set_extra_visibility_margin(instance, drop);
+                }
                 self.waters.insert(chunk, (water, rid, instance));
             }
             self.ground_builds += 1;
@@ -5102,6 +5116,7 @@ impl WaveForgeStages {
         if let (true, Some(bounds)) = (moves, bounds) {
             rendering.instance_set_custom_aabb(instance, bounds);
         }
+        rendering.instance_set_extra_visibility_margin(instance, self.drop_at(self.drawn_reach()));
         Gi::Static.apply(instance);
         level.grounds.insert(
             group,
@@ -5806,12 +5821,7 @@ impl WaveForgeStages {
             };
             // As wide as the view or the far ground, whichever reaches further, in chunks of the
             // lattice, and a chunk more on each side so its edge is never in it.
-            let far_reach = std::iter::once(&self.far_ground_stage)
-                .chain(self.far_ground_coarser_stages.as_slice())
-                .filter_map(|stage| self.target_radii.get(&StringName::from(stage)))
-                .max()
-                .unwrap_or(0);
-            let reach = self.view_radius.max(0).max(far_reach);
+            let reach = self.drawn_reach();
             let side = (2 * reach + 3) as f32 * size[0].max(size[1]);
             // With a water stage the chunks with ground draw their own water, the sea's level
             // among it, so the plane leaves them out: their meshes stand on the columns' centres,
@@ -5828,6 +5838,7 @@ impl WaveForgeStages {
                 hole,
                 [0.5 * self.cell_size.x, 0.5 * self.cell_size.z],
                 level * self.cell_size.y,
+                self.curvature(),
                 scenario,
             ));
         }
@@ -6012,6 +6023,15 @@ impl WaveForgeStages {
             }
         }
         self.far_level_problems(pack, &mut problems);
+        if self.planet_radius > 0.0
+            && ((!self.ground_stage.is_empty() && self.ground_material_stage.is_empty())
+                || (!self.far_ground_stage.is_empty() && self.far_ground_material_stage.is_empty()))
+        {
+            problems.push(
+                "planet_radius needs ground_material_stage, and far_ground_material_stage with a far ground, whose material curves the ground away as the water curves"
+                    .to_owned(),
+            );
+        }
         for (stage, _) in self.curve_decals.iter_shared() {
             let curves = matches!(
                 pack.kind(&stage.to_string()),
@@ -6202,6 +6222,37 @@ impl WaveForgeStages {
             .collect()
     }
 
+    /// What the shaders drop the ground by, times the square of its distance from the camera.
+    fn curvature(&self) -> f32 {
+        if self.planet_radius > 0.0 {
+            0.5 / self.planet_radius
+        } else {
+            0.0
+        }
+    }
+
+    /// How far below the flat world the shaders draw what stands `reach` lattice chunks from the
+    /// followed position, at most, seen from anywhere the near ground reaches. An instance is
+    /// culled by where its mesh was, so its bounds have to be this much wider.
+    fn drop_at(&self, reach: i32) -> f32 {
+        let span = (self.chunk_cells.x.max(1) as f32 * self.cell_size.x)
+            .max(self.chunk_cells.y.max(1) as f32 * self.cell_size.z);
+        let chunks = (reach.max(0) + self.view_radius.max(0) + 1) as f32;
+        let corner = std::f32::consts::SQRT_2 * chunks * span;
+        corner * corner * self.curvature()
+    }
+
+    /// How far the near or the far ground is drawn, whichever reaches further, in chunks of the
+    /// lattice.
+    fn drawn_reach(&self) -> i32 {
+        std::iter::once(&self.far_ground_stage)
+            .chain(self.far_ground_coarser_stages.as_slice())
+            .filter_map(|stage| self.target_radii.get(&StringName::from(stage)))
+            .max()
+            .unwrap_or(0)
+            .max(self.view_radius)
+    }
+
     /// Adds to `problems` what keeps the far ground's coarser levels from being drawn.
     fn far_level_problems(&self, pack: &Pack, problems: &mut Vec<String>) {
         let (stages, materials) = (
@@ -6344,6 +6395,7 @@ impl WaveForgeStages {
         let own = |index: usize| Some(index);
         template.set_shader_parameter("wave_forge_ramps", &self.ramps_texture(own)?.to_variant());
         template.set_shader_parameter("ramp_heights", &self.ground_ramp_heights.to_variant());
+        template.set_shader_parameter("wave_forge_curvature", &self.curvature().to_variant());
         template.set_shader_parameter("wave_forge_relief", &self.relief_texture(own)?.to_variant());
         if let Some(textures) = &self.ground_textures {
             let layers: Vec<u8> = (0..MAX_CATEGORIES)
