@@ -17,6 +17,7 @@
 # which keeps frozen chunks in a directory while they are out of memory, then `godot/verify_assemble.gd`,
 # which places a village's pieces, then `godot/verify_scenes.gd`, which binds scenes to them, then
 # `godot/verify_variants.gd`, which binds a kind's variants to scenes of their own, then
+# `godot/verify_blocks.gd`, which draws trees far out in few MultiMeshes, then
 # `godot/verify_cave_scenes.gd`, which binds scenes to a cave's rooms and spawns, then
 # `godot/verify_pooling.gd`, which reuses the nodes of scenes that reset themselves, then
 # `godot/verify_ground.gd`, which gives the ground a material per category, then
@@ -86,6 +87,7 @@ godot_run verify_frozen.gd --headless --path "$here/godot" --script verify_froze
 godot_run verify_assemble.gd --headless --path "$here/godot" --script verify_assemble.gd
 godot_run verify_scenes.gd --headless --path "$here/godot" --script verify_scenes.gd
 godot_run verify_variants.gd --headless --path "$here/godot" --script verify_variants.gd
+godot_run verify_blocks.gd --headless --path "$here/godot" --script verify_blocks.gd
 godot_run verify_cave_scenes.gd --headless --path "$here/godot" --script verify_cave_scenes.gd
 godot_run verify_pooling.gd --headless --path "$here/godot" --script verify_pooling.gd
 godot_run verify_ground.gd --headless --path "$here/godot" --script verify_ground.gd

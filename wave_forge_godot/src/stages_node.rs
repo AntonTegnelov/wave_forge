@@ -1621,7 +1621,9 @@ impl WaveForgeStages {
         let thread_edits = self.edits.clone();
         let for_thread = Arc::clone(&pack);
         let thread_facts = facts.clone();
-        let placements = match Placements::new(&self.scenes) {
+        let chunk_width = (self.chunk_cells.x.max(1) as f32 * self.cell_size.x)
+            .min(self.chunk_cells.y.max(1) as f32 * self.cell_size.z);
+        let placements = match Placements::new(&self.scenes, chunk_width) {
             Ok(placements) => placements,
             Err(error) => {
                 godot_error!("wave forge: {error}");
@@ -1817,6 +1819,7 @@ impl WaveForgeStages {
             self.chunk_cells.y.max(1) as f32 * self.cell_size.z,
         ];
         self.followed_at = Vector2::new(position.x, position.z);
+        self.placements.follow(self.followed_at);
         for level in &mut self.far_levels {
             level.follow(self.followed_at);
         }
@@ -1885,10 +1888,29 @@ impl WaveForgeStages {
             .iter()
             .map(|(target, radius)| (target.as_str(), *radius))
             .collect();
-        worker.request_each(
-            &[FocusPoint::new(chunk, self.view_radius.max(0) as u32)],
-            &targets,
-        );
+        let view = self.view_radius.max(0) as u32;
+        worker.request_each(&[FocusPoint::new(chunk, view)], &targets);
+        // A stage reaches as far as whatever reads it needs it, whether it is a target or not.
+        let pack = self.pack.as_ref().expect("a worker runs a pack");
+        let columns = [
+            self.chunk_cells.x.max(1) as u32,
+            self.chunk_cells.y.max(1) as u32,
+        ];
+        let mut reaches: HashMap<String, i32> = HashMap::new();
+        for (target, radius) in &targets {
+            let read = pack
+                .reach(target, columns)
+                .expect("a target is a stage of the pack");
+            for (stage, cells) in read {
+                let beyond = cells[0]
+                    .div_ceil(columns[0])
+                    .min(cells[1].div_ceil(columns[1]));
+                let reach = (radius.unwrap_or(view) + beyond) as i32;
+                let furthest = reaches.entry(stage).or_default();
+                *furthest = reach.max(*furthest);
+            }
+        }
+        self.placements.set_reaches(reaches);
         self.place_sea(chunk, size);
     }
 
@@ -3730,6 +3752,10 @@ impl WaveForgeStages {
         out.set(
             &"placed_instances".to_variant(),
             &(instances as i64).to_variant(),
+        );
+        out.set(
+            &"placed_draws".to_variant(),
+            &(self.placements.draws() as i64).to_variant(),
         );
         out.set(
             &"pooled_nodes".to_variant(),

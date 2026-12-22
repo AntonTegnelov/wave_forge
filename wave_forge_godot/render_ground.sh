@@ -31,6 +31,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script render_water.gd -- look
 "${GODOT:-godot}" --rendering-method forward_plus --rendering-driver vulkan --path "$here/godot" --script render_water.gd -- look
 "${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script verify_variants.gd
+"${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script verify_blocks.gd
+"${GODOT:-godot}" --rendering-method forward_plus --rendering-driver vulkan --path "$here/godot" --script verify_blocks.gd
 "${GODOT:-godot}" --rendering-method forward_plus --rendering-driver vulkan --path "$here/godot" --script render_tint.gd
 "${GODOT:-godot}" --rendering-method forward_plus --rendering-driver vulkan --path "$here/godot" --script render_decals.gd
 exec "${GODOT:-godot}" --rendering-driver opengl3 --resolution 1600x900 --path "$here/godot" --script render_continent_far.gd
