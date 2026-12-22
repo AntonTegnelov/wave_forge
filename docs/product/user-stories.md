@@ -677,9 +677,11 @@ canyon's near square no longer reads as a pit in its oblique view (`tests/far_gr
 measurement flies a camera at 30 m/s over the hills preset generated live with its far levels out
 to 2 km (`measure_view.gd`): in the dev container its near and far levels generate 139 000 and
 155 000 chunks a second of their own time, 40 and 25 a second of the flight (E75), and its frame
-rate on a desktop is the desktop script's `preset` part, not yet run. In Godot a
+rate is above 60 a second in every frame on a GTX 1080 in the container, 6.0 ms at the median and
+15.5 at most (E84), and on the reference desktop it is the desktop script's `preset` part, not yet
+run. In Godot a
 far ground whose resolution falls with distance reaches 71 km in nine levels, at 2.4 ms a frame at
-the median and 3.8 at the 99th percentile on a GTX 1080 (E83,
+the median and about 7 at the 99th percentile on a GTX 1080 (E83,
 [#535](https://github.com/AntonTegnelov/wave_forge/issues/535)).
 The continent played back from its bake
 with its far ground out to about 2 km runs at p99 1.6 to 1.8 ms a frame at 1080p on the reference
