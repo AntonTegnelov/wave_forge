@@ -19,10 +19,16 @@ uniform vec2 opacity = vec2(0.6, 0.95);
 uniform float shore : hint_range(0.01, 10.0, 0.01) = 0.25;
 uniform float roughness : hint_range(0.0, 1.0) = 0.06;
 
+// As the ground's (`ground.gdshader`), so the sea and the coast drop alike.
+instance uniform float wave_forge_curvature = 0.0;
+
 varying float depth;
 
 void vertex() {
 	depth = UV2.x;
+	// The planet falls away below the plane the world is made on, from the camera outwards.
+	vec2 from_camera = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - MAIN_CAM_INV_VIEW_MATRIX[3].xz;
+	VERTEX.y -= dot(from_camera, from_camera) * wave_forge_curvature;
 }
 
 void fragment() {

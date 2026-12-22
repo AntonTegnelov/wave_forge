@@ -7,10 +7,10 @@
 (
     version: 1,
     stages: [
-        (name: "height", kind: Field(Mul(Noise(frequency: 0.01, octaves: 3), Constant(10.0)))),
-        (name: "far", scale: 8, kind: Field(Mul(Noise(frequency: 0.01, octaves: 3), Constant(10.0)))),
+        (name: "height", kind: Field(Mul(Noise(frequency: 0.01, octaves: 3, name: Some("hills")), Constant(10.0)))),
+        (name: "far", scale: 8, kind: Field(Mul(Noise(frequency: 0.01, octaves: 3, name: Some("hills")), Constant(10.0)))),
         (name: "far_occlusion", scale: 8, kind: Horizon(input: "far", reach: 4)),
-        (name: "far4", scale: 4, kind: Field(Mul(Noise(frequency: 0.01, octaves: 3), Constant(10.0)))),
+        (name: "far4", scale: 4, kind: Field(Mul(Noise(frequency: 0.01, octaves: 3, name: Some("hills")), Constant(10.0)))),
         (name: "surface", kind: Rules(rules: [
             (category: "high", when: [Greater(Input("height"), Constant(5.0))]),
         ], otherwise: "low")),
