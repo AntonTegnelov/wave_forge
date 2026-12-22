@@ -96,6 +96,14 @@ const CRACK_DEPTH: f32 = 0.15;
 @group(constants::MATERIAL_BIND_GROUP) @binding(111) var normal_roughness: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(112) var normal_roughness_sampler: sampler;
 
+// What `ground_view.wesl` curves the ground by.
+struct GroundView {
+    focus: vec2<f32>,
+    span: vec2<f32>,
+    curvature: f32,
+}
+@group(constants::MATERIAL_BIND_GROUP) @binding(114) var<storage, read> ground_view: GroundView;
+
 // A hash without trigonometry, cheaper than sin and the same on every GPU.
 fn hash(p: vec2<f32>) -> f32 {
     var p3 = fract(vec3<f32>(p.xyx) * 0.1031);
@@ -340,7 +348,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let t = at - vec2<f32>(low);
     let corners = array<vec2<i32>, 4>(low, vec2<i32>(high.x, low.y), vec2<i32>(low.x, high.y), high);
     let near_weights = array<f32, 4>((1.0 - t.x) * (1.0 - t.y), t.x * (1.0 - t.y), (1.0 - t.x) * t.y, t.x * t.y);
-    let world = in.world_position.xyz;
+    // Where the ground stands on the flat world: `ground_view.wesl` drew it lower on a planet.
+    let away = in.world_position.xz - ground_view.focus;
+    let world = in.world_position.xyz + vec3<f32>(0.0, dot(away, away) * ground_view.curvature, 0.0);
     let ground = world.xz;
     // The texture sets' derivatives, taken while control flow is uniform.
     let world_dx = dpdx(world);

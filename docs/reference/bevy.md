@@ -114,24 +114,26 @@ itself, and holds no shapes for a town's modules: a game adds its towns' collide
 - `.with_radius(stage, radius)` generates one target within a radius of its own around every
   `GenerationFocus`, the others keeping each focus's radius.
 - `.with_far_ground(stage, scale)` builds a far ground beyond the ground from a coarse field stage
-  of that scale ([packs.md](packs.md#far-ground)), on square chunks only (the plugin panics when
-  built otherwise), one per coarse chunk, again whenever ground comes
-  or goes on or beside it: `WaveForgeStages::far_ground(chunk)` returns it, `far_ground_mesh` makes
-  it a Bevy mesh to spawn at `far_ground_corner(chunk)`, and `FarGroundReady` and
-  `FarGroundDropped` announce it. Give the stage a radius of its own with `.with_radius`. To
-  colour it as the Godot node does, generate a Rules stage at the same scale with the same radius
-  and give `wave_forge::far_ground_categories` the far ground and that stage's
-  `categories(stage, chunk)`: the category each vertex stands on, for the mesh's colours. To draw
-  it as the near ground is drawn instead, `materials::far_ground_material(stages, chunk, stage,
-  palette_index, base, palette, images)` gives a coarse chunk's far ground a `GroundMaterial`: its
+  of that scale ([packs.md](packs.md#far-ground)), on square chunks only, one mesh per coarse chunk.
+  Give the stage a radius of its own with `.with_radius`; the plugin panics when built without.
+  `FarGroundReady` announces a chunk to draw, again whenever ground comes or goes on or beside it,
+  and `FarGroundDropped` one to take away, both by a `FarChunk`, its level and the chunk of that
+  level's stage: `far_ground_mesh(stages, at)` makes the chunk's mesh to spawn at
+  `far_ground_corner(at)`, and `WaveForgeStages::far_ground(at)` gives what it is made of.
+  `.with_far_ground_materials(stage)` after it names a Rules stage at the same scale with the same
+  radius, which the chunks then wait for, and `materials::far_ground_material(stages, at,
+  palette_index, base, palette, images)` draws a chunk by it as the near ground is drawn: its
   categories per vertex of its grid of coarse columns, each mapped by `palette_index` to a colour of
   the near ground's palette (by category name, as the Godot node maps them), so the near ground's
   ramps and reliefs serve it too, its cells the coarse columns and the noise breaking its borders
-  as coarse ([Ground materials](#ground-materials)). `materials::far_ground_channels(stages, chunk,
+  as coarse ([Ground materials](#ground-materials)). `materials::far_ground_channels(stages, at,
   cavity)` gives it channels to set as `extension.channels`: each vertex's cavity the value of
   `cavity`, a field stage at the same scale and radius, under it, a Horizon stage over the far
   height say ([packs.md](packs.md#horizon)), so its valleys darken as the near ground's hollows do
-  (as Godot's `far_ground_cavity_stage`). `far_ground_scale()` gives the coarse stage's scale.
+  (as Godot's `far_ground_cavity_stage`). A game that colours the mesh's vertices itself gives
+  `wave_forge::far_ground_categories` the far ground and `far_ground_categories(at)`.
+- `.with_far_ground` again adds a coarser level beyond the last, so the ground coarsens with
+  distance and reaches tens of kilometres ([Far ground in levels](#far-ground-in-levels)).
 - `.with_ground(stage)` builds each chunk's ground from a field stage once the fields around it
   have arrived ([packs.md](packs.md#ground)): `WaveForgeStages::ground(chunk)` returns the
   `GroundMesh`, relative to `chunk_corner(chunk)`, `GroundReady(chunk)` and `GroundDropped(chunk)`
@@ -230,6 +232,37 @@ coarser level is drawn from where its error spans that many pixels, pushed out b
 of the chunk's bounds so no point of the chunk is nearer, and a level's error counts as at least
 every finer level's. A level no distance would draw is left out. Bevy chooses no mesh's level on its
 own, so a game that wants the levels spawns these instead of `ground_mesh`.
+
+## Far ground in levels
+
+Several coarse stages, each a whole multiple of the scale of the one before it, make one far ground
+([packs.md](packs.md#far-ground)), laid around the first `GenerationFocus`:
+
+```rust
+WaveForgeStagesPlugin::new(&["height", "far8", "far8_surface", "far16", "far16_surface"], settings, build)
+    .with_ground("height")
+    .with_far_ground("far8", 8).with_far_ground_materials("far8_surface")
+    .with_far_ground("far16", 16).with_far_ground_materials("far16_surface")
+    // and a radius for each of the four, the same for a level's two stages
+```
+
+The plugin panics when built if the levels leave no room between them, and says what radius would.
+The messages keep every place under one level: a chunk that others take the place of is dropped in
+the frame they are ready.
+
+Each level's vertices move onto the next one's surface before the level ends, so nothing jumps and
+no crack opens. `far_ground_material` does it from two things a game keeps up:
+
+- **`GroundView`**, a resource with the player's place on the ground plane (`focus`), a chunk's
+  width (`span`) and the planet's radius, set every frame. One buffer holds it for every material, so
+  it costs the same however much ground is drawn.
+- **Bounds.** Spawn the chunk with `far_ground_bounds(stages, at, planet_radius)` and Bevy's
+  `NoAutoAabb`, or it is culled by where its vertices were before they moved.
+
+`GroundView::planet_radius` curves the ground, the far ground and the water away from the player, so
+distant land sinks under the horizon: 0, the default, is a flat world, and 7 320 000 m has the
+Earth's look, more than its 6 371 000 because air bends light along the ground. Only what is drawn
+moves, by 7 mm at 320 m and 171 m at 50 km.
 
 ## Water
 

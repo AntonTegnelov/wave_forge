@@ -31,10 +31,10 @@ use wave_forge_bevy::materials::{
     GroundMaterials, coloured_surface_mesh, far_ground_channels, far_ground_material,
 };
 use wave_forge_bevy::stages::{
-    FarGroundDropped, FluidDropped, FluidReady, GroundDropped, GroundReady, InstanceSpawned,
-    Placed, StageDropped, StagePlacements, StageReady, StagesSaved, StagesSettings, VolumeDropped,
-    WaveForgeStages, WaveForgeStagesPlugin, WaveForgeStagesSystems, far_ground_mesh, ground_mesh,
-    surface_mesh, water_mesh,
+    FarChunk, FarGroundDropped, FarGroundReady, FluidDropped, FluidReady, GroundDropped,
+    GroundReady, InstanceSpawned, Placed, StageDropped, StagePlacements, StageReady, StagesSaved,
+    StagesSettings, VolumeDropped, WaveForgeStages, WaveForgeStagesPlugin, WaveForgeStagesSystems,
+    far_ground_bounds, far_ground_mesh, ground_mesh, surface_mesh, water_mesh,
 };
 
 const PACK: &str = r#"(
@@ -1462,6 +1462,12 @@ const FAR_PACK: &str = r#"(
     ],
 )"#;
 
+/// The first far ground's chunk over the player.
+const FAR_ORIGIN: FarChunk = FarChunk {
+    level: 0,
+    chunk: ChunkCoord { x: 0, y: 0, z: 0 },
+};
+
 fn far_app() -> App {
     app_with(
         WaveForgeStagesPlugin::new(&["height", "far"], SETTINGS, || {
@@ -1489,21 +1495,22 @@ fn a_far_grounds_material_holds_its_categories_on_its_grid_of_coarse_columns() {
         })
         .with_ground("height")
         .with_far_ground("far", 8)
+        .with_far_ground_materials("far_surface")
         .with_radius("far", 24)
         .with_radius("far_surface", 24),
     );
     let chunk = ChunkCoord::new(1, 0, 0);
+    let at = FarChunk { level: 0, chunk };
     run_until(&mut app, |app| {
         let stages = app.world().resource::<WaveForgeStages>();
-        stages.far_ground(chunk).is_some() && stages.categories("far_surface", chunk).is_some()
+        stages.far_ground(at).is_some() && stages.categories("far_surface", chunk).is_some()
     });
     let stages = app.world().resource::<WaveForgeStages>();
     let mut images = Assets::<Image>::default();
 
     let material = far_ground_material(
         stages,
-        chunk,
-        "far_surface",
+        at,
         |category| category + 3,
         StandardMaterial::default(),
         Handle::default(),
@@ -1513,7 +1520,7 @@ fn a_far_grounds_material_holds_its_categories_on_its_grid_of_coarse_columns() {
 
     // A coarse column of 8 cells to a lattice chunk of 8: one far square a chunk, 9 vertices a side
     // for the 8 chunks a coarse chunk covers, 16 world units apart.
-    let far = stages.far_ground(chunk).expect("built");
+    let far = stages.far_ground(at).expect("built");
     let columns = stages.categories("far_surface", chunk).expect("arrived");
     let expected: Vec<u8> =
         wave_forge::far_ground_categories(far, columns, 8, SETTINGS.cell_size.to_array())
@@ -1524,7 +1531,7 @@ fn a_far_grounds_material_holds_its_categories_on_its_grid_of_coarse_columns() {
     let ids = images.get(&material.extension.materials).expect("the ids");
     assert_eq!((ids.width(), ids.height()), (9, 9));
     assert_eq!(ids.data.as_deref(), Some(expected.as_slice()));
-    let corner = stages.far_ground_corner(chunk);
+    let corner = stages.far_ground_corner(at);
     assert_eq!(
         material.extension.grid,
         Vec4::new(corner.x, corner.z, 16.0, 16.0)
@@ -1552,18 +1559,19 @@ fn a_far_grounds_channels_hold_each_vertexs_cavity_from_the_coarse_column_under_
         .with_radius("far_occlusion", 24),
     );
     let chunk = ChunkCoord::new(1, 0, 0);
+    let at = FarChunk { level: 0, chunk };
     run_until(&mut app, |app| {
         let stages = app.world().resource::<WaveForgeStages>();
-        stages.far_ground(chunk).is_some() && stages.field("far_occlusion", chunk).is_some()
+        stages.far_ground(at).is_some() && stages.field("far_occlusion", chunk).is_some()
     });
     let stages = app.world().resource::<WaveForgeStages>();
 
-    let channels = far_ground_channels(stages, chunk, "far_occlusion")
+    let channels = far_ground_channels(stages, at, "far_occlusion")
         .expect("its far ground and its cavity arrived");
 
     // As the material's ids: 9 vertices a side, each the value of the coarse column under it, as
     // red of four floats, the rest zero.
-    let far = stages.far_ground(chunk).expect("built");
+    let far = stages.far_ground(at).expect("built");
     let field = stages.field("far_occlusion", chunk).expect("arrived");
     let expected: Vec<f32> =
         wave_forge::far_ground_values(far, field, 8, SETTINGS.cell_size.to_array())
@@ -1594,8 +1602,7 @@ fn the_far_ground_is_the_librarys_and_leaves_out_the_chunks_with_ground() {
 
     run_until(&mut app, |app| {
         let stages = app.world().resource::<WaveForgeStages>();
-        stages.far_ground(ChunkCoord::new(0, 0, 0)).is_some()
-            && stages.ground(ChunkCoord::new(0, 0, 0)).is_some()
+        stages.far_ground(FAR_ORIGIN).is_some() && stages.ground(ChunkCoord::new(0, 0, 0)).is_some()
     });
 
     let stages = app.world().resource::<WaveForgeStages>();
@@ -1608,12 +1615,12 @@ fn the_far_ground_is_the_librarys_and_leaves_out_the_chunks_with_ground() {
         |fine| stages.ground(fine),
     )
     .expect("the fields around it arrived");
-    assert_eq!(stages.far_ground(origin), Some(&expected));
+    assert_eq!(stages.far_ground(FAR_ORIGIN), Some(&expected));
     assert_eq!(
-        stages.far_ground_corner(origin),
+        stages.far_ground_corner(FAR_ORIGIN),
         stages.chunk_corner(origin)
     );
-    let far = far_ground_mesh(stages.far_ground(origin).expect("built"));
+    let far = far_ground_mesh(stages, FAR_ORIGIN).expect("built");
     assert_eq!(
         far.count_vertices(),
         expected.positions.len(),
@@ -1624,13 +1631,10 @@ fn the_far_ground_is_the_librarys_and_leaves_out_the_chunks_with_ground() {
 #[test]
 fn moving_away_drops_the_far_ground() {
     let mut app = far_app();
-    let origin = ChunkCoord::new(0, 0, 0);
-    run_until(&mut app, |app| {
-        app.world()
-            .resource::<WaveForgeStages>()
-            .far_ground(origin)
-            .is_some()
-    });
+    app.init_resource::<Drawn>()
+        .add_systems(Update, draw.after(WaveForgeStagesSystems));
+    let drawn = |app: &App| app.world().resource::<Drawn>().0.contains(&FAR_ORIGIN);
+    run_until(&mut app, |app| drawn(app));
 
     let mut focus = app
         .world_mut()
@@ -1641,17 +1645,146 @@ fn moving_away_drops_the_far_ground() {
     run_until(&mut app, |app| {
         app.world()
             .resource::<WaveForgeStages>()
-            .far_ground(origin)
+            .far_ground(FAR_ORIGIN)
             .is_none()
     });
 
-    let dropped: Vec<ChunkCoord> = app
+    assert!(
+        !drawn(&app),
+        "its chunk is gone but never announced as dropped"
+    );
+}
+
+/// Two levels of one ground, at scales of 4 and 8: the first reaches 12 chunks, its radius less a
+/// chunk of each, and the last 40.
+fn levels_app() -> App {
+    const PACK: &str = r#"(
+        version: 1,
+        stages: [
+            (name: "height", kind: Field(Mul(Noise(frequency: 0.02, octaves: 3, name: Some("hills")), Constant(20.0)))),
+            (name: "far", scale: 4, kind: Field(Mul(Noise(frequency: 0.02, octaves: 3, name: Some("hills")), Constant(20.0)))),
+            (name: "farther", scale: 8, kind: Field(Mul(Noise(frequency: 0.02, octaves: 3, name: Some("hills")), Constant(20.0)))),
+        ],
+    )"#;
+    app_with(
+        WaveForgeStagesPlugin::new(&["height", "far", "farther"], SETTINGS, || {
+            Ok(Runtime::new(
+                Arc::new(Pack::parse(PACK).expect("a valid pack")),
+                4,
+                SETTINGS.chunk,
+            ))
+        })
+        .with_ground("height")
+        .with_far_ground("far", 4)
+        .with_far_ground("farther", 8)
+        .with_radius("far", 24)
+        .with_radius("farther", 48),
+    )
+}
+
+/// The far ground's chunks a game has spawned by its messages.
+#[derive(Resource, Default)]
+struct Drawn(std::collections::BTreeSet<FarChunk>);
+
+fn draw(
+    mut drawn: ResMut<Drawn>,
+    mut dropped: MessageReader<FarGroundDropped>,
+    mut ready: MessageReader<FarGroundReady>,
+) {
+    for FarGroundDropped(at) in dropped.read() {
+        assert!(drawn.0.remove(at), "{at:?} was dropped but never drawn");
+    }
+    drawn.0.extend(ready.read().map(|&FarGroundReady(at)| at));
+}
+
+/// How many of `drawn`'s chunks cover the lattice chunk `(x, y)`.
+fn covering(drawn: &Drawn, x: i32, y: i32) -> usize {
+    let covers = |at: &&FarChunk| {
+        let scale = [4, 8][at.level];
+        at.chunk == ChunkCoord::new(x.div_euclid(scale), y.div_euclid(scale), 0)
+    };
+    drawn.0.iter().filter(covers).count()
+}
+
+#[test]
+fn a_game_that_follows_the_messages_draws_every_place_in_reach_under_one_level() {
+    let mut app = levels_app();
+    app.init_resource::<Drawn>()
+        .add_systems(Update, draw.after(WaveForgeStagesSystems));
+    let settled = |app: &App, centre: i32| {
+        let drawn = app.world().resource::<Drawn>();
+        let near = FarChunk {
+            level: 0,
+            chunk: ChunkCoord::new(centre.div_euclid(4), centre.div_euclid(4), 0),
+        };
+        drawn.0.contains(&near)
+            && (-40..=40).step_by(5).all(|x| {
+                (-40..=40)
+                    .step_by(5)
+                    .all(|y| covering(drawn, centre + x, centre + y) == 1)
+            })
+    };
+
+    run_until(&mut app, |app| settled(app, 0));
+    let mut focus = app
         .world_mut()
-        .resource_mut::<Messages<FarGroundDropped>>()
-        .drain()
-        .map(|message| message.0)
-        .collect();
-    assert!(dropped.contains(&origin), "{dropped:?}");
+        .query_filtered::<&mut GlobalTransform, With<GenerationFocus>>();
+    for mut at in focus.iter_mut(app.world_mut()) {
+        // The middle of the lattice chunk 20 along x and z, chunks being 16 units wide.
+        *at = GlobalTransform::from_translation(Vec3::new(328.0, 0.0, 328.0));
+    }
+    run_until(&mut app, |app| settled(app, 20));
+
+    let drawn = app.world().resource::<Drawn>();
+    assert!(drawn.0.iter().any(|at| at.level == 1));
+}
+
+#[test]
+fn a_levels_mesh_carries_the_next_levels_surface_and_stays_within_its_bounds() {
+    let mut app = levels_app();
+    run_until(&mut app, |app| {
+        app.world()
+            .resource::<WaveForgeStages>()
+            .far_ground(FAR_ORIGIN)
+            .is_some()
+    });
+    let stages = app.world().resource::<WaveForgeStages>();
+    let planet = 10_000.0;
+
+    let mesh = far_ground_mesh(stages, FAR_ORIGIN).expect("built");
+    let bounds = far_ground_bounds(stages, FAR_ORIGIN, planet).expect("built");
+
+    let far = stages.far_ground(FAR_ORIGIN).expect("built");
+    let expected = wave_forge::far_ground_coarser(
+        far,
+        4,
+        8,
+        |at| stages.field("farther", at),
+        SETTINGS.cell_size.to_array(),
+    )
+    .expect("the next level's fields arrived");
+    let Some(VertexAttributeValues::Float32x2(first)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else {
+        panic!("no first UV");
+    };
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+    else {
+        panic!("no positions");
+    };
+    for (carried, next) in first.iter().zip(&expected) {
+        assert_eq!(carried, &[next[0], next[1]]);
+    }
+    assert!(
+        first.len() > expected.len(),
+        "no skirt hangs below the chunk's edges"
+    );
+    // The corner of a chunk of 4 that begins where the level ends, 12 out, of 16 units a chunk.
+    let away = 2.0 * (16.0_f32 * 16.0).powi(2);
+    let drop = away / (2.0 * planet);
+    let (low, high) = (bounds.min().y, bounds.max().y);
+    for (&[_, y, _], &[next, _]) in positions.iter().zip(first) {
+        assert!(y.min(next) - drop >= low - 1e-3 && y.max(next) <= high + 1e-3);
+    }
 }
 
 #[test]
