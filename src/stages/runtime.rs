@@ -1035,6 +1035,21 @@ struct Footprint {
     max: (i32, i32),
 }
 
+/// The chunks of a stage at `scale` that cover the lattice chunks within `radius` of `centre` along
+/// each axis: as many as the stage has there, however many of the lattice they cover.
+pub(super) fn chunks_around(
+    centre: ChunkCoord,
+    [across, along]: [i32; 2],
+    scale: u32,
+) -> impl Iterator<Item = ChunkCoord> {
+    let scale = scale as i32;
+    let range = move |centre: i32, radius: i32| {
+        (centre - radius).div_euclid(scale)..=(centre + radius).div_euclid(scale)
+    };
+    range(centre.y, along)
+        .flat_map(move |y| range(centre.x, across).map(move |x| ChunkCoord::new(x, y, 0)))
+}
+
 impl Runtime {
     /// A runtime for `pack`, with chunks of `size` columns.
     #[must_use]
@@ -2342,28 +2357,18 @@ impl Runtime {
         focus: &[FocusPoint],
         targets: &[(usize, Option<u32>)],
     ) -> Result<Vec<(String, ChunkCoord)>, StageError> {
-        let around = |radius: Option<u32>| -> BTreeSet<ChunkCoord> {
-            focus
-                .iter()
-                .flat_map(|focus| {
-                    let radius = radius.unwrap_or(focus.radius) as i32;
-                    let centre = focus.chunk;
-                    (-radius..=radius).flat_map(move |x| {
-                        (-radius..=radius)
-                            .map(move |y| ChunkCoord::new(centre.x + x, centre.y + y, 0))
-                    })
-                })
-                .collect()
-        };
         // Focus points are in the WFC lattice's chunks; a coarser target's chunks cover several. A
         // target's chunk wholly outside the world's bound is never asked for.
         let mut needed: BTreeMap<usize, BTreeSet<ChunkCoord>> = targets
             .iter()
             .map(|&(target, radius)| {
-                let scale = self.pack.stages[target].scale as i32;
-                let chunks = around(radius)
+                let scale = self.pack.stages[target].scale;
+                let chunks = focus
                     .iter()
-                    .map(|c| ChunkCoord::new(c.x.div_euclid(scale), c.y.div_euclid(scale), 0))
+                    .flat_map(|focus| {
+                        let radius = radius.unwrap_or(focus.radius) as i32;
+                        chunks_around(focus.chunk, [radius, radius], scale)
+                    })
                     .filter(|&chunk| self.within_bound(target, chunk))
                     .collect();
                 (target, chunks)
