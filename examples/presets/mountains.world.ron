@@ -18,25 +18,25 @@
     noises: {
         "range": (noise_type: SimplexSmooth, seed: 41, frequency: 0.004, fractal_octaves: 4),
         "footprint": (noise_type: SimplexSmooth, seed: 42, frequency: 0.0015, fractal_octaves: 3),
-        "foothills": (noise_type: SimplexSmooth, seed: 45, frequency: 0.012, fractal_octaves: 4),
+        "foothills": (noise_type: SimplexSmooth, seed: 67, frequency: 0.012, fractal_octaves: 4),
         "ground": (noise_type: SimplexSmooth, seed: 43, frequency: 0.05, fractal_octaves: 4),
-        "woods": (noise_type: Perlin, seed: 44, frequency: 0.03, fractal_octaves: 2),
+        "woods": (noise_type: Perlin, seed: 48, frequency: 0.03, fractal_octaves: 2),
     },
     stages: [
         // The land is shaped over a world map of 8 by 8 cells a column, in regions of 1 024 cells:
         // how far a column lies from its region's edge, where the rivers leave it, moved about by
         // noise so the lowland between the massifs winds and widens.
-        (name: "inland", scale: 8, kind: Field(Smoothstep(50.0, 400.0, Add(
+        (name: "inland", scale: 8, kind: Field(Smoothstep(20.0, 300.0, Add(
             Min(
                 Sub(Constant(512.0), Abs(Sub(Sub(X, Mul(Constant(1024.0), Floor(Mul(X, Constant(0.0009765625))))), Constant(512.0)))),
                 Sub(Constant(512.0), Abs(Sub(Sub(Y, Mul(Constant(1024.0), Floor(Mul(Y, Constant(0.0009765625))))), Constant(512.0)))),
             ),
-            Mul(FastNoise("footprint"), Constant(170.0)),
+            Mul(FastNoise("footprint"), Constant(120.0)),
         )))),
         // What the ground would rise to if no river wore it, from a level lowland, so the ground
         // meets each region's edge without a step. A massif stands as tall as the broadest noise has it.
         (name: "rise", scale: 8, kind: Field(Add(
-            Constant(5.0),
+            Constant(2.5),
             Mul(Input("inland"), Mul(
                 Add(Constant(90.0), Mul(Param("peaks"), Constant(130.0))),
                 Max(Add(Constant(0.9), Add(Mul(FastNoise("footprint"), Constant(0.6)), Mul(FastNoise("range"), Constant(0.8)))), Constant(0.1)),
@@ -49,7 +49,7 @@
         (name: "iced", scale: 8, kind: Glacier(height: "lifted", region: 16, metres: 15.0, snowline: 80.0, depth: 5.0, width: 70.0, fade: 4)),
         (name: "far_height", scale: 8, kind: Field(Add(
             Sub(Input("iced"), Mul(Param("ice"), Constant(40.0))),
-            Mul(FastNoise("foothills"), Constant(4.0)),
+            Mul(FastNoise("foothills"), Constant(5.0)),
         ))),
         // Near the player the ground follows the world map's, smoothed over a column of it and
         // roughened, with gullies cut into the steeper slopes (docs/reference/packs.md, "Erode").
