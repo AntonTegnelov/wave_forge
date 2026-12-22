@@ -384,7 +384,7 @@ A category can instead be drawn with one of eight CC0 texture sets the addon shi
 own, seen from the sides on steep ground and with no seam between chunks, its grass and far ground
 in the set's mean colour (`verify_ground.gd`, `verify_far.gd`, `render_ground.gd -- textured` on
 both renderers, Bevy's `ground_material_render`, [#323](https://github.com/AntonTegnelov/wave_forge/issues/323)).
-The default preset and the hills, archipelago and small city draw their grass, sand, rock and
+The default preset and the hills, archipelago, mountains and small city draw their grass, sand, rock and
 forest floor with them, each as bright as measured ground of its kind (`verify_presets.gd`), and an
 editor preview starting again keeps the sets it stacked (`verify_ground.gd`,
 [#405](https://github.com/AntonTegnelov/wave_forge/issues/405)).
@@ -396,7 +396,7 @@ ground out to about 1 km, so at eye level its horizon is terrain, not sky; its f
 where the ground does (`tests/presets.rs`, [#358](https://github.com/AntonTegnelov/wave_forge/issues/358)).
 Every preset's ground fills its view, and its colours are as bright as measured ground of their
 kind (`verify_presets.gd`, [#359](https://github.com/AntonTegnelov/wave_forge/issues/359)). The
-islands' and the archipelago's sea is drawn near the player as water tinted by its depth and fading
+islands' and the archipelago's sea and the mountains' lakes are drawn near the player as water tinted by its depth and fading
 in at the shore, with wet banks, the sea's plane leaving those chunks to it (`verify_presets.gd`,
 `render_presets.sh`'s views, [#389](https://github.com/AntonTegnelov/wave_forge/issues/389)).
 Grass grows in clumps that share a height, a lean and a colour between healthy and dry, each
@@ -446,13 +446,15 @@ undo works for every change. **Needs.** Tier 0, preview in the editor, P6. **Sta
 (2026-10-04): packs declare parameters with ranges that stages read, and the presets in
 `examples/presets` tune three each: islands its land amount, roughness and tree density; hills and
 forests its relief, woods and meadow grass; canyon desert its canyons' width, its terraces and its
-cacti; the archipelago its islands' size, its reefs and its palms; the cave level, a volume, its
+cacti; the archipelago its islands' size, its reefs and its palms; the mountains, worn by rivers and
+then by ice, their peaks, how low the ice reached and their woods; the cave level, a volume, its
 caves, how often they open to the sky and its crystal; and the small city, solved by WFC from the
 city module set beside the world's centre and drawn from the plugin's city kit with no code, in
 grass that stops at its edge, how much of it is built, its hills and its woods. A sweep of every range over a grid of values and
 seeds finds a sound world at each, more land as `land` or `islands` rises, more trees as `trees` or
 `forest` does, more relief as `hills` does, more sand as `canyons` does, more level ground as
-`strata` does, more shallow water as `reefs` does, more hollow rock, openings and crystal as
+`strata` does, more shallow water as `reefs` does, higher summits as `peaks` does and more of the
+range worn away as `ice` does, more hollow rock, openings and crystal as
 `caves`, `openings` and `crystals` do and more buildings as `density` does, and a changed parameter
 regenerates only what reads it (`tests/presets.rs`, `verify_params.gd`). The hills are shaped
 rather than evenly bumpy: they run along ridgelines over flat valley floors, about a fifth of their

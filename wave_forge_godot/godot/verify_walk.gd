@@ -37,8 +37,9 @@ var walk_usec := 0
 var from := Vector3.ZERO
 var lowest := INF
 var placed := false
-## The points the walker may start over, nearest the origin first, and the one it is trying.
-var starts: Array[Vector3] = []
+## The points the walker may start over, nearest the origin first, and the one it is trying. One is
+## sampled for land only when its turn comes, since most presets start at the first.
+var starts := _rings()
 var start := 0
 ## Whether the last look for a clear heading met ground not built yet, so it looks again.
 var unbuilt := false
@@ -66,7 +67,6 @@ func _next() -> void:
 	walker = (load("res://walker.tscn") as PackedScene).instantiate()
 	scene.add_child(walker)
 	root.add_child(scene)
-	starts.clear()
 	start = 0
 	placed = false
 	walk_usec = 0
@@ -82,7 +82,9 @@ func _process(_delta: float) -> bool:
 	if stages.stage_names().is_empty():
 		return false
 	if not placed:
-		walker.position = _start() + Vector3(0, 20, 0)
+		if not _find_start():
+			return _fail("%s: no point within 200 units of the origin has land and a clear, walkable heading" % name)
+		walker.position = starts[start] + Vector3(0, 20, 0)
 		placed = true
 		return false
 	if not walker.standing():
@@ -94,7 +96,7 @@ func _process(_delta: float) -> bool:
 		var heading = _clear_heading()
 		if heading == null and unbuilt:
 			return false
-		if heading == null and start + 1 < starts.size():
+		if heading == null:
 			# A fresh walker, which stands again where it is put.
 			start += 1
 			walker.free()
@@ -102,8 +104,6 @@ func _process(_delta: float) -> bool:
 			scene.add_child(walker)
 			placed = false
 			return false
-		if heading == null:
-			return _fail("%s: no heading from any of %d starts is clear, above the sea and walkable" % [name, starts.size()])
 		walker.rotation.y = heading
 		from = walker.global_position
 		walk_usec = Time.get_ticks_usec()
@@ -129,22 +129,23 @@ func _process(_delta: float) -> bool:
 	_next()
 	return false
 
-## Where the walker starts: the point it is trying. A preset with a sea fails when no land within
-## 200 units of the origin has a path of land.
-func _start() -> Vector3:
+## The origin and points on rings 4 units apart around it, out to 200 units.
+func _rings() -> Array[Vector3]:
+	var points: Array[Vector3] = [Vector3.ZERO]
+	for ring in range(1, 50):
+		for step in range(0, 8 * ring):
+			var angle := TAU * step / (8 * ring)
+			points.append(Vector3(cos(angle) * ring * 4.0, 0, sin(angle) * ring * 4.0))
+	return points
+
+## Moves `start` on to the first point from it that the walker may start over: any, or with a sea,
+## one on land with a path of land. False if none is left.
+func _find_start() -> bool:
 	var ground := String(stages.ground_stage)
 	var sea := not String(stages.water_stage).is_empty()
-	if starts.is_empty():
-		for ring in range(0, 50):
-			for step in range(0, 8 * ring + 1):
-				var angle := TAU * step / maxf(8 * ring, 1)
-				var at := Vector3(cos(angle) * ring * 4.0, 0, sin(angle) * ring * 4.0)
-				if not sea or _land_path(ground, at):
-					starts.append(at)
-	if starts.is_empty():
-		_fail("%s: no land with a path of land within 200 units of the origin" % presets[preset].get_file())
-		return Vector3.ZERO
-	return starts[start]
+	while start < starts.size() and sea and not _land_path(ground, starts[start]):
+		start += 1
+	return start < starts.size()
 
 ## Whether `at` is land with land every unit along PATH_UNITS on one of the eight headings.
 func _land_path(ground: String, at: Vector3) -> bool:
