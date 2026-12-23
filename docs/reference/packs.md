@@ -173,7 +173,7 @@ The presets in `examples/presets`, each with three parameters:
   beside the world's centre, the same place whatever the seed, in rolling countryside with woods,
   whose `density` runs from parks with no building to every block built, whose `hills` run from
   gentle swells to steep hills, and whose `trees` run from open country to thick woods;
-- `mountains.world.ron`: massifs worn by rivers and then by ice, with lakes in the mouths of their
+- `mountains.world.ron`: ranges of hard and soft rock worn by rivers and then by ice, with lakes in the mouths of their
   troughs and lowland winding between them, whose `peaks` run from hills to tall ranges, whose `ice`
   runs from valleys only rivers cut to deep troughs and cirques, and whose `forest` runs from open
   meadow to woods over all the low ground.
@@ -1395,6 +1395,16 @@ before its water gathers into a channel: a larger one gives fewer, broader valle
 the worn ground, at most `height` everywhere, and usually about half of it at the summits: doubling
 the rise doubles every height and keeps the valleys where they are.
 
+`softness` names a field of how many times `wear` each column's rock is worn: 1 without it, more for
+soft rock and less for hard, a value under 0 counting as 0. Ranges in the world are uneven because
+their rock is: rivers bring soft rock down to broad lowland and leave ridges with steep walls in hard
+rock beside it. A broad noise turned into a factor does it, here from a third to three times:
+
+```ron
+(name: "softness", kind: Field(Curve(FastNoise("rock"), [(-0.5, 0.33), (0.0, 1.0), (0.5, 3.0)]))),
+(name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, softness: Some("softness"))),
+```
+
 Water leaves over the region's edge and into the pack's sea ([Water](#water)), if it has one. Both
 rise unworn, so the field meets its input along every region border, regions never read each other,
 and chunks are the same in any order and in every run. A region works best where its rise falls low
@@ -1411,7 +1421,8 @@ or more than 1024, and a wear or source that is negative or not finite.
 height field worn by valley glaciers, as a range is over its ice ages. In every square region of
 `region` chunks, snow gathers above `snowline` cells of height and runs down the ground as ice until
 it has all melted below it. Every column that carries ice wears a trough, with a broad floor and
-steep sides, and the ground becomes the lowest of them: `depth` cells deep and `width` cells wide
+steep sides, and the ground becomes the lowest of them, rounded into a shoulder where a trough's side
+meets the slope above it: `depth` cells deep and `width` cells wide
 under a glacier fed by a square kilometre of snow, and more under a larger one, by the 0.36 power of
 its snowfield. So a valley the ice fills becomes a U-shaped trough, the head of a glacier a cirque,
 the crest between two an arête, and a tributary is left hanging above the glacier it joins. A
@@ -1430,9 +1441,9 @@ two takes the small gullies the ice would have worn away, and the stages after i
 and the floors their texture: a little noise, debris at the feet of the walls, and gullies in them:
 
 ```ron
-(name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0)),
+(name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0, softness: Some("softness"))),
 (name: "evened", kind: Blur(input: "drained", radius: 3)),
-(name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)),
+(name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 58.0)),
 (name: "roughened", kind: Field(Add(Input("iced"), Mul(FastNoise("ground"), Constant(0.35))))),
 (name: "shed", kind: Talus(height: "roughened", region: 64, slope: 0.65, passes: 60)),
 (name: "gullied", kind: Erode(input: "shed", spacing: 12.0, octaves: 3, depth: 0.4, slope: 0.55, smooth: 2)),

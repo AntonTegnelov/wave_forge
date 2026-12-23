@@ -183,12 +183,7 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
 
 Each task is one pull request unless it lists steps. Issues carry the details and done-when lists.
 
-1. Ground that reads as worn by ice ([#534]). The Uplift and Glacier stages are in place (packs.md)
-   and a range they wear measures like Sarek (measurements.md, L69); the mountains preset uses them.
-   Left: walls of more than one steepness, which is what still tells the range from a real one by
-   eye.
-2. Sampling a height that reads a blurred coarse field takes 1.3 ms a point on the mountains
+1. Sampling a height that reads a blurred coarse field takes 1.3 ms a point on the mountains
    ([#545]).
 
-[#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
 [#545]: https://github.com/AntonTegnelov/wave_forge/issues/545

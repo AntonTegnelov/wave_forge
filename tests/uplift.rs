@@ -6,12 +6,14 @@ use std::sync::Arc;
 use wave_forge::stages::{Pack, Runtime};
 use wave_forge::{ChunkCoord, FocusPoint};
 
-/// Rolling ground about 60 cells high, raised over regions of 32 columns a side.
+/// Rolling ground about 60 cells high on rock of varying softness, raised over regions of 32 columns
+/// a side.
 const PACK: &str = r#"(
     version: 1,
     stages: [
         (name: "ground", kind: Field(Mul(Noise(frequency: 0.03, octaves: 4), Constant(60.0)))),
-        (name: "raised", kind: Uplift(height: "ground", region: 4, wear: 4.0)),
+        (name: "rock", kind: Field(Add(Constant(1.5), Mul(Noise(frequency: 0.05, octaves: 2), Constant(1.5))))),
+        (name: "raised", kind: Uplift(height: "ground", region: 4, wear: 4.0, softness: Some("rock"))),
     ],
 )"#;
 
