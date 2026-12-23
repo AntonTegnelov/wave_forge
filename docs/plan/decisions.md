@@ -193,4 +193,22 @@ Compatibility renderer shows the dither's pattern.
 Only the hills and mountains presets have woods as a category. The islands' and the archipelago's
 trees stand scattered, so they get no canopy.
 
+## 2026-12-23: walls of more than one steepness (#534)
+
+**Problem.** A range worn by rivers and ice measured like Sarek and still read as made: its troughs
+were ribbons of one width between rims of one height, and the mountains preset's massifs stood on a
+grid, one in the middle of each region.
+
+**Choice: A,** rock of varying softness, as an optional field that scales an Uplift stage's wear, with
+a rounder trough: its section rises by the cube of the distance from its middle, and a shoulder joins
+it to the slope above. The preset also scales the distance from its region's edge by noise instead of
+adding noise to it, so ranges bend, stand apart or miss, and lifts the snowline with its peaks, which
+the ice otherwise saws down to one height.
+
+**Not taken.** B, a steepness of the troughs' own walls that varies with the rock: tried, and it
+changed almost nothing, since a trough meets the slope above before its walls reach their steepest. C,
+rock in layers with dips and faults: benches and scarps, but it needs a volume of rock where a field
+does; it waits for a pack that needs it. D, larger regions with several massifs each: the grid grows
+coarser rather than going away, and a region's cost grows with its area.
+
 [#536]: https://github.com/AntonTegnelov/wave_forge/issues/536

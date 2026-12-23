@@ -593,7 +593,8 @@ pub enum StageKind {
     /// rises from the region's lowest height to `height` in `steps` steps, and in each the water of
     /// every column runs down to the region's edge or the pack's sea, wearing its bed `wear`
     /// times its slope times the square root of the cells of ground it drains, over the whole rise,
-    /// a hillside as if it drained `source` cells. The edge and the sea floor rise unworn, so regions
+    /// a hillside as if it drained `source` cells, and each column `softness` times as much, a field of
+    /// how soft its rock is, 1 without one. The edge and the sea floor rise unworn, so regions
     /// never read each other. The product is the worn field, at most `height`.
     Uplift {
         height: String,
@@ -603,6 +604,8 @@ pub enum StageKind {
         source: f32,
         #[serde(default = "sixty_steps")]
         steps: u32,
+        #[serde(default)]
+        softness: Option<String>,
     },
     /// The `height` field worn by valley glaciers (docs/reference/packs.md, "Glacier"): in every
     /// square region of `region` chunks, snow gathers above `snowline` cells of height and runs
@@ -1445,6 +1448,14 @@ impl StageKind {
             | Self::Connected { region, .. }
             | Self::Passages { region, .. }
             | Self::Wfc { region, .. } => Some(*region),
+            _ => None,
+        }
+    }
+
+    /// The field a stage computed over its region reads beside its heights, if it reads one.
+    pub(crate) fn second_region_input(&self) -> Option<&str> {
+        match self {
+            Self::Uplift { softness, .. } => softness.as_deref(),
             _ => None,
         }
     }
@@ -3223,6 +3234,7 @@ impl Pack {
                     wear,
                     source,
                     steps,
+                    softness,
                 } => {
                     if *region == 0
                         || !((1..=MAX_PASSES).contains(steps)
@@ -3237,8 +3249,11 @@ impl Pack {
                              steps are allowed"
                         )));
                     }
-                    // The water runs over the whole region, from its heights alone.
-                    vec![(height.as_str(), Reach::region(*region), Output::Field)]
+                    // The water runs over the whole region, from its heights and its rock.
+                    std::iter::once(height)
+                        .chain(softness)
+                        .map(|input| (input.as_str(), Reach::region(*region), Output::Field))
+                        .collect()
                 }
                 StageKind::Glacier {
                     height,

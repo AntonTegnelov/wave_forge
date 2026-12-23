@@ -18,6 +18,7 @@
     noises: {
         "range": (noise_type: SimplexSmooth, seed: 41, frequency: 0.004, fractal_octaves: 4),
         "footprint": (noise_type: SimplexSmooth, seed: 42, frequency: 0.0015, fractal_octaves: 3),
+        "rock": (noise_type: SimplexSmooth, seed: 44, frequency: 0.003, fractal_octaves: 3),
         "foothills": (noise_type: SimplexSmooth, seed: 67, frequency: 0.012, fractal_octaves: 4),
         "ground": (noise_type: SimplexSmooth, seed: 43, frequency: 0.05, fractal_octaves: 4),
         "woods": (noise_type: Perlin, seed: 48, frequency: 0.03, fractal_octaves: 2),
@@ -29,11 +30,12 @@
             Sub(Constant(512.0), Abs(Sub(Sub(X, Mul(Constant(1024.0), Floor(Mul(X, Constant(0.0009765625))))), Constant(512.0)))),
             Sub(Constant(512.0), Abs(Sub(Sub(Y, Mul(Constant(1024.0), Floor(Mul(Y, Constant(0.0009765625))))), Constant(512.0)))),
         ))),
-        // The massifs stand off the edge by a distance noise moves about, so the lowland between
-        // them winds and widens; the edge itself stays low, since neither rivers nor ice wear it.
-        (name: "inland", scale: 8, kind: Field(Smoothstep(20.0, 300.0, Add(
+        // How far inside its region a column counts as lying, noise stretching the distance or
+        // shrinking it to nothing: ranges bend, stand apart or miss, and the edge itself stays low,
+        // since neither rivers nor ice wear it.
+        (name: "inland", scale: 8, kind: Field(Smoothstep(10.0, 220.0, Mul(
             Input("inside"),
-            Mul(Mul(FastNoise("footprint"), Constant(120.0)), Smoothstep(0.0, 200.0, Input("inside"))),
+            Max(Add(Constant(0.6), Mul(FastNoise("footprint"), Constant(1.8))), Constant(0.0)),
         )))),
         // What the ground would rise to if no river wore it, from a level lowland, so the ground
         // meets each region's edge without a step. A massif stands as tall as the broadest noise has it.
@@ -44,13 +46,19 @@
                 Max(Add(Constant(0.9), Add(Mul(FastNoise("footprint"), Constant(0.6)), Mul(FastNoise("range"), Constant(0.8)))), Constant(0.1)),
             )),
         ))),
-        (name: "drained", scale: 8, kind: Uplift(height: "rise", region: 16, wear: 4.0, source: 1600.0)),
-        // The ice's snowline stands 80 cells up; the land lifted under it by the ice amount, and let
-        // down again after, brings it as low as 40 cells.
-        (name: "lifted", scale: 8, kind: Field(Add(Input("drained"), Mul(Param("ice"), Constant(40.0))))),
-        (name: "iced", scale: 8, kind: Glacier(height: "lifted", region: 16, metres: 15.0, snowline: 80.0, depth: 5.0, width: 70.0, fade: 4)),
+        // How soft the rock is: rivers wear it lower where it is soft and leave it higher and steeper
+        // where it is hard. A mountain stands on one kind of rock, and much harder rock than this
+        // would keep the smooth top it rose with.
+        (name: "softness", scale: 8, kind: Field(Curve(FastNoise("rock"), [(-0.5, 0.7), (0.0, 1.0), (0.5, 1.6)]))),
+        (name: "drained", scale: 8, kind: Uplift(height: "rise", region: 16, wear: 4.0, source: 1600.0, softness: Some("softness"))),
+        // The ice's snowline stands 80 cells up, and higher over taller peaks, so they keep their
+        // height: the land lifted under it by the ice amount, and let down again after, brings it 40
+        // cells lower.
+        (name: "lift", scale: 8, kind: Field(Sub(Mul(Param("ice"), Constant(40.0)), Mul(Sub(Param("peaks"), Constant(0.5)), Constant(60.0))))),
+        (name: "lifted", scale: 8, kind: Field(Add(Input("drained"), Input("lift")))),
+        (name: "iced", scale: 8, kind: Glacier(height: "lifted", region: 16, metres: 15.0, snowline: 80.0, depth: 5.0, width: 85.0, fade: 4)),
         (name: "far_height", scale: 8, kind: Field(Add(
-            Sub(Input("iced"), Mul(Param("ice"), Constant(40.0))),
+            Sub(Input("iced"), Input("lift")),
             Mul(FastNoise("foothills"), Constant(5.0)),
         ))),
         // Near the player the ground follows the world map's, smoothed over a column of it and

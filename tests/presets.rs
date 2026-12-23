@@ -591,18 +591,21 @@ fn wider_canyons_more_strata_and_more_cacti_each_make_more_of_theirs() {
     assert!(cacti.windows(2).all(|pair| pair[0] < pair[1]), "{cacti:?}");
 }
 
-/// What the mountains hold around the middle of one of their regions.
+/// What the mountains hold in one of their regions.
 struct Mountains {
-    /// The highest column, in cells.
+    /// The height a hundredth of the region's world map stands above, in cells: its summits, not one
+    /// spire that a river happened to leave.
     summit: f32,
-    /// The mean height, in cells.
+    /// The world map's mean height, in cells.
     mean: f32,
+    /// The trees around the region's middle.
     trees: usize,
 }
 
-/// Generates the mountains over the middle of the region at the origin with `values` and surveys
-/// them, checking on the way that every height is finite and within the preset's reach and every
-/// tree stands on forest floor above the lakes.
+/// Generates the mountains of the region at the origin with `values` and surveys them: the range over
+/// the region's whole world map, wherever in it the massifs stand, and the ground around its middle,
+/// checking there that every height is finite and within the preset's reach and every tree stands on
+/// forest floor above the lakes.
 fn survey_mountains(runtime: &mut Runtime, pack: &Pack, values: [(&str, f32); 3]) -> Mountains {
     runtime
         .set_params(&params(values))
@@ -620,16 +623,13 @@ fn survey_mountains(runtime: &mut Runtime, pack: &Pack, values: [(&str, f32); 3]
         .iter()
         .position(|&name| name == "forest_floor")
         .expect("a forest floor") as u8;
-    let (mut summit, mut sum, mut columns, mut trees) = (f32::MIN, 0.0, 0, 0);
+    let mut trees = 0;
     for &chunk in &middle {
         for &value in &runtime.field("height", chunk).expect("generated").values {
             assert!(
                 value.is_finite() && (-30.0..260.0).contains(&value),
                 "a height of {value}"
             );
-            summit = summit.max(value);
-            sum += value;
-            columns += 1;
         }
         let surface = runtime.categories("surface", chunk).expect("generated");
         for tree in runtime.points("trees", chunk).expect("generated") {
@@ -646,9 +646,29 @@ fn survey_mountains(runtime: &mut Runtime, pack: &Pack, values: [(&str, f32); 3]
             trees += 1;
         }
     }
+    // The region's 16 by 16 chunks of the world map, each over 8 by 8 of the lattice's.
+    let region: Vec<ChunkCoord> = (0..16)
+        .flat_map(|y| (0..16).map(move |x| ChunkCoord::new(x, y, 0)))
+        .collect();
+    let focus: Vec<FocusPoint> = region
+        .iter()
+        .map(|&at| FocusPoint::new(ChunkCoord::new(at.x * 8, at.y * 8, 0), 0))
+        .collect();
+    runtime
+        .request(&focus, &["far_height"])
+        .expect("the stages");
+    runtime.run_until_idle().expect("the stages run");
+    let mut heights: Vec<f32> = region
+        .iter()
+        .flat_map(|&chunk| {
+            let field = runtime.field("far_height", chunk).expect("generated");
+            field.values.iter().copied()
+        })
+        .collect();
+    heights.sort_by(f32::total_cmp);
     Mountains {
-        summit,
-        mean: sum / columns as f32,
+        summit: heights[heights.len() * 99 / 100],
+        mean: heights.iter().sum::<f32>() / heights.len() as f32,
         trees,
     }
 }

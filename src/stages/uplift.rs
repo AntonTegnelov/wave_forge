@@ -33,7 +33,8 @@ pub struct Uplift {
 /// `input`, `size[0]` columns by `size[1]` rows, x fastest, in cells, with columns `cell` cells wide
 /// and the sea at `sea`, as ground raised to it from the region's lowest height while rivers wore
 /// it: the input where water leaves the region, and at most the input everywhere. `draw` gives eight
-/// numbers from 0 to 1 for a column and a step, which weigh the ways its water can run.
+/// numbers from 0 to 1 for a column and a step, which weigh the ways its water can run. `softness`
+/// is how many times `uplift`'s wear each column wears, 1 without it and 0 for less than none.
 #[must_use]
 pub fn raise(
     input: &[f32],
@@ -41,6 +42,7 @@ pub fn raise(
     cell: f32,
     sea: f32,
     uplift: &Uplift,
+    softness: Option<&[f32]>,
     draw: impl Fn(usize, u32) -> [f64; 8],
 ) -> Vec<f32> {
     let [width, depth] = size;
@@ -88,7 +90,8 @@ pub fn raise(
             let below = ground[next].max(sea);
             if ground[at] > below {
                 let run = distance * cell;
-                let pull = wear * (drained[at] + source).sqrt() / run;
+                let soft = softness.map_or(1.0, |softness| f64::from(softness[at].max(0.0)));
+                let pull = soft * wear * (drained[at] + source).sqrt() / run;
                 ground[at] = (ground[at] + pull * below) / (1.0 + pull);
             }
         }
@@ -140,7 +143,15 @@ mod tests {
 
     #[test]
     fn the_more_ground_a_valley_drains_the_gentler_it_falls() {
-        let raised = raise(&dome(), [SIDE, SIDE], 1.0, f32::NEG_INFINITY, &UPLIFT, draw);
+        let raised = raise(
+            &dome(),
+            [SIDE, SIDE],
+            1.0,
+            f32::NEG_INFINITY,
+            &UPLIFT,
+            None,
+            draw,
+        );
 
         // The steepest way down from each column, for the columns that drain least and most.
         let ground: Vec<f64> = raised.iter().map(|&h| f64::from(h)).collect();
@@ -172,10 +183,39 @@ mod tests {
     }
 
     #[test]
+    fn soft_rock_is_worn_lower_than_hard_rock_beside_it() {
+        // The dome is the same on both halves, so only the rock tells them apart.
+        let softness: Vec<f32> = (0..SIDE * SIDE)
+            .map(|at| if at % SIDE < SIDE / 2 { 4.0 } else { 0.25 })
+            .collect();
+
+        let raised = raise(
+            &dome(),
+            [SIDE, SIDE],
+            1.0,
+            f32::NEG_INFINITY,
+            &UPLIFT,
+            Some(&softness),
+            draw,
+        );
+
+        let mean = |columns: std::ops::Range<usize>| {
+            let of = columns.len() * SIDE;
+            let sum: f32 = (0..SIDE)
+                .flat_map(|y| columns.clone().map(move |x| y * SIDE + x))
+                .map(|at| raised[at])
+                .sum();
+            sum / of as f32
+        };
+        let (soft, hard) = (mean(0..SIDE / 2), mean(SIDE / 2 + 1..SIDE));
+        assert!(2.0 * soft < hard, "soft rock at {soft}, hard at {hard}");
+    }
+
+    #[test]
     fn rivers_wear_no_deeper_than_the_sea_they_run_into() {
         let input: Vec<f32> = dome().iter().map(|height| height - 10.0).collect();
 
-        let raised = raise(&input, [SIDE, SIDE], 1.0, 0.0, &UPLIFT, draw);
+        let raised = raise(&input, [SIDE, SIDE], 1.0, 0.0, &UPLIFT, None, draw);
 
         for (at, (&height, &before)) in raised.iter().zip(&input).enumerate() {
             assert!(

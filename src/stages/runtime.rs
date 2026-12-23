@@ -3508,27 +3508,40 @@ impl Runtime {
             i64::from(region.1) * side * sy,
         ];
         let (width, depth) = (side * sx, side * sy);
-        let input = self.pack.index(height).expect("linked when loaded");
-        let view = self.view_over(
-            index,
-            input,
-            (min, [min[0] + width - 1, min[1] + depth - 1]),
-            0,
-        );
-        let mut heights = Vec::with_capacity((width * depth) as usize);
-        for y in 0..depth {
-            for x in 0..width {
-                heights.push(view.get(min[0] + x, min[1] + y)?);
+        let over_region = |name: &str| -> Result<Vec<f32>, StageError> {
+            let input = self.pack.index(name).expect("linked when loaded");
+            let view = self.view_over(
+                index,
+                input,
+                (min, [min[0] + width - 1, min[1] + depth - 1]),
+                0,
+            );
+            let mut values = Vec::with_capacity((width * depth) as usize);
+            for y in 0..depth {
+                for x in 0..width {
+                    values.push(view.get(min[0] + x, min[1] + y)?);
+                }
             }
-        }
-        let field = self.region_field(index, region, &heights);
+            Ok(values)
+        };
+        let heights = over_region(height)?;
+        let second = stage.kind.second_region_input().map(over_region);
+        let second = second.transpose()?;
+        let field = self.region_field(index, region, &heights, second.as_deref());
         self.region_fields.insert((index, region), Arc::from(field));
         Ok(())
     }
 
     /// The field of stage `index`, computed a region at a time, over `region` from `heights`, its
-    /// input's values over the region's columns row by row.
-    fn region_field(&self, index: usize, region: (i32, i32), heights: &[f32]) -> Vec<f32> {
+    /// input's values over the region's columns row by row, and `second`, those of the field it reads
+    /// beside it ([`StageKind::second_region_input`]).
+    fn region_field(
+        &self,
+        index: usize,
+        region: (i32, i32),
+        heights: &[f32],
+        second: Option<&[f32]>,
+    ) -> Vec<f32> {
         let stage = &self.pack.stages[index];
         let size = stage.kind.field_region().expect("a region field stage");
         let columns = [
@@ -3612,6 +3625,7 @@ impl Runtime {
                     stage.scale as f32,
                     sea,
                     &settings,
+                    second,
                     |at, step| {
                         // Three hashed words make eight numbers of twelve bits each.
                         let index = step
@@ -3795,32 +3809,40 @@ impl Runtime {
         else {
             unreachable!("only region field stages are sampled a region at a time")
         };
-        let input = self.pack.index(height).expect("linked when loaded");
-        let ratio = self.pack.stages[input].scale / stage.scale;
-        // A Connected stage reads categories, which take the covering column's, as generation does.
-        let categorical = self.pack.stages[input].kind.output() == Output::Categories;
         let [sx, sy] = [i64::from(self.size[0]), i64::from(self.size[1])];
         let side = i64::from(size);
         let min = [
             i64::from(region.0) * side * sx,
             i64::from(region.1) * side * sy,
         ];
-        let mut heights = Vec::with_capacity((side * sx * side * sy) as usize);
-        for y in 0..side * sy {
-            // A memo a row long: the region's whole input memoised at once would hold every
-            // column of every stage it reads.
-            let memo = RefCell::new(HashMap::new());
-            for x in 0..side * sx {
-                heights.push(between(
-                    ratio,
-                    categorical,
-                    min[0] + x,
-                    min[1] + y,
-                    |x, y| self.sample_column(input, [x, y], &memo),
-                )?);
+        let over_region = |name: &str| -> Result<Vec<f32>, StageError> {
+            let input = self.pack.index(name).expect("linked when loaded");
+            let ratio = self.pack.stages[input].scale / stage.scale;
+            // A Connected stage reads categories, which take the covering column's, as generation
+            // does.
+            let categorical = self.pack.stages[input].kind.output() == Output::Categories;
+            let mut values = Vec::with_capacity((side * sx * side * sy) as usize);
+            for y in 0..side * sy {
+                // A memo a row long: the region's whole input memoised at once would hold every
+                // column of every stage it reads.
+                let memo = RefCell::new(HashMap::new());
+                for x in 0..side * sx {
+                    values.push(between(
+                        ratio,
+                        categorical,
+                        min[0] + x,
+                        min[1] + y,
+                        |x, y| self.sample_column(input, [x, y], &memo),
+                    )?);
+                }
             }
-        }
-        let field: Arc<[f32]> = Arc::from(self.region_field(index, region, &heights));
+            Ok(values)
+        };
+        let heights = over_region(height)?;
+        let second = stage.kind.second_region_input().map(over_region);
+        let second = second.transpose()?;
+        let field: Arc<[f32]> =
+            Arc::from(self.region_field(index, region, &heights, second.as_deref()));
         {
             let mut sampled = self
                 .sampled_fields

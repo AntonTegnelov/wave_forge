@@ -22,6 +22,7 @@ const PACK: &str = r#"(
     version: 1,
     noises: {
         "range": (noise_type: SimplexSmooth, seed: 5, frequency: 0.008, fractal_octaves: 5),
+        "rock": (noise_type: SimplexSmooth, seed: 15, frequency: 0.012, fractal_octaves: 3),
         "ground": (noise_type: SimplexSmooth, seed: 9, frequency: 0.04, fractal_octaves: 4),
     },
     stages: [
@@ -29,9 +30,10 @@ const PACK: &str = r#"(
             Smoothstep(0.0, 60.0, Min(Min(X, Sub(Constant(512.0), X)), Min(Y, Sub(Constant(512.0), Y)))),
             Add(Constant(31.0), Mul(FastNoise("range"), Constant(34.0))),
         ))),
-        (name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0)),
+        (name: "softness", kind: Field(Curve(FastNoise("rock"), [(-0.5, 0.33), (0.0, 1.0), (0.5, 3.0)]))),
+        (name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0, softness: Some("softness"))),
         (name: "evened", kind: Blur(input: "drained", radius: 3)),
-        (name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)),
+        (name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 58.0)),
         (name: "roughened", kind: Field(Add(Input("iced"), Mul(FastNoise("ground"), Constant(0.35))))),
         (name: "shed", kind: Talus(height: "roughened", region: 64, slope: 0.65, passes: 60)),
         (name: "gullied", kind: Erode(input: "shed", spacing: 12.0, octaves: 3, depth: 0.4, slope: 0.55, smooth: 2)),
