@@ -597,8 +597,10 @@ impl<S: Solver> WorldGenerator<S> {
 
     /// Puts a chunk back, for example one a game had persisted, or another machine's when the two
     /// disagree. It is taken as it is: every operation around it reads its tiles, whatever phase of
-    /// the schedule it is in. It is reported as [`ChunkEvent::Updated`] with the next events, so
-    /// what an engine built from the chunk's tiles is built again from these.
+    /// the schedule it is in. A repair of a neighbour that runs later may rewrite the cells next to
+    /// it, as it may any chunk's, and reports the chunk again. The import is reported as
+    /// [`ChunkEvent::Updated`] with the next events, so what an engine built from the chunk's tiles
+    /// is built again from these.
     ///
     /// # Errors
     /// If the chunk is outside the world, the wrong size, or holds a tile the rule set does not

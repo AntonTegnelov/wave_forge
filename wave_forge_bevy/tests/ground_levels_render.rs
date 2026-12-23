@@ -2,7 +2,7 @@
 //! at different levels meet without a gap.
 //!
 //! ```text
-//! cargo test -p wave_forge_bevy --release --test ground_levels_render -- --ignored --nocapture
+//! cargo test -p wave_forge_bevy --release --test ground_levels_render -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `#[ignore]`d: it needs a device. The app is headless and renders into an image, which it reads

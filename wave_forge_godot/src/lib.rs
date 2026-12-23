@@ -932,6 +932,8 @@ impl WaveForgeWorld {
     /// order: another peer's when two disagree about the chunk's hash, or a chunk the game kept.
     /// They are taken as they are. `chunk_updated` then fires for the chunk, and everything built
     /// from its tiles, bodies, navigation, proxies, occluders and sound, is built again from these.
+    /// A neighbour repaired later may rewrite the cells next to it, as in any chunk, and
+    /// `chunk_updated` fires again.
     /// Returns whether they were taken; an array of another length than a chunk's cells, a tile the
     /// rule set does not have, a chunk outside the world, or a node that has not started is reported
     /// as an error and changes nothing.

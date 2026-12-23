@@ -6,7 +6,7 @@
 //! texture set comes out in the set's colour, which steep ground does not turn to rock.
 //!
 //! ```text
-//! cargo test -p wave_forge_bevy --release --test ground_material_render -- --ignored --nocapture
+//! cargo test -p wave_forge_bevy --release --test ground_material_render -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `#[ignore]`d: it needs a device. The app is headless and renders into an image, which it reads
