@@ -3,7 +3,9 @@
 ## Run through `../render_ground.sh`. The world is `far_levels.gd`'s. Each view is filled with ground
 ## over a magenta background, so a magenta pixel is a gap: over each level's end from low down and
 ## from above. The player then walks two of the first level's chunks, and every view is checked again
-## where the levels have moved on, part of the way through a step.
+## where the levels have moved on, part of the way through a step. Given `-- forest`, a canopy 12 m
+## high rises from the high ground beyond 24 m, in blue, and has to show in every view as well: each
+## level draws it from its own categories, so it would tear where two levels disagree.
 extends SceneTree
 
 const Levels := preload("res://far_levels.gd")
@@ -27,9 +29,16 @@ var stop := 0
 var view_at := 0
 var gaps := PackedInt32Array()
 var primitives := 0
+var forest := "forest" in OS.get_cmdline_user_args()
 
 func _initialize() -> void:
 	world = Levels.world()
+	if forest:
+		Levels.grow_forest(world)
+		var material := ShaderMaterial.new()
+		material.shader = load("res://addons/wave_forge/shaders/ground.gdshader")
+		material.set_shader_parameter("canopy_colour", Color.BLUE)
+		world.ground_material = material
 	root.add_child(world)
 	camera = Camera3D.new()
 	camera.far = 3000
@@ -76,6 +85,10 @@ func _process(_delta: float) -> bool:
 	waited_frames = 1
 	var image := root.get_viewport().get_texture().get_image()
 	gaps.append(_gaps(image))
+	if forest and not _shows_canopy(image):
+		printerr("render_far_levels: no canopy at stop %d, view %d" % [stop, view_at])
+		quit(1)
+		return true
 	primitives = maxi(primitives, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	image.save_png("user://far_levels_%d_%d.png" % [stop, view_at])
 	view_at += 1
@@ -90,6 +103,16 @@ func _process(_delta: float) -> bool:
 	print("render_far_levels: gap pixels per view at each stop %s, at most %d primitives a frame; pictures in %s" % [gaps, primitives, ProjectSettings.globalize_path("user://")])
 	quit(1 if total > 0 else 0)
 	return true
+
+## Whether a hundredth of the picture or more is canopy.
+func _shows_canopy(image: Image) -> bool:
+	var count := 0
+	for y in range(0, image.get_height(), 4):
+		for x in range(0, image.get_width(), 4):
+			var pixel := image.get_pixel(x, y)
+			if pixel.b > 2.0 * maxf(pixel.r, pixel.g):
+				count += 1
+	return count * 16 * 100 >= image.get_width() * image.get_height()
 
 ## How many pixels show the background, which the ground fills unless it has a gap.
 func _gaps(image: Image) -> int:

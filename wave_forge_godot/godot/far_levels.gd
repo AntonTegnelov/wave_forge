@@ -67,3 +67,11 @@ static func wrong_cover(node: Node, focus: Vector2i) -> String:
 			if maxi(absi(x), absi(y)) <= REACHES[0] and over[0] != 0:
 				return "the chunk %s, within the first level's reach, is under level %d" % [at, over[0]]
 	return ""
+
+## Has `node` grow trees on the high ground near the followed position, and their canopy, 12 m high,
+## on the far ground from where they end, 24 m out. The trees have no scene, so they are not drawn.
+static func grow_forest(node: Node) -> void:
+	node.targets += PackedStringArray(["trees"])
+	var heights: Dictionary[StringName, float] = {&"high": 12.0}
+	node.canopy_heights = heights
+	node.canopy_stage = "trees"

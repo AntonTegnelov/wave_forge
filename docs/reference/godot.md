@@ -245,6 +245,7 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 | | `far_ground_material_stage` | a Rules stage at `far_ground_stage`'s scale whose categories colour the far ground, each vertex by the coarse column under it: in the colour `ground_palette` gives the category of `ground_material_stage` of the same name, or in a colour of its own for a category that stage does not name. With `ground_material_stage` set too, the far ground is drawn with copies of the ground material, the reference ground shader say, holding its categories per vertex of its grid of coarse columns and each category's ramp and relief from the near category of the same name, so its colours, borders, variation and rock meet the near ground's; the noise breaking its borders is as coarse as its columns. Without it, the far ground takes the colours per vertex. It has to be a target with the far ground's radius in `target_radii`, which `start` checks, since a far chunk is drawn only once its colours are there. Empty to draw the far ground with `ground_material` alone |
 | | `far_ground_cavity_stage` | a field stage at `far_ground_stage`'s scale whose values, 0 to 1, darken the far ground as `ground_cavity_stage`'s darken the ground: with `far_ground_material_stage` and a ground material, each far group's copy of it takes them per vertex of its grid, the coarse column's under each, as the cavity in red of its `wave_forge_channels`, with no wetness or cover. A Horizon stage over the far height ([packs.md](packs.md#horizon)) shades its valleys and the feet of its slopes, which Godot's shadows, ending at 100 m by default, leave flat. Like the material stage it has to be a target with the far ground's radius in `target_radii`. Empty for none |
 | | `far_ground_coarser_stages`, `far_ground_coarser_material_stages` | coarser height stages the far ground goes on from beyond `far_ground_stage`, finest first, each at a scale a whole multiple of the one before it, and the Rules stage colouring each as `far_ground_material_stage` does the first: the ground coarsens with distance, so it reaches tens of kilometres ([packs.md](packs.md#far-ground)). Each has to be a target with a radius in `target_radii`, the same for its two stages, and a level ends one of its own chunks and one of the next level's short of it; `start` says what does not fit. The reference ground shader moves each level's vertices onto the next one's surface by their distance from the followed position, so nothing jumps and no crack opens; a ground shader of a game's own needs its `vertex()`, which reads the next level's height and normal from `CUSTOM0`. Needs `ground_material_stage` and `far_ground_material_stage`. Set the camera's `far` to the distance drawn. Empty for one level |
+| | `canopy_heights`, `canopy_stage` | how high the trees stand, in world units, on each category of the far ground's material stages that a forest covers, by its name, and the Scatter stage whose trees the canopy goes on from: the far ground rises into a forest where those trees end ([Trees that reach far](#trees-that-reach-far)). Needs `ground_material_stage` and `far_ground_material_stage`; `start` refuses a category no far stage has and a `canopy_stage` that is no Scatter stage among the targets. Empty for none |
 | | `planet_radius` | the planet's radius in world units, for a view long enough to show it: the ground, the far ground, the water and the sea drop below the flat world by the square of the distance from the camera over twice the radius, so distant land sinks under the horizon. 0, the default, is a flat world. The Earth's look has 7 320 000 m, more than its 6 371 000 because air bends light along the ground: 7 mm at 320 m, 15 m at 15 km, 171 m at 50 km. Only what is drawn moves: bodies, navigation and `ground_height` stay on the flat world, and the node's scattered things and buildings are not dropped, which shows only on a planet of a few kilometres. Drawn by the reference ground and water shaders, so the ground needs `ground_material_stage`, and a far ground `far_ground_material_stage`; a ground shader of a game's own takes the uniform `wave_forge_curvature`, one over twice the radius, a water shader the same as an `instance uniform`, and both drop their vertices as `vertex()` in the reference ones does |
 | Volume | `volume_stage` | a Volume or Carve stage at scale 1 whose surface is drawn and collided with, for overhangs and caves ([packs.md](packs.md#volume)); empty for none |
 | | `volume_material` | the material the volume's surface is drawn with; empty for Godot's default, or for a stage with materials one that takes its albedo from the vertices' colours |
@@ -586,7 +587,8 @@ along their shores. The archipelago's islands are gullied, shedding scree from t
 canyon's floors carry dry washes of gravel where the desert drains. The mountains are
 massifs an Uplift and a Glacier stage wear over their far height
 ([packs.md](packs.md#glacier)): troughs and cirques between snowy crests, scree under their walls,
-lakes in the troughs' mouths and pines on the low ground. The small city's countryside lies
+lakes in the troughs' mouths and pines on the low ground. The woods of the hills and of the mountains
+stand as trees out to 160 m and go on as a canopy on the far ground. The small city's countryside lies
 on valley floors between gullied hills, wet where it drains, and the cave level's hills rise from
 valley floors over its caves. The hills, islands, canyon, mountains
 and small city darken their
@@ -776,6 +778,19 @@ mesh's origin, which belongs at the plant's root. The node draws a plant whose s
 the followed position, `wave_forge_focus`; a material changed after a plant is first drawn does not
 change the copy. A plant's own shader that wants it declares both and scales its vertices the same
 way; without them a plant appears and goes with its chunk.
+
+Beyond the trees the far ground draws the forest itself. `canopy_heights` gives a category that woods
+cover a height, `{"forest_floor": 5.0}` say, and `canopy_stage` names the trees' stage. Over the
+distance those trees shrink, the far ground rises to that height wherever its own category is one of
+them, and takes the colour and the crowns of a canopy, `canopy_colour` in the reference ground shader.
+So a forest reaches the horizon for no measurable frame time beyond the far ground's own
+([measurements.md](../research/measurements.md), E86). Every level of the far ground
+rises by its own categories and moves onto the next one's height, so no crack opens between them.
+The canopy comes down to the ground along the edge of near ground, which carries none. It is a tone and
+an outline, without single trees or a shadow on the ground beside it, so give the trees a reach at
+which a tree is small on the screen: the hills and mountains presets use 20 chunks, 160 m. A ground
+shader of a game's own reads the height from `CUSTOM1`, its own level's and the next one's, and the
+uniforms `wave_forge_canopy`, `wave_forge_tallest` and `wave_forge_focus`.
 
 **Pooling.** A scene whose root script defines `_wave_forge_reset()` is pooled. When its chunk is
 dropped or crosses the promotion radius, each of its nodes is reset by that method, while still in
