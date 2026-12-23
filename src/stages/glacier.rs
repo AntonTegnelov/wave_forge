@@ -51,9 +51,6 @@ const WALL: f64 = 1.2;
 /// How far a trough's sides rise half its width from its middle, in depths of the trough; a trough
 /// deep for its width reaches `WALL` before that and rises less.
 const SIDE_RISE: f64 = 1.5;
-/// Metres of height within which a trough's side and the slope above it wear into one another, a
-/// quarter of it off the edge where they meet: ice and frost leave a shoulder there, not an edge.
-const SHOULDER: f64 = 100.0;
 /// The steepest a trough's floor falls along its glacier: where the ground falls more steeply the
 /// trough comes down it in steps, as a glacier's does.
 const STEEPEST_FLOOR: f64 = 0.4;
@@ -104,6 +101,9 @@ pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier)
         place(|column, width| column / width),
     );
     let summit = bed.iter().copied().fold(f64::MIN, f64::max);
+    // Heights within which a trough's side and the slope above it wear into one another, a quarter of
+    // it off the edge where they meet: ice and frost leave a shoulder there, not an edge.
+    let shoulder = f64::from(glacier.depth) * metres;
     let mut troughs = vec![f64::INFINITY; bed.len()];
     for column in (0..bed.len()).filter(|&column| ice.snow[column] > 0.0) {
         let deep = f64::from(glacier.depth) * metres * growth[column];
@@ -127,7 +127,7 @@ pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier)
         let bend = (WALL / (3.0 * rise)).sqrt();
         let at_bend = WALL * bend / 3.0;
         // Beyond this the trough stands clear of the highest ground.
-        let rest = (summit + SHOULDER - floor).max(0.0) + WALL * bend - at_bend;
+        let rest = (summit + shoulder - floor).max(0.0) + WALL * bend - at_bend;
         let reach = rest / (WALL - STEEPEST_FLOOR);
         let columns = |middle: f64, count: usize| {
             let first = ((middle - reach) / dx).floor().max(0.0) as usize;
@@ -140,7 +140,7 @@ pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier)
                 let along = away[0] * way[0] + away[1] * way[1];
                 let floor = floor - along * fall;
                 let there = y * width + x;
-                if floor >= troughs[there].min(bed[there] + SHOULDER) {
+                if floor >= troughs[there].min(bed[there] + shoulder) {
                     continue;
                 }
                 let distance = (away[0] * away[0] + away[1] * away[1]).sqrt();
@@ -159,8 +159,8 @@ pub fn glaciate(heights: &[f32], size: [usize; 2], cell: f32, glacier: &Glacier)
         .zip(heights)
         .map(|((&ground, &trough), &input)| {
             // The lower of the two, and lower still where they are close to one height.
-            let close = (SHOULDER - (ground - trough).abs()).max(0.0);
-            let height = ground.min(trough) - close * close / (4.0 * SHOULDER);
+            let close = (shoulder - (ground - trough).abs()).max(0.0);
+            let height = ground.min(trough) - close * close / (4.0 * shoulder);
             ((height / metres) as f32).min(input)
         })
         .collect();
@@ -417,6 +417,26 @@ mod tests {
             side(&after) > 2.0 * side(&before),
             "sides of {} m",
             side(&after)
+        );
+    }
+
+    #[test]
+    fn a_troughs_side_rounds_into_the_slope_above_it() {
+        let worn = glaciate(&valleys(), SIZE, 1.0, &GLACIER);
+
+        // Up the main valley's lower side, whose slope above the trough is even: how much less the
+        // ground rises to the next column than it rose from the one before.
+        let side: Vec<f32> = (MAIN..SIZE[1] - 8)
+            .map(|y| worn[y * SIZE[0] + 40] * 60.0)
+            .collect();
+        let bend = side
+            .windows(3)
+            .map(|h| (h[1] - h[0]) - (h[2] - h[1]))
+            .fold(0.0, f32::max);
+        let (wall, slope) = (WALL as f32 * 60.0, 20.0);
+        assert!(
+            bend < 0.5 * (wall - slope),
+            "the ground bends by {bend} m from one column to the next"
         );
     }
 

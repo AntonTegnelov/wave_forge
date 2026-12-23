@@ -1422,7 +1422,7 @@ height field worn by valley glaciers, as a range is over its ice ages. In every 
 `region` chunks, snow gathers above `snowline` cells of height and runs down the ground as ice until
 it has all melted below it. Every column that carries ice wears a trough, with a broad floor and
 steep sides, and the ground becomes the lowest of them, rounded into a shoulder where a trough's side
-meets the slope above it: `depth` cells deep and `width` cells wide
+meets the slope above it, a quarter of `depth` off the edge at most: `depth` cells deep and `width` cells wide
 under a glacier fed by a square kilometre of snow, and more under a larger one, by the 0.36 power of
 its snowfield. So a valley the ice fills becomes a U-shaped trough, the head of a glacier a cirque,
 the crest between two an arête, and a tributary is left hanging above the glacier it joins. A
