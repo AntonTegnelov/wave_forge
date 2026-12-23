@@ -3,6 +3,32 @@
 Where the continuous run stands. Rewritten at the end of each session, and as the final summary
 when the definition of done in [todo.md](todo.md) holds.
 
+## 2026-12-23: the far view, worn mountains, and the suites on the GPU
+
+The queue is empty again, and nothing was published. Since 2026-12-19:
+
+- **Worn mountains (#534).** Ranges with branching valleys, ice that rounds them, rock of varying
+  softness, and a mountains preset.
+- **A view to the horizon (#535).** The far ground comes in levels of falling resolution, out to
+  50 km and beyond, and the ground and the sea curve away with the planet, in both engines.
+- **Forests to the horizon (#536).** Trees reach far in few draws, their meshes have levels of detail,
+  and a canopy on the far ground goes on where they end.
+- **Faster samples (#514, #545).** A Field skips the terms of a wide Max that cannot win, and a
+  sample keeps what its neighbourhoods read.
+- **Rooms that reverb in Bevy (#195).** The sound example plays through `bevy_seedling`. Its tests
+  check the mix; nobody has listened to it on speakers.
+- **The playback on the GTX 1080 (#442).** No frame over 16.7 ms (E87); the desktop's run is still to
+  come.
+- **The suites, on the GTX 1080.** The root workspace's 896 tests, the Godot extension's 19, Bevy's
+  102 with the ones that need a device, and `verify.sh release` pass. So do the streaming walk
+  (median tick 51 ms, busiest 175 ms, budget 500 ms), the game session and the solver's benchmarks.
+  The hole census and the continent's measurements were not run again. Three faults showed only on
+  this GPU, and all were in how the checks run: the game session left its worker's device running at
+  exit, `verify_follow` imported tiles while their neighbours were still generating, and Bevy's
+  rendering tests need one thread ([environment.md](../guides/environment.md)).
+
+What waits on the owner is in [questions.md](questions.md).
+
 ## 2026-12-19: the run's summary
 
 The continuous run worked the queue in [todo.md](todo.md) to its end in one day, from #513 to the
@@ -46,14 +72,6 @@ published.
   the owner's machines, a person or the town models (#310). N5 holds its criterion in Godot, and its
   Bevy half waits on Bevy having an editor, as #48 records. No story has a criterion the run could
   not meet ([story-coverage.md](story-coverage.md)).
-- **The suites.** On `develop` at b154622, run in the container on llvmpipe (see below): the root
-  workspace's 863 tests, Bevy's 69 and the Godot extension's 19 pass, `verify.sh release` passes,
-  and of the opt-in slow suites all 26 of Bevy's pass and 23 of the root workspace's 24, the
-  streaming walk failing. Bevy's `shared_device` asked for wgpu's experimental features, which llvmpipe reports and
-  wgpu refuses without `unsafe`; it now leaves them out. The streaming walk missed its 500 ms tick
-  budget twice (busiest ticks 1 134 and 1 156 ms, median 439 ms): on the GTX 1080 the same walk's
-  median is 53 ms with every tick inside the budget (measurements.md L29), so it waits for the GPU
-  to come back.
 - **The GPU.** The container lost `/dev/nvidia-modeset` when it restarted on 2026-12-19, and the
   owner's Proxmox configuration has it again since 2026-12-20. `mise.toml` also hid the EGL vendors,
   which stops NVIDIA's Vulkan driver loading even with every device node present; it now probes only
