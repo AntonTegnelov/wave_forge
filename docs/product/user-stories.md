@@ -753,7 +753,8 @@ preset draws too (`measure_preview.gd`, E79). The far ground is a known cost out
 which are for the 3 by 3 preview: a changed `land` drops 5 413 chunks out to about 1 km, which
 alone take 1.3 to 1.7 s to generate again on the Proxmox container's CPU, and their far ground is
 then built within 1 ms of Godot's thread a frame, about 0.9 s more there, 2.2 to 2.4 s in all
-(E82). That budget stays because the same code builds far ground during play, inside the node's
+(E82). Drawn there by its GTX 1080 while other containers load the host, the 3 by 3 preview shows a
+change in 342 to 360 ms (E88). That budget stays because the same code builds far ground during play, inside the node's
 2 ms frame bar (P1). The reference desktop's figures are the desktop script's `preset` part.
 
 ## M: maximal worlds
@@ -846,7 +847,9 @@ one stage thread before (L48 to L54). On the reference desktop that bake took 70
 stage thread, over the 10 minutes, its `rock` stage the costliest at 111 s of L34's part (D23, D24);
 the next desktop run measures it on every core. Played
 back at 1080p it walks and flies at p99 1.6 to 1.8 ms a frame with no stage run, but flying meets
-single frames of 267 ms on Vulkan and 1 124 ms on Direct3D 12, over the 16.7 ms bar (D25).
+single frames of 267 ms on Vulkan and 1 124 ms on Direct3D 12, over the 16.7 ms bar (D25). In the
+Proxmox container, drawn by a GTX 1080 on Vulkan, its slowest frames flying are 10.5 and 14.5 ms
+(E87), so the next desktop run says whether those single frames are still there.
 
 ### M2. Generate a maximal world once before play
 
