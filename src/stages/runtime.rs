@@ -6941,10 +6941,13 @@ const ATLAS_TILE: usize = 16;
 struct Sampled {
     /// The values of stages at their own columns, by the stage's index.
     columns: RefCell<FxHashMap<(usize, [i64; 2]), f32>>,
-    /// The values of coarser stages at the columns of the finer ones that read them, by the coarser
-    /// one's index and how many of the finer columns one of its own spans.
-    brought: RefCell<FxHashMap<(usize, u32, [i64; 2]), f32>>,
+    /// The values of coarser stages at the columns of the finer ones that read them.
+    brought: RefCell<FxHashMap<Brought, f32>>,
 }
+
+/// A coarser stage's index, how many of the finer stage's columns one of its own spans, and the
+/// finer stage's column it is read at.
+type Brought = (usize, u32, [i64; 2]);
 
 /// How many region fields computed for sampling a runtime keeps, the latest first to stay: enough for
 /// a history sampling the regions around a spot, bounded for one sampling a whole unbounded map.

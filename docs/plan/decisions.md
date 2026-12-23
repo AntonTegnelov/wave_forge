@@ -203,7 +203,9 @@ grid, one in the middle of each region.
 a rounder trough: its section rises by the cube of the distance from its middle, and a shoulder joins
 it to the slope above. The preset also scales the distance from its region's edge by noise instead of
 adding noise to it, so ranges bend, stand apart or miss, and lifts the snowline with its peaks, which
-the ice otherwise saws down to one height.
+the ice otherwise saws down to one height. Its rock varies only from 0.7 to 1.6 times: from a third to
+three times, seen in Godot, hard rock as wide as a mountain kept the smooth top it rose with and stood
+as a dome.
 
 **Not taken.** B, a steepness of the troughs' own walls that varies with the rock: tried, and it
 changed almost nothing, since a trough meets the slope above before its walls reach their steepest. C,
