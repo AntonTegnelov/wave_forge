@@ -90,7 +90,7 @@ on at a point, from a module set's `indoor`, `sounds` and `surface` fields
 areas and pooled players ([godot.md](../reference/godot.md#sound-and-surfaces)); a biome is a Rules
 stage's category; a location's name is a translation key with arguments
 ([packs.md](../reference/packs.md#locations)); Bevy gives the same data through its world
-resource, and its `sound_and_names` example maps it to `bevy_kira_audio` and Fluent
+resource, and its `sound_and_names` example maps it to `bevy_seedling` and Fluent
 ([bevy.md](../reference/bevy.md#sound-and-names)). Colliders: the Godot nodes build bodies from a
 shape the game assigns per module and from the ground's height grid, and Bevy gives the height grid
 and a volume surface's triangles for a physics crate to take. For a world of stages, the ground is
@@ -152,7 +152,7 @@ both engines.
 | Colliders | `PhysicsServer3D`: create the body, add every shape, then `body_set_space` last | avian or rapier compound colliders |
 | NavSource | `NavigationMeshSourceGeometryData3D`, baked with `NavigationServer3D.bake_from_source_geometry_data_async` | bevy_rerecast |
 | Occluders | `OccluderInstance3D` with `ArrayOccluder3D` or `BoxOccluder3D` | not needed; Bevy's occlusion culling works from the depth buffer |
-| RegionTags | `Area3D` reverb and bus zones, pooled `AudioStreamPlayer3D`, `tr()` with a context | audio zones through bevy_seedling or bevy_kira_audio, bevy_fluent |
+| RegionTags | `Area3D` reverb and bus zones, pooled `AudioStreamPlayer3D`, `tr()` with a context | rooms on a bus of their own through bevy_seedling, Fluent |
 | Splines | a road mesh or splat writes; decals along curves, on Compatibility from Godot 4.8 | meshes or clustered decals |
 | SpawnPoints | a user `PackedScene`, preloaded with `ResourceLoader.load_threaded_request` | an entity event to a user binding (a glTF scene or a scene function) |
 | ChunkHash | multiplayer agreement and golden checks | the same |
@@ -284,7 +284,7 @@ grass and a forest cannot share one approach.
 |---|---|---|---|
 | **Physics** | Jolt is the default for projects created with 4.6 or later, but the `DEFAULT` setting still means Godot Physics, so the integration must not assume Jolt. Add every shape before `body_set_space`: Jolt rebuilds a compound shape on each `add_shape` while the body is in a space. One static body per chunk, not per object. Map a ray hit back to its object through the shape index and the stable instance id. | avian or rapier adapters in separate crates; shapes built on `AsyncComputeTaskPool` | shape library, compound transforms, heightfields |
 | **Navigation** | Bake from NavSource with `NavigationServer3D.bake_from_source_geometry_data_async`. Because the source is plain arrays, the whole bake runs off the main thread; parsing the scene tree is what makes navigation slow at runtime, and parsing visual meshes stalls the renderer ([performance](https://docs.godotengine.org/en/stable/tutorials/navigation/navigation_optimizing_performance.html)). One region per chunk, baked with `filter_baking_aabb` grown into the neighbours and `border_size` equal to that margin (xz only in 3D), edge connections off, so chunks merge by vertex, which is cheap, instead of by edge connection, which checks distance and angle ([navigation meshes](https://docs.godotengine.org/en/stable/tutorials/navigation/navigation_using_navigationmeshes.html), the official [chunk demo](https://github.com/godotengine/godot-demo-projects/tree/master/3d/navigation_mesh_chunks)). A `navigation_ready(chunk)` signal fires once the region is in the map. | bevy_rerecast, or bevy_landmass | NavSource with its halo |
-| **Audio** | Godot has no built-in audio occlusion. `Area3D` reverb and bus zones, pooled `AudioStreamPlayer3D` with a `max_distance`, an ambience bed. | bevy_seedling or bevy_kira_audio | surface tags, interior volumes, emitter points, biome zones |
+| **Audio** | Godot has no built-in audio occlusion. `Area3D` reverb and bus zones, pooled `AudioStreamPlayer3D` with a `max_distance`, an ambience bed. | bevy_seedling | surface tags, interior volumes, emitter points, biome zones |
 | **Localisation** | `tr()` with a context such as `wave_forge.place`; a translation parser plugin for rule files; a separate translation domain for the plugin's own interface | bevy_fluent | keys and name tokens, never finished strings |
 | **Loading** | Preload every scene the rules reference, instantiate each once to compile its pipelines, instantiate off the tree, attach under a time budget | `AssetServer` | ring scheduling |
 | **User content** | an `instance_spawned(node, chunk, id)` signal, with metadata set before `add_child` | an entity event per spawn point | SpawnPoints with stable ids |

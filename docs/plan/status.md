@@ -169,10 +169,9 @@ Each is a gap between the code and the design or the stories, with where it is t
   ([godot.md](../reference/godot.md#editor)); Bevy's wait for Bevy's editor
   ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)). Far proxies, occluders and GI by
   content class are built ([#47](https://github.com/AntonTegnelov/wave_forge/issues/47)); occluders
-  pay only from street level (E50, E80). A Bevy example maps region tags to `bevy_kira_audio` and place
-  names to Fluent ([bevy.md](../reference/bevy.md#sound-and-names)); interiors that reverb through buses wait for an audio
-  crate that has them on the tracked Bevy
-  ([#195](https://github.com/AntonTegnelov/wave_forge/issues/195)).
+  pay only from street level (E50, E80). A Bevy example maps region tags to `bevy_seedling`,
+  rooms that reverb on a bus of their own included, and place names to Fluent
+  ([bevy.md](../reference/bevy.md#sound-and-names)).
 - **No sediment transport.** The droplets are the continent's erosion. A prototype stage that
   carries sediment down rivers is parked on the branch `feat/transport`: its look did not beat the
   droplets' at nine times their cost, and no story needs deltas or braided channels yet. If a game
@@ -182,4 +181,6 @@ Each is a gap between the code and the design or the stories, with where it is t
   Apache-2.0, Zlib or Unlicense except godot-rust (0.5.6), which is MPL-2.0: compatible, but a
   distributed extension binary has to say where the MPL-covered source can be obtained, which the
   addon's `LICENSE_godot-rust.txt` does. The addon also carries its CC0 assets' licences
-  (`ground_textures/LICENSE_ambientCG.txt`, `nature/LICENSE_Quaternius.txt`).
+  (`ground_textures/LICENSE_ambientCG.txt`, `nature/LICENSE_Quaternius.txt`). The Bevy sound
+  example alone uses `bevy_seedling`, which brings the MPL-2.0 crate `triple_buffer`; the plugin does
+  not depend on either.
