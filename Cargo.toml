@@ -26,6 +26,8 @@ flate2 = "1.1.10"
 # platform, where the platform's C library would differ in the last bit; already in the tree
 # through naga.
 libm = "0.2.16"
+# A quick hash for the many small keys sampling a stage looks up; already in the tree through wgpu.
+rustc-hash = "1.1.0"
 # Only for the types `build_on` takes from an engine; the backend itself lives in wfc-gpu.
 wgpu = { version = "30.0.1", optional = true }
 # Reflection of the noise configuration, so a Bevy game edits it as it edits its own components;

@@ -38,8 +38,9 @@ use crate::products::InstanceId;
 use crate::region_tags::Emitter;
 use crate::scheduler::FocusPoint;
 use crate::towns::{Town, TownSolver};
+use rustc_hash::FxHashMap;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -2865,7 +2866,7 @@ impl Runtime {
             (at[0] / scale).floor() as i64,
             (at[1] / scale).floor() as i64,
         ];
-        self.sample_column(index, column, &RefCell::new(HashMap::new()))
+        self.sample_column(index, column, &Sampled::default())
     }
 
     /// The site of Sites stage `stage` nearest `at`, in cells on the lattice's plane, found without
@@ -2913,7 +2914,7 @@ impl Runtime {
             libm::hypotf(dx, dy)
         };
         let height_index = self.pack.index(height).expect("linked when loaded");
-        let memo = RefCell::new(HashMap::new());
+        let memo = Sampled::default();
         let mut best: Option<(f32, Site)> = None;
         for ring in 0..=within as i32 {
             // Every site of a ring's regions is at least this far from `at`, which lies in the
@@ -2961,7 +2962,7 @@ impl Runtime {
             .pack
             .index(stage)
             .ok_or_else(|| StageError::UnknownStage(stage.to_owned()))?;
-        let memo = RefCell::new(HashMap::new());
+        let memo = Sampled::default();
         let stage = &self.pack.stages[index];
         // A stage over a square of its input reads the input once over the area and the radius,
         // not once per column of every square: the same sums in the same order, without a search
@@ -3012,7 +3013,7 @@ impl Runtime {
         expr: &Expr,
         min: [i64; 2],
         size: [u32; 2],
-        memo: &RefCell<HashMap<(usize, [i64; 2]), f32>>,
+        memo: &Sampled,
     ) -> Result<Vec<f32>, StageError> {
         let stage = &self.pack.stages[index];
         let read = self.sampled_read(stage, memo);
@@ -3053,20 +3054,40 @@ impl Runtime {
             .unwrap_or(0.0)
     }
 
-    /// How `stage` reads its inputs when sampled: each input's value at one of `stage`'s columns,
-    /// brought to `stage`'s scale, each column computed once for `memo`.
+    /// How `stage` reads its inputs when sampled: each input's value at one of `stage`'s columns, by
+    /// its name ([`Self::sampled_input`]).
     fn sampled_read<'a>(
         &'a self,
         stage: &'a Stage,
-        memo: &'a RefCell<HashMap<(usize, [i64; 2]), f32>>,
+        memo: &'a Sampled,
     ) -> impl Fn(&str, i64, i64) -> Result<f32, StageError> + 'a {
-        move |name: &str, x: i64, y: i64| {
-            let input = self.pack.index(name).expect("linked when loaded");
-            let ratio = self.pack.stages[input].scale / stage.scale;
-            let categorical = self.pack.stages[input].kind.output() == Output::Categories;
-            between(ratio, categorical, x, y, |x, y| {
+        move |name: &str, x: i64, y: i64| self.sampled_input(stage, name, memo)(x, y)
+    }
+
+    /// How `stage` reads its input `name` when sampled: the input's value at one of `stage`'s
+    /// columns, brought to `stage`'s scale, each column computed and brought once for `memo`.
+    fn sampled_input<'a>(
+        &'a self,
+        stage: &'a Stage,
+        name: &str,
+        memo: &'a Sampled,
+    ) -> impl Fn(i64, i64) -> Result<f32, StageError> + 'a {
+        let input = self.pack.index(name).expect("linked when loaded");
+        let ratio = self.pack.stages[input].scale / stage.scale;
+        let categorical = self.pack.stages[input].kind.output() == Output::Categories;
+        move |x: i64, y: i64| {
+            if ratio == 1 {
+                return self.sample_column(input, [x, y], memo);
+            }
+            let key = (input, ratio, [x, y]);
+            if let Some(&value) = memo.brought.borrow().get(&key) {
+                return Ok(value);
+            }
+            let value = between(ratio, categorical, x, y, |x, y| {
                 self.sample_column(input, [x, y], memo)
-            })
+            })?;
+            memo.brought.borrow_mut().insert(key, value);
+            Ok(value)
         }
     }
 
@@ -3076,9 +3097,9 @@ impl Runtime {
         &self,
         index: usize,
         column: [i64; 2],
-        memo: &RefCell<HashMap<(usize, [i64; 2]), f32>>,
+        memo: &Sampled,
     ) -> Result<f32, StageError> {
-        if let Some(&value) = memo.borrow().get(&(index, column)) {
+        if let Some(&value) = memo.columns.borrow().get(&(index, column)) {
             return Ok(value);
         }
         let stage = &self.pack.stages[index];
@@ -3113,16 +3134,23 @@ impl Runtime {
             | StageKind::Nearest { .. }
             | StageKind::Painted { .. }
             | StageKind::Wang { .. } => f32::from(self.categorise(index, column, &read)?),
-            StageKind::Blur { input, radius } => blur(*radius, column, |x, y| read(input, x, y))?,
-            StageKind::Delta { input, radius } => delta(*radius, column, |x, y| read(input, x, y))?,
+            StageKind::Blur { input, radius } => {
+                blur(*radius, column, self.sampled_input(stage, input, memo))?
+            }
+            StageKind::Delta { input, radius } => {
+                delta(*radius, column, self.sampled_input(stage, input, memo))?
+            }
             StageKind::Horizon {
                 input,
                 reach,
                 directions,
             } => horizon(input, *reach, *directions, stage.scale, column, &read)?,
-            StageKind::Erode { input, .. } => {
-                eroded(self.seed, stage, column, |x, y| read(input, x, y))?
-            }
+            StageKind::Erode { input, .. } => eroded(
+                self.seed,
+                stage,
+                column,
+                self.sampled_input(stage, input, memo),
+            )?,
             StageKind::Area { input, distance } => {
                 f32::from(area(input, *distance, column, &read)?)
             }
@@ -3147,7 +3175,7 @@ impl Runtime {
         };
         // A sample is what the chunk holds, raises included.
         let value = value + self.raised_by(index, column);
-        memo.borrow_mut().insert((index, column), value);
+        memo.columns.borrow_mut().insert((index, column), value);
         Ok(value)
     }
 
@@ -3816,24 +3844,14 @@ impl Runtime {
             i64::from(region.1) * side * sy,
         ];
         let over_region = |name: &str| -> Result<Vec<f32>, StageError> {
-            let input = self.pack.index(name).expect("linked when loaded");
-            let ratio = self.pack.stages[input].scale / stage.scale;
-            // A Connected stage reads categories, which take the covering column's, as generation
-            // does.
-            let categorical = self.pack.stages[input].kind.output() == Output::Categories;
             let mut values = Vec::with_capacity((side * sx * side * sy) as usize);
             for y in 0..side * sy {
                 // A memo a row long: the region's whole input memoised at once would hold every
                 // column of every stage it reads.
-                let memo = RefCell::new(HashMap::new());
+                let memo = Sampled::default();
+                let read = self.sampled_input(stage, name, &memo);
                 for x in 0..side * sx {
-                    values.push(between(
-                        ratio,
-                        categorical,
-                        min[0] + x,
-                        min[1] + y,
-                        |x, y| self.sample_column(input, [x, y], &memo),
-                    )?);
+                    values.push(read(min[0] + x, min[1] + y)?);
                 }
             }
             Ok(values)
@@ -6917,6 +6935,16 @@ fn barrier_value(pools: &[Pool; 2], half: f32, z: f32) -> f32 {
 /// that most terms of a Max of ridges or blobs fall away, large enough that pruning costs little
 /// beside evaluating the tile's columns.
 const ATLAS_TILE: usize = 16;
+
+/// What a call that samples stages has computed so far, so it computes nothing twice.
+#[derive(Default)]
+struct Sampled {
+    /// The values of stages at their own columns, by the stage's index.
+    columns: RefCell<FxHashMap<(usize, [i64; 2]), f32>>,
+    /// The values of coarser stages at the columns of the finer ones that read them, by the coarser
+    /// one's index and how many of the finer columns one of its own spans.
+    brought: RefCell<FxHashMap<(usize, u32, [i64; 2]), f32>>,
+}
 
 /// How many region fields computed for sampling a runtime keeps, the latest first to stay: enough for
 /// a history sampling the regions around a spot, bounded for one sampling a whole unbounded map.
