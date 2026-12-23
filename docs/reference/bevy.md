@@ -189,23 +189,33 @@ cargo run -p wave_forge_bevy --release --example first_look
 ## Sound and names
 
 `wave_forge_bevy/examples/sound_and_names.rs` is the mapping a game writes from region tags and
-place names to `bevy_kira_audio` and Fluent, neither of which the plugin depends on.
+place names to `bevy_seedling` and Fluent, neither of which the plugin depends on.
 
-- Each of a chunk's emitters becomes an entity with a `SpatialAudioEmitter` playing a looped sound
-  for its key, spawned on `ChunkUpdated` and stopped on `ChunkEvicted` or when the chunk is
-  generated again.
-- A sound on the other side of a wall from the listener, one indoors and the other not, is heard
-  over a quarter of its `SpatialRadius`. Interiors do not reverb or route a room's sounds through
-  a bus of their own yet ([#195](https://github.com/AntonTegnelov/wave_forge/issues/195)).
-  `bevy_kira_audio` 0.27.1 can: a channel added with an `AudioTrack` plays its sounds through that
-  track's effects, kira's reverb among them.
+- Each of a chunk's emitters becomes a looped `SamplePlayer` at its place, for its key, spawned on
+  `ChunkUpdated` and despawned on `ChunkEvicted` or when the chunk is generated again. The example
+  also gives each chunk's first room a hum. A pool plays at most 32 sounds at a time by default, so a
+  game with a sound in every room chooses the nearest.
+- A sound in a room plays in a `SamplerPool` of the rooms' own, whose bus goes on to
+  `bevy_seedling`'s `SoundEffectsBus` and to one `FreeverbNode` beside it, so rooms ring and a game
+  sets their volume or effects in one place. A sound outdoors plays in `bevy_seedling`'s
+  `SpatialPool`, dry. For rooms that sound different, a hall and a cave say, give each kind a bus and
+  a reverb: reverbs are dear, so not one per room.
+- A sound on the other side of a wall from the listener, one indoors and the other not, is muffled:
+  its `SpatialBasicNode` takes away what lies above 400 Hz.
+- Three things of `bevy_seedling` 0.9.0 to know, which the example works around:
+  - `EffectsQuery::get_effect_mut` fails for a sound with more than one effect, which every sound in
+    `SpatialPool` has; the example finds a sound's effect by its `EffectOf`.
+  - A sound played where no audio output has started panics; the example's sound systems run only
+    once the `SampleRate` resource exists.
+  - A one-channel `InterleavedResourceF32` falls silent after its first block; the example gives its
+    generated tones as a list of channels.
 - A location's `Site::name()` is formatted by a thread-safe Fluent bundle
   (`fluent::concurrent::FluentBundle`, so it can be a resource) from its key and arguments, the
   isolation marks off, and a key without a translation falls back to the key.
 
-`bevy_kira_audio` links ALSA on Linux, so building the example there needs `libasound2-dev`, as
+`bevy_seedling` links ALSA on Linux, so building the example there needs `libasound2-dev`, as
 the Bevy CI job installs. Its tests run with `cargo test`; running it needs a compute device, and
-without an audio output it warns and still runs.
+without an audio output it logs an error and plays nothing.
 
 ## Far proxies
 

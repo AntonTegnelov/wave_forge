@@ -72,8 +72,7 @@ and playback ([#310](https://github.com/AntonTegnelov/wave_forge/issues/310),
 [#442](https://github.com/AntonTegnelov/wave_forge/issues/442)), the editor's remaining authoring
 pieces ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)), the stories still in
 progress, approachability ([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)) and
-release candidates that are prepared and never published. Bevy's reverb and buses wait for a crate
-on the tracked Bevy ([#195](https://github.com/AntonTegnelov/wave_forge/issues/195)).
+release candidates that are prepared and never published.
 
 **Waiting on other hardware:** the frame-time measurement of own against shared devices on a GPU
 of another vendor than NVIDIA ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)), which
