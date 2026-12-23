@@ -3,8 +3,9 @@
 ##
 ## Trunks, boughs and rocks are simplified as Godot's importer does it. Leaves are loose cards, which
 ## a simplifier only deletes, leaving a bare tree: each of their levels keeps half the cards of the
-## one before and enlarges them, so the crown covers what it did. The cards kept are spread over the
-## crown by a hash of their number. A crown of a few large cards, a pine's boughs, would lose its
+## one before and enlarges them, so the crown covers what it did, each moved toward the crown's middle
+## by as much as it grew, so the crown keeps its outline. The cards kept are spread over the crown by a
+## hash of their number. A crown of a few large cards, a pine's boughs, would lose its
 ## shape that way, and keeps them all.
 ##
 ## Run from `wave_forge_godot/godot` after `make_nature_kit.gd`, whose meshes it rewrites:
@@ -71,19 +72,20 @@ func _simplified(arrays: Array) -> Dictionary:
 func _thinned(arrays: Array, parts: Array) -> Dictionary:
 	parts.sort_custom(func(a: PackedInt32Array, b: PackedInt32Array) -> bool: return hash(a[0]) < hash(b[0]))
 	var levels := {}
+	var crown := _bounds(arrays[Mesh.ARRAY_VERTEX]).get_center()
 	var kept := parts.size()
 	for error: float in LEAF_ERRORS:
 		kept = ceili(kept / 2.0)
 		var larger := sqrt(float(parts.size()) / kept)
 		var indices := PackedInt32Array()
 		for part: PackedInt32Array in parts.slice(0, kept):
-			indices.append_array(_enlarged(arrays, part, larger))
+			indices.append_array(_enlarged(arrays, part, larger, crown))
 		levels[error] = indices
 	return levels
 
-## Adds the vertices of `part` to `arrays`, `larger` times as far from its middle, and returns the
-## part's triangles of them.
-func _enlarged(arrays: Array, part: PackedInt32Array, larger: float) -> PackedInt32Array:
+## Adds the vertices of `part` to `arrays`, `larger` times as far from its middle, which moves toward
+## `crown` by as much as they do from it, and returns the part's triangles of them.
+func _enlarged(arrays: Array, part: PackedInt32Array, larger: float, crown: Vector3) -> PackedInt32Array:
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var before := vertices.size()
 	var added := {}
@@ -93,6 +95,10 @@ func _enlarged(arrays: Array, part: PackedInt32Array, larger: float) -> PackedIn
 			added[index] = before + added.size()
 			middle += vertices[index]
 	middle /= added.size()
+	var radius := 0.0
+	for index: int in added:
+		radius = maxf(radius, middle.distance_to(vertices[index]))
+	var placed := middle.move_toward(crown, (larger - 1.0) * radius)
 	for kind in arrays.size():
 		if arrays[kind] == null or kind == Mesh.ARRAY_INDEX:
 			continue
@@ -101,12 +107,18 @@ func _enlarged(arrays: Array, part: PackedInt32Array, larger: float) -> PackedIn
 		for index: int in added:
 			for k in each:
 				var value: Variant = values[index * each + k]
-				values.append(middle + (value - middle) * larger if kind == Mesh.ARRAY_VERTEX else value)
+				values.append(placed + (value - middle) * larger if kind == Mesh.ARRAY_VERTEX else value)
 		arrays[kind] = values
 	var indices := PackedInt32Array()
 	for index in part:
 		indices.append(added[index])
 	return indices
+
+func _bounds(vertices: PackedVector3Array) -> AABB:
+	var bounds := AABB(vertices[0], Vector3.ZERO)
+	for vertex in vertices:
+		bounds = bounds.expand(vertex)
+	return bounds
 
 ## The triangles of each connected part of a surface.
 func _parts(arrays: Array) -> Array:
