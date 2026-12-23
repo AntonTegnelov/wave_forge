@@ -1,6 +1,6 @@
 // The pack of the far levels checks (verify_far_levels.gd, render_far_levels.gd): rolling ground at
 // full detail near the focus and at coarse scales of 4, 8 and 32 further and further from it, each
-// with its surface: high or low ground.
+// with its surface: high or low ground, and trees on the high ground near the focus.
 (
     version: 1,
     stages: [
@@ -11,6 +11,7 @@
         (name: "surface", kind: Rules(rules: [(category: "high", when: [Greater(Input("height"), Constant(15.0))])], otherwise: "low")),
         (name: "far_surface", scale: 4, kind: Rules(rules: [(category: "high", when: [Greater(Input("far"), Constant(15.0))])], otherwise: "low")),
         (name: "farther_surface", scale: 8, kind: Rules(rules: [(category: "high", when: [Greater(Input("farther"), Constant(15.0))])], otherwise: "low")),
+        (name: "trees", kind: Scatter(kind: "tree", height: "height", spacing: 4, when: [Greater(Is("surface", ["high"]), Constant(0.5))])),
         (name: "farthest_surface", scale: 32, kind: Rules(rules: [(category: "high", when: [Greater(Input("farthest"), Constant(15.0))])], otherwise: "low")),
     ],
 )

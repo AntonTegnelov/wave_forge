@@ -53,8 +53,8 @@ use wave_forge::noise::{
 use wave_forge::stages::brushes::{Brush, Canvas, stroke};
 use wave_forge::stages::regions::CurveId;
 use wave_forge::stages::{
-    AmbienceKind, Column, Edit, Edits, Facts, GivenRow, Judgement, MAX_CATEGORIES, Pack, Painting,
-    ParamDef, Point, PointId, Rejection, RowId, RunProgress, Runtime, Save, Site, SiteId,
+    AmbienceKind, Column, Edit, Edits, Facts, Field, GivenRow, Judgement, MAX_CATEGORIES, Pack,
+    Painting, ParamDef, Point, PointId, Rejection, RowId, RunProgress, Runtime, Save, Site, SiteId,
     StageError, StageEvent, StageKind, StageTiming, StageWorker, TableKind, Value,
 };
 use wave_forge::towns::WfcTowns;
@@ -270,6 +270,16 @@ pub struct WaveForgeStages {
     /// `target_radii`; empty for none.
     #[export]
     far_ground_cavity_stage: GString,
+    /// How high the trees stand, in world units, on each category of `far_ground_material_stage`
+    /// and its coarser ones that a forest covers, by its name: beyond the trees `canopy_stage`
+    /// places, the far ground rises by it and takes `ground_material`'s `canopy_colour`, so the
+    /// forest goes on to the horizon. Empty for none.
+    #[export]
+    canopy_heights: Dictionary<StringName, f32>,
+    /// The stage whose trees `canopy_heights` goes on from: the far ground rises over the distances
+    /// they shrink into the ground at, the last quarter of its radius. Needs `canopy_heights`.
+    #[export]
+    canopy_stage: GString,
     /// Coarser field stages the far ground goes on from beyond `far_ground_stage`, finest first,
     /// each a height in cells at a scale that is a whole multiple of the one before it: the further
     /// away, the coarser the ground, so it reaches tens of kilometres. Give each its radius in
@@ -961,6 +971,8 @@ impl INode for WaveForgeStages {
             far_ground_stage: GString::new(),
             far_ground_material_stage: GString::new(),
             far_ground_cavity_stage: GString::new(),
+            canopy_heights: Dictionary::new(),
+            canopy_stage: GString::new(),
             far_ground_coarser_stages: PackedStringArray::new(),
             far_ground_coarser_material_stages: PackedStringArray::new(),
             planet_radius: 0.0,
@@ -1911,6 +1923,10 @@ impl WaveForgeStages {
             }
         }
         self.placements.set_reaches(reaches);
+        let canopy = self.canopy_rises();
+        for level in &mut self.far_levels {
+            level.rise(canopy);
+        }
         self.place_sea(chunk, size);
     }
 
@@ -4003,20 +4019,9 @@ impl WaveForgeStages {
         // A chunk's ground reads the fields and materials of the chunks around it, so it goes with
         // any of them, its grass with it, and is built again when they have all arrived again.
         for reader in gone.iter().copied().flat_map(ground_readers) {
-            if let Some((_, mesh, instance)) = self.grounds.remove(&reader) {
-                rendering.free_rid(instance);
-                rendering.free_rid(mesh);
-            }
-            if let Some((_, mesh, instance)) = self.waters.remove(&reader) {
-                rendering.free_rid(instance);
-                rendering.free_rid(mesh);
-            }
-            self.ground_revisions.remove(&reader);
-            self.chunk_materials.remove(&reader);
-            if let Some(grass) = &mut self.grass {
-                grass.remove(reader);
-            }
+            self.free_ground(reader);
         }
+        self.end_near_ground();
         let Some(worker) = &self.worker else {
             return 0;
         };
@@ -4700,7 +4705,7 @@ impl WaveForgeStages {
         let next = self
             .far_levels
             .get(index + 1)
-            .map(|next| (next.stage.clone(), next.level.scale));
+            .map(|next| (next.stage.clone(), next.material.clone(), next.level.scale));
         let level = &mut self.far_levels[index];
         match event {
             StageEvent::Generated { stage, chunk } => {
@@ -4711,9 +4716,13 @@ impl WaveForgeStages {
                     || (!level.cavity.is_empty() && *stage == level.cavity)
                 {
                     level.due.insert(*chunk);
+                    // Its canopy is read from the categories around it.
+                    if !level.canopy.is_empty() && *stage == level.material {
+                        level.due.extend(ring(*chunk));
+                    }
                 }
-                if let Some((next, scale)) = next
-                    && *stage == next
+                if let Some((next, next_material, scale)) = next
+                    && (*stage == next || (!level.canopy.is_empty() && *stage == next_material))
                 {
                     let split = (scale / level.level.scale) as i32;
                     let under = ring(*chunk).flat_map(|over| {
@@ -4851,6 +4860,29 @@ impl WaveForgeStages {
             )?,
             None => Vec::new(),
         };
+        // How high the canopy stands at each vertex, and where the next level has it there: both
+        // from the triangles of their own level's grid, so they agree where the levels meet.
+        let canopy = if level.canopy.is_empty() {
+            Vec::new()
+        } else {
+            let own = self.canopy_over(&far, scale, level)?;
+            let next = match levels.get(index + 1) {
+                Some(next) => self.canopy_over(&far, scale, next)?,
+                None => own.clone(),
+            };
+            let mut canopy: Vec<[f32; 2]> =
+                own.into_iter().zip(next).map(<[f32; 2]>::from).collect();
+            if index == 0 {
+                // Near ground carries no canopy, and stays drawn for a while behind a player who
+                // walks away, so the canopy comes down to the ground wherever the two meet.
+                for (rise, &position) in canopy.iter_mut().zip(&far.positions) {
+                    if self.touches_near_ground(chunk, scale, columns, position) {
+                        *rise = [0.0; 2];
+                    }
+                }
+            }
+            canopy
+        };
         let categories = categories.map_or_else(Vec::new, |categories| {
             far_ground_categories(&far, categories, scale, cell)
         });
@@ -4874,8 +4906,76 @@ impl WaveForgeStages {
             grid,
             cavity,
             coarser,
+            canopy,
             side,
         })
+    }
+
+    /// Whether a vertex of the far ground of `chunk`, at `position` from its corner, stands on a drawn
+    /// near ground or its edge; `columns` is a lattice chunk's along each side.
+    fn touches_near_ground(
+        &self,
+        chunk: ChunkCoord,
+        scale: u32,
+        columns: u32,
+        position: [f32; 3],
+    ) -> bool {
+        // In columns from the chunk's first, whose centres the ground's vertices stand on. A vertex on
+        // an edge belongs to the chunks on both sides of it.
+        let sides = |along: f32, cell: f32| {
+            let column = along / cell - 0.5;
+            [-0.01, 0.01].map(|aside| ((column + aside) / columns as f32).floor() as i32)
+        };
+        let across = sides(position[0], self.cell_size.x);
+        let down = sides(position[2], self.cell_size.z);
+        let first = [chunk.x, chunk.y].map(|at| at * scale as i32);
+        across.iter().any(|x| {
+            down.iter().any(|y| {
+                let fine = ChunkCoord::new(first[0] + x, first[1] + y, chunk.z);
+                self.grounds.contains_key(&fine)
+            })
+        })
+    }
+
+    /// How high the canopy of `level` stands at each vertex of `far`, a far ground at `scale`, once
+    /// the categories around it have arrived.
+    fn canopy_over(&self, far: &FarGround, scale: u32, level: &FarLayer) -> Option<Vec<f32>> {
+        let worker = self.worker.as_ref()?;
+        let split = (level.level.scale / scale) as i32;
+        let over = ChunkCoord::new(
+            far.chunk.x.div_euclid(split),
+            far.chunk.y.div_euclid(split),
+            0,
+        );
+        let fields: HashMap<ChunkCoord, Field> = ring(over)
+            .map(|chunk| {
+                let categories = worker.categories(&level.material, chunk)?;
+                let values = categories.values.iter();
+                let field = Field {
+                    chunk,
+                    size: categories.size,
+                    values: values.map(|&id| level.canopy[usize::from(id)]).collect(),
+                };
+                Some((chunk, field))
+            })
+            .collect::<Option<_>>()?;
+        let unit = [self.cell_size.x, 1.0, self.cell_size.z];
+        let canopy = far_ground_coarser(
+            far,
+            scale,
+            level.level.scale,
+            |chunk| fields.get(&chunk),
+            unit,
+        )?;
+        Some(canopy.into_iter().map(|[height, ..]| height).collect())
+    }
+
+    /// The distances from the followed position the far ground's canopy starts to rise at and has
+    /// risen at, those the trees of `canopy_stage` shrink over.
+    fn canopy_rises(&self) -> Vector2 {
+        self.placements
+            .shrinks(&self.canopy_stage.to_string())
+            .unwrap_or(Vector2::new(1e9, 2e9))
     }
 
     /// Draws the groups of `levels` that changed. A chunk that takes over from another level's is
@@ -4991,6 +5091,7 @@ impl WaveForgeStages {
         let mut normals = PackedVector3Array::new();
         let mut colours = PackedColorArray::new();
         let mut coarser = PackedFloat32Array::new();
+        let mut canopy = PackedFloat32Array::new();
         let mut indices: Vec<u32> = Vec::new();
         let mut bounds: Option<Aabb> = None;
         // One grid of categories for the group, the members' side by side, sharing their edges.
@@ -5023,6 +5124,7 @@ impl WaveForgeStages {
             for &colour in &built.colours {
                 colours.push(colour);
             }
+            canopy.extend(built.canopy.iter().copied().flatten());
             indices.extend(built.far.indices.iter().map(|&index| index + base));
             if several {
                 let ends = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| {
@@ -5043,6 +5145,9 @@ impl WaveForgeStages {
                     }
                     if let Some(&[y, nx, ny, nz]) = built.coarser.get(top) {
                         coarser.extend([y - skirt_depth, nx, ny, nz]);
+                    }
+                    if let Some(&heights) = built.canopy.get(top) {
+                        canopy.extend(heights);
                     }
                 }
             }
@@ -5100,8 +5205,9 @@ impl WaveForgeStages {
                         )
                         .to_variant(),
                     );
-                    copy.set_shader_parameter("wave_forge_focus", &self.followed_at.to_variant());
                 }
+                copy.set_shader_parameter("wave_forge_focus", &self.followed_at.to_variant());
+                copy.set_shader_parameter("wave_forge_canopy", &self.canopy_rises().to_variant());
                 if !level.cavity.is_empty() {
                     copy.set_shader_parameter(
                         "wave_forge_channels",
@@ -5124,7 +5230,11 @@ impl WaveForgeStages {
         if moves {
             arrays.set(ArrayType::CUSTOM0.ord() as usize, &coarser.to_variant());
         }
-        add_far_surface(rid, &mut arrays, &indices, moves);
+        let rises = canopy.len() == 2 * vertices.len();
+        if rises {
+            arrays.set(ArrayType::CUSTOM1.ord() as usize, &canopy.to_variant());
+        }
+        add_far_surface(rid, &mut arrays, &indices, moves, rises);
         let material = match (&copy, &self.ground_material, coloured) {
             (Some(copy), _, _) => Some(copy.get_rid()),
             (None, Some(material), _) => Some(material.get_rid()),
@@ -5142,7 +5252,8 @@ impl WaveForgeStages {
         if let (true, Some(bounds)) = (moves, bounds) {
             rendering.instance_set_custom_aabb(instance, bounds);
         }
-        rendering.instance_set_extra_visibility_margin(instance, self.drop_at(self.drawn_reach()));
+        let margin = self.drop_at(self.drawn_reach()) + level.tallest();
+        rendering.instance_set_extra_visibility_margin(instance, margin);
         Gi::Static.apply(instance);
         level.grounds.insert(
             group,
@@ -6049,6 +6160,7 @@ impl WaveForgeStages {
             }
         }
         self.far_level_problems(pack, &mut problems);
+        self.canopy_problems(pack, &mut problems);
         if self.planet_radius > 0.0
             && ((!self.ground_stage.is_empty() && self.ground_material_stage.is_empty())
                 || (!self.far_ground_stage.is_empty() && self.far_ground_material_stage.is_empty()))
@@ -6212,10 +6324,7 @@ impl WaveForgeStages {
     /// The far ground's levels, with nothing built.
     fn far_layers(&self, pack: &Pack) -> Result<Vec<FarLayer>, String> {
         let levels = self.far_reaches(pack)?;
-        // Ground built near the player stays drawn as long as its field is there.
-        let kept = self.target_radii.get(&StringName::from(&self.ground_stage));
-        let near = kept.unwrap_or(0).max(self.view_radius).max(0);
-        let morphs = far_morphs(near as u32, &levels);
+        let morphs = far_morphs(self.near_reach() as u32, &levels);
         self.far_stages()
             .into_iter()
             .zip(levels)
@@ -6229,8 +6338,22 @@ impl WaveForgeStages {
                 } else {
                     None
                 };
+                let categories = pack.kind(&material).map(StageKind::categories);
+                let canopy = if self.canopy_heights.is_empty() {
+                    Vec::new()
+                } else {
+                    categories
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|&category| {
+                            let height = self.canopy_heights.get(&StringName::from(category));
+                            height.unwrap_or(0.0)
+                        })
+                        .collect()
+                };
                 Ok(FarLayer {
                     stage,
+                    canopy,
                     material,
                     cavity,
                     level,
@@ -6246,6 +6369,51 @@ impl WaveForgeStages {
                 })
             })
             .collect()
+    }
+
+    /// How far from the followed chunk near ground is drawn beside a far ground, in chunks.
+    fn near_reach(&self) -> i32 {
+        let kept = self.target_radii.get(&StringName::from(&self.ground_stage));
+        kept.unwrap_or(0).max(self.view_radius).max(0)
+    }
+
+    /// Frees the near ground past [`Self::near_reach`] where the far ground can take its place. A
+    /// stage that reaches further than the ground, trees say, holds the fields under it that far, so
+    /// the ground would stay behind a walking player, bare where the trees have ended.
+    fn end_near_ground(&mut self) {
+        let (Some(focus), Some(finest)) = (self.followed, self.far_levels.first()) else {
+            return;
+        };
+        let (reach, scale) = (self.near_reach() as u32, finest.level.scale as i32);
+        let past: Vec<ChunkCoord> = self
+            .grounds
+            .keys()
+            .copied()
+            .filter(|chunk| {
+                let under =
+                    ChunkCoord::new(chunk.x.div_euclid(scale), chunk.y.div_euclid(scale), 0);
+                lattice_distance(focus, *chunk, 1) > reach && finest.built.contains_key(&under)
+            })
+            .collect();
+        for chunk in past {
+            self.free_ground(chunk);
+        }
+    }
+
+    /// Frees the ground of `chunk`, and the water and grass on it.
+    fn free_ground(&mut self, chunk: ChunkCoord) {
+        let mut rendering = RenderingServer::singleton();
+        let ground = self.grounds.remove(&chunk).map(|(_, mesh, at)| (mesh, at));
+        let water = self.waters.remove(&chunk).map(|(_, mesh, at)| (mesh, at));
+        for (mesh, instance) in ground.into_iter().chain(water) {
+            rendering.free_rid(instance);
+            rendering.free_rid(mesh);
+        }
+        self.ground_revisions.remove(&chunk);
+        self.chunk_materials.remove(&chunk);
+        if let Some(grass) = &mut self.grass {
+            grass.remove(chunk);
+        }
     }
 
     /// What the shaders drop the ground by, times the square of its distance from the camera.
@@ -6277,6 +6445,40 @@ impl WaveForgeStages {
             .max()
             .unwrap_or(0)
             .max(self.view_radius)
+    }
+
+    /// Adds to `problems` what keeps the far ground from rising into a forest's canopy.
+    fn canopy_problems(&self, pack: &Pack, problems: &mut Vec<String>) {
+        if self.canopy_heights.is_empty() {
+            return;
+        }
+        if self.ground_material_stage.is_empty() || self.far_ground_material_stage.is_empty() {
+            problems.push(
+                "canopy_heights needs ground_material_stage and far_ground_material_stage, whose material raises the canopy"
+                    .to_owned(),
+            );
+        }
+        let trees = self.canopy_stage.to_string();
+        if !matches!(pack.kind(&trees), Some(StageKind::Scatter { .. }))
+            || !self.targets.as_slice().contains(&self.canopy_stage)
+        {
+            problems.push(format!(
+                "canopy_heights needs canopy_stage to be a Scatter stage among the targets, whose trees it goes on from, not {trees:?}"
+            ));
+        }
+        let named: BTreeSet<&str> = std::iter::once(&self.far_ground_material_stage)
+            .chain(self.far_ground_coarser_material_stages.as_slice())
+            .filter_map(|stage| pack.kind(&stage.to_string()))
+            .flat_map(StageKind::categories)
+            .collect();
+        for (category, _) in self.canopy_heights.iter_shared() {
+            if !named.contains(category.to_string().as_str()) {
+                problems.push(format!(
+                    "canopy_heights names {:?}, which is no category of far_ground_material_stage",
+                    category.to_string()
+                ));
+            }
+        }
     }
 
     /// Adds to `problems` what keeps the far ground's coarser levels from being drawn.
@@ -6657,6 +6859,7 @@ struct StartedWith {
     cell_size: Vector3,
     stages: [GString; 8],
     coarser: [PackedStringArray; 2],
+    canopy: (Dictionary<StringName, f32>, GString),
 }
 
 impl StartedWith {
@@ -6678,6 +6881,11 @@ impl StartedWith {
                 node.far_ground_coarser_stages.clone(),
                 node.far_ground_coarser_material_stages.clone(),
             ],
+            // A copy, since the node's own changes in place.
+            canopy: (
+                node.canopy_heights.duplicate_shallow(),
+                node.canopy_stage.clone(),
+            ),
         }
     }
 }
@@ -7218,6 +7426,9 @@ struct FarBuilt {
     cavity: Vec<f32>,
     /// The height and normal the next level has at each vertex, empty for the last level.
     coarser: Vec<[f32; 4]>,
+    /// How high the canopy stands at each vertex, and where the next level has it there; empty
+    /// without `canopy_heights`.
+    canopy: Vec<[f32; 2]>,
     side: u32,
 }
 
@@ -7233,6 +7444,9 @@ struct FarLayer {
     morph: Option<[f32; 2]>,
     /// The colour of each category of `material`, by index, from `ground_palette`.
     colours: Vec<Color>,
+    /// How high the canopy stands on each category of `material`, by index; empty without
+    /// `canopy_heights`.
+    canopy: Vec<f32>,
     /// The categories' palette, ramps and reliefs, with a ground material stage.
     look: Option<FarLook>,
     /// Chunks whose far ground may have to be built again: a field around them arrived, or near
@@ -7254,9 +7468,26 @@ struct FarLayer {
 }
 
 impl FarLayer {
-    /// Moves its vertices onto the next level by their distance from `position`.
+    /// How high the tallest canopy of its categories stands.
+    fn tallest(&self) -> f32 {
+        self.canopy.iter().copied().fold(0.0, f32::max)
+    }
+
+    /// Has its canopy rise over `distances` from the followed position.
+    fn rise(&mut self, distances: Vector2) {
+        for material in self
+            .grounds
+            .values_mut()
+            .filter_map(|drawn| drawn.material.as_mut())
+        {
+            material.set_shader_parameter("wave_forge_canopy", &distances.to_variant());
+        }
+    }
+
+    /// Moves its vertices onto the next level, and its canopy up, by their distance from
+    /// `position`.
     fn follow(&mut self, position: Vector2) {
-        if self.morph.is_none() {
+        if self.morph.is_none() && self.canopy.is_empty() {
             return;
         }
         for drawn in self.grounds.values_mut() {

@@ -76,6 +76,12 @@ uniform vec2 wave_forge_focus = vec2(0.0);
 // move onto the next, coarser level, whose height and normal there CUSTOM0 holds. A ground shader of
 // a game's own needs this for a far ground of several levels, or cracks show where they meet.
 uniform vec2 wave_forge_morph = vec2(1e9, 2e9);
+// Between which distances from `wave_forge_focus` a forest's canopy rises from a far ground, by the
+// height CUSTOM1 holds, its second where the next level has it. The trees shrink into the ground over
+// the same distances.
+uniform vec2 wave_forge_canopy = vec2(1e9, 2e9);
+// The colour of the canopy: the reference trees' leaves as they look from afar, gaps and all.
+uniform vec3 canopy_colour : source_color = vec3(0.17, 0.29, 0.12);
 // How far the ground drops below a flat world, times the square of the distance from the camera: one
 // over twice the planet's radius, 0 for a flat world.
 uniform float wave_forge_curvature = 0.0;
@@ -104,6 +110,8 @@ uniform float detail : hint_range(0.0, 1.0) = 1.0;
 // gullies a world unit of the ground plane holds.
 const vec2 GULLY_SLOPE = vec2(0.08, 0.2);
 const float GULLY_SCALE = 0.7;
+// How far apart the crowns of a canopy stand, in world units.
+const float CROWN = 4.0;
 // How far a micro-height of full depth leans the normal, per unit of its slope in feature widths.
 const float RELIEF_BUMP = 0.25;
 // How wide a crack is, in feature widths, and how far its sides lean the normal against a plate's.
@@ -113,6 +121,8 @@ const float CRACK_DEPTH = 0.15;
 varying vec2 column;
 varying vec3 world;
 varying vec3 world_normal;
+// How much of the ground the canopy hides.
+varying float canopy;
 
 void vertex() {
 	vec2 from_followed = abs((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - wave_forge_focus) / wave_forge_span;
@@ -120,6 +130,14 @@ void vertex() {
 	if (moved > 0.0) {
 		VERTEX.y = mix(VERTEX.y, CUSTOM0.x, moved);
 		NORMAL = normalize(mix(NORMAL, CUSTOM0.yzw, moved));
+	}
+	float risen = smoothstep(wave_forge_canopy.x, wave_forge_canopy.y, distance((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz, wave_forge_focus));
+	canopy = 0.0;
+	if (risen > 0.0) {
+		float stands = mix(CUSTOM1.x, CUSTOM1.y, moved);
+		VERTEX.y += stands * risen;
+		// Low crowns hide the ground as well as tall ones.
+		canopy = min(stands, 1.0) * risen;
 	}
 	column = VERTEX.xz / wave_forge_cell - wave_forge_first;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -460,6 +478,13 @@ void fragment() {
 		vec2 lean = -sign(side) * 2.0 * gully.yz * GULLY_SCALE;
 		albedo *= 1.0 - 0.3 * cut * smoothstep(0.6, 1.0, groove);
 		normal = normalize(normal - vec3(lean.x, 0.0, lean.y) * 0.3 * cut);
+	}
+	// Crowns a few metres wide, light on top and dark between, until a pixel holds several.
+	if (canopy > 0.0) {
+		vec3 crown = value_with_slope(ground / CROWN);
+		float seen = 1.0 - smoothstep(0.25, 1.0, length(fwidth(ground)) / CROWN);
+		albedo = mix(albedo, canopy_colour * mix(1.0, 0.7 + 0.6 * crown.x, seen), canopy);
+		normal = normalize(mix(normal, normalize(surface - vec3(crown.y, 0.0, crown.z) * 0.4 * seen), canopy));
 	}
 	albedo *= mix(1.0, 0.8 + 0.4 * fbm(ground / 48.0), macro_variation);
 	vec2 from_focus = abs(world.xz - wave_forge_focus) / wave_forge_span;

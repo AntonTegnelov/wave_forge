@@ -187,12 +187,8 @@ Each task is one pull request unless it lists steps. Issues carry the details an
    and a range they wear measures like Sarek (measurements.md, L69); the mountains preset uses them.
    Left: walls of more than one steepness, which is what still tells the range from a real one by
    eye.
-2. A far form for scattered things ([#536], whose plan is in its comments): trees that reach a few
-   hundred metres and shrink into the ground at the end of it, then the forest beyond on the far
-   ground, as a canopy's height and colour, then both in the presets with woods.
-3. Sampling a height that reads a blurred coarse field takes 1.3 ms a point on the mountains
+2. Sampling a height that reads a blurred coarse field takes 1.3 ms a point on the mountains
    ([#545]).
 
 [#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
 [#545]: https://github.com/AntonTegnelov/wave_forge/issues/545
-[#536]: https://github.com/AntonTegnelov/wave_forge/issues/536

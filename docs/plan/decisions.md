@@ -170,4 +170,27 @@ colours or a material of a game's own they would crack where they meet. They tak
 the shading a Horizon stage gives the first level ends with it; the coarser levels get one when a view
 shows it missing.
 
+## 2026-12-22: forests that reach the horizon (#536)
+
+**Problem.** Trees stand only within their stage's radius, a forest of a tree every 4 m has 62,500 a
+square kilometre, and a view reaches 50 km. Beyond the radius a forest was bare ground.
+
+**Choice: A,** trees with levels of detail out to a few hundred metres, drawn per block of chunks and
+shrinking into the ground at the end of their reach, and from there the far ground itself risen by a
+canopy's height on the categories a forest covers. The far ground's categories already say where the
+woods are, at every level, so a pack needs no new stage and a game gives one height per category.
+
+**Not taken.** B, impostors out to a few kilometres: they keep single trees recognisable between
+200 m and 2 km, but need an atlas baked per kind, light that matches the mesh's, and still hundreds of
+thousands of quads at 2 km. They can go between the two forms if a view shows the step from trees to
+canopy too plainly. C, each kind's density as a coarse field, as the issue proposes: woods that thin
+gradually would show it, but each pack would need its density written again at every coarse scale. D,
+the canopy's height in the pack's far height: no code, but the far ground would stand above the near
+ground where they meet, and everything else that reads the far height would read treetops. E, crossed
+fades by dithering instead of shrinking: both forms are drawn while they fade, and the
+Compatibility renderer shows the dither's pattern.
+
+Only the hills and mountains presets have woods as a category. The islands' and the archipelago's
+trees stand scattered, so they get no canopy.
+
 [#536]: https://github.com/AntonTegnelov/wave_forge/issues/536

@@ -25,19 +25,27 @@ pub(crate) fn add_levelled_surface(
 }
 
 /// Adds to mesh `rid` a surface of `arrays`, whose triangles are `indices`, wound as
-/// [`add_levelled_surface`]'s; with `moves`, its first custom channel holds four floats a vertex.
-pub(crate) fn add_far_surface(rid: Rid, arrays: &mut VarArray, indices: &[u32], moves: bool) {
+/// [`add_levelled_surface`]'s; with `moves`, its first custom channel holds four floats a vertex,
+/// and with `rises`, its second two.
+pub(crate) fn add_far_surface(
+    rid: Rid,
+    arrays: &mut VarArray,
+    indices: &[u32],
+    moves: bool,
+    rises: bool,
+) {
     arrays.set(
         ArrayType::INDEX.ord() as usize,
         &godot_triangles(indices).to_variant(),
     );
-    let format = if moves {
-        ArrayFormat::from_ord(
-            (ArrayCustomFormat::RGBA_FLOAT.ord() as u64) << ArrayFormat::CUSTOM_BASE.ord(),
-        )
-    } else {
-        ArrayFormat::from_ord(0)
-    };
+    let mut format = 0;
+    if moves {
+        format |= (ArrayCustomFormat::RGBA_FLOAT.ord() as u64) << ArrayFormat::CUSTOM0_SHIFT.ord();
+    }
+    if rises {
+        format |= (ArrayCustomFormat::RG_FLOAT.ord() as u64) << ArrayFormat::CUSTOM1_SHIFT.ord();
+    }
+    let format = ArrayFormat::from_ord(format);
     RenderingServer::singleton()
         .mesh_add_surface_from_arrays_ex(rid, PrimitiveType::TRIANGLES, &*arrays)
         .compress_format(format)

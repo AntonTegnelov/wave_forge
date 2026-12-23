@@ -262,6 +262,13 @@ impl Placements {
         }
     }
 
+    /// The distances the plants of `stage` start to shrink at and are gone at; none before a request
+    /// that generates it.
+    pub(crate) fn shrinks(&self, stage: &str) -> Option<Vector2> {
+        let reach = self.reaches.get(stage)?;
+        Some(shrinks(*reach, self.chunk_width))
+    }
+
     /// Has plants shrink with their distance from `position` on the ground plane.
     pub(crate) fn follow(&mut self, position: Vector2) {
         self.followed = position;

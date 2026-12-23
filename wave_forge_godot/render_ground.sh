@@ -26,6 +26,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script render_far.gd
 "${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script render_far.gd -- far4
 "${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script render_far_levels.gd
+"${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script render_far_levels.gd -- forest
 "${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script render_curvature.gd
 "${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script render_water.gd
 "${GODOT:-godot}" --rendering-driver opengl3 --path "$here/godot" --script render_water.gd -- look
