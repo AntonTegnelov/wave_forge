@@ -22,6 +22,7 @@ start_on_ready = true
 preview_in_editor = true
 view_radius = 3
 target_radii = Dictionary[StringName, int]({
+&"trees": 20,
 &"far_height": 133,
 &"far_surface": 133,
 &"far_occlusion": 133
@@ -30,6 +31,10 @@ ground_stage = "height"
 far_ground_stage = "far_height"
 far_ground_material_stage = "far_surface"
 far_ground_cavity_stage = "far_occlusion"
+canopy_heights = Dictionary[StringName, float]({
+&"forest_floor": 5.0
+})
+canopy_stage = "trees"
 ground_cover_stage = "cover"
 ground_cavity_stage = "hollow"
 ground_material_stage = "surface"
