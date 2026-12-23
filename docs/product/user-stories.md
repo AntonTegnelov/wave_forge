@@ -753,8 +753,8 @@ preset draws too (`measure_preview.gd`, E79). The far ground is a known cost out
 which are for the 3 by 3 preview: a changed `land` drops 5 413 chunks out to about 1 km, which
 alone take 1.3 to 1.7 s to generate again on the Proxmox container's CPU, and their far ground is
 then built within 1 ms of Godot's thread a frame, about 0.9 s more there, 2.2 to 2.4 s in all
-(E82). Drawn there by its GTX 1080 while other containers load the host, the 3 by 3 preview shows a
-change in 342 to 360 ms (E88). That budget stays because the same code builds far ground during play, inside the node's
+(E82). Drawn there by its GTX 1080 while other containers load the host, the 3 by 3 preview shows
+a changed `land` or `roughness` in 342 to 360 ms at the median and 525 at most (E88). That budget stays because the same code builds far ground during play, inside the node's
 2 ms frame bar (P1). The reference desktop's figures are the desktop script's `preset` part.
 
 ## M: maximal worlds

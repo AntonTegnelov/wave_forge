@@ -1,7 +1,7 @@
 //! The plugin on a real device, shared the way Bevy shares it.
 //!
 //! ```text
-//! cargo test -p wave_forge_bevy --release --test shared_device -- --ignored --nocapture
+//! cargo test -p wave_forge_bevy --release --test shared_device -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `#[ignore]`d: it needs a compute device. The device here is created the way `bevy_render` creates
