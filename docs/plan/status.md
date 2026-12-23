@@ -181,4 +181,6 @@ Each is a gap between the code and the design or the stories, with where it is t
   Apache-2.0, Zlib or Unlicense except godot-rust (0.5.6), which is MPL-2.0: compatible, but a
   distributed extension binary has to say where the MPL-covered source can be obtained, which the
   addon's `LICENSE_godot-rust.txt` does. The addon also carries its CC0 assets' licences
-  (`ground_textures/LICENSE_ambientCG.txt`, `nature/LICENSE_Quaternius.txt`).
+  (`ground_textures/LICENSE_ambientCG.txt`, `nature/LICENSE_Quaternius.txt`). The Bevy sound
+  example alone uses `bevy_seedling`, which brings the MPL-2.0 crate `triple_buffer`; the plugin does
+  not depend on either.

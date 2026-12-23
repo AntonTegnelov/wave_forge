@@ -213,4 +213,20 @@ rock in layers with dips and faults: benches and scarps, but it needs a volume o
 does; it waits for a pack that needs it. D, larger regions with several massifs each: the grid grows
 coarser rather than going away, and a region's cost grows with its area.
 
+## 2026-12-23: the Bevy example's audio crate (#195)
+
+**Problem.** The sound and names example could not reverb a room: `bevy_kira_audio` had no effects or
+buses when it was written, and `bevy_seedling`, the owner's choice of 2026-10-03, had no release for
+Bevy 0.20. Both have changed.
+
+**Choice: A,** `bevy_seedling` 0.9.0, as the owner chose. A room's sounds play into a bus of their
+own, one reverb listens to that bus, and a wall muffles a sound with a low-pass filter. Its mix can be
+rendered without a device, so the example's tests listen to it. It has three faults the example works
+around ([bevy.md](../reference/bevy.md#sound-and-names)); they are not reported upstream, which is the
+owner's to decide while the project is unannounced.
+
+**Not taken.** B, `bevy_kira_audio` 0.27.1, whose channels can now play through a reverb: no crate to
+change, but it has no low-pass filter per sound, so a wall could only shorten a sound's reach, and a
+channel's effects are fixed when it is made.
+
 [#536]: https://github.com/AntonTegnelov/wave_forge/issues/536
