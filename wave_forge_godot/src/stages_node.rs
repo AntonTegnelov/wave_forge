@@ -4019,20 +4019,9 @@ impl WaveForgeStages {
         // A chunk's ground reads the fields and materials of the chunks around it, so it goes with
         // any of them, its grass with it, and is built again when they have all arrived again.
         for reader in gone.iter().copied().flat_map(ground_readers) {
-            if let Some((_, mesh, instance)) = self.grounds.remove(&reader) {
-                rendering.free_rid(instance);
-                rendering.free_rid(mesh);
-            }
-            if let Some((_, mesh, instance)) = self.waters.remove(&reader) {
-                rendering.free_rid(instance);
-                rendering.free_rid(mesh);
-            }
-            self.ground_revisions.remove(&reader);
-            self.chunk_materials.remove(&reader);
-            if let Some(grass) = &mut self.grass {
-                grass.remove(reader);
-            }
+            self.free_ground(reader);
         }
+        self.end_near_ground();
         let Some(worker) = &self.worker else {
             return 0;
         };
@@ -4727,8 +4716,8 @@ impl WaveForgeStages {
                     || (!level.cavity.is_empty() && *stage == level.cavity)
                 {
                     level.due.insert(*chunk);
-                    // Its canopy is read around it, as its heights are.
-                    if !level.canopy.is_empty() {
+                    // Its canopy is read from the categories around it.
+                    if !level.canopy.is_empty() && *stage == level.material {
                         level.due.extend(ring(*chunk));
                     }
                 }
@@ -5219,7 +5208,6 @@ impl WaveForgeStages {
                 }
                 copy.set_shader_parameter("wave_forge_focus", &self.followed_at.to_variant());
                 copy.set_shader_parameter("wave_forge_canopy", &self.canopy_rises().to_variant());
-                copy.set_shader_parameter("wave_forge_tallest", &level.tallest().to_variant());
                 if !level.cavity.is_empty() {
                     copy.set_shader_parameter(
                         "wave_forge_channels",
@@ -6336,10 +6324,7 @@ impl WaveForgeStages {
     /// The far ground's levels, with nothing built.
     fn far_layers(&self, pack: &Pack) -> Result<Vec<FarLayer>, String> {
         let levels = self.far_reaches(pack)?;
-        // Ground built near the player stays drawn as long as its field is there.
-        let kept = self.target_radii.get(&StringName::from(&self.ground_stage));
-        let near = kept.unwrap_or(0).max(self.view_radius).max(0);
-        let morphs = far_morphs(near as u32, &levels);
+        let morphs = far_morphs(self.near_reach() as u32, &levels);
         self.far_stages()
             .into_iter()
             .zip(levels)
@@ -6384,6 +6369,51 @@ impl WaveForgeStages {
                 })
             })
             .collect()
+    }
+
+    /// How far from the followed chunk near ground is drawn beside a far ground, in chunks.
+    fn near_reach(&self) -> i32 {
+        let kept = self.target_radii.get(&StringName::from(&self.ground_stage));
+        kept.unwrap_or(0).max(self.view_radius).max(0)
+    }
+
+    /// Frees the near ground past [`Self::near_reach`] where the far ground can take its place. A
+    /// stage that reaches further than the ground, trees say, holds the fields under it that far, so
+    /// the ground would stay behind a walking player, bare where the trees have ended.
+    fn end_near_ground(&mut self) {
+        let (Some(focus), Some(finest)) = (self.followed, self.far_levels.first()) else {
+            return;
+        };
+        let (reach, scale) = (self.near_reach() as u32, finest.level.scale as i32);
+        let past: Vec<ChunkCoord> = self
+            .grounds
+            .keys()
+            .copied()
+            .filter(|chunk| {
+                let under =
+                    ChunkCoord::new(chunk.x.div_euclid(scale), chunk.y.div_euclid(scale), 0);
+                lattice_distance(focus, *chunk, 1) > reach && finest.built.contains_key(&under)
+            })
+            .collect();
+        for chunk in past {
+            self.free_ground(chunk);
+        }
+    }
+
+    /// Frees the ground of `chunk`, and the water and grass on it.
+    fn free_ground(&mut self, chunk: ChunkCoord) {
+        let mut rendering = RenderingServer::singleton();
+        let ground = self.grounds.remove(&chunk).map(|(_, mesh, at)| (mesh, at));
+        let water = self.waters.remove(&chunk).map(|(_, mesh, at)| (mesh, at));
+        for (mesh, instance) in ground.into_iter().chain(water) {
+            rendering.free_rid(instance);
+            rendering.free_rid(mesh);
+        }
+        self.ground_revisions.remove(&chunk);
+        self.chunk_materials.remove(&chunk);
+        if let Some(grass) = &mut self.grass {
+            grass.remove(chunk);
+        }
     }
 
     /// What the shaders drop the ground by, times the square of its distance from the camera.
@@ -6829,6 +6859,7 @@ struct StartedWith {
     cell_size: Vector3,
     stages: [GString; 8],
     coarser: [PackedStringArray; 2],
+    canopy: (Dictionary<StringName, f32>, GString),
 }
 
 impl StartedWith {
@@ -6850,6 +6881,11 @@ impl StartedWith {
                 node.far_ground_coarser_stages.clone(),
                 node.far_ground_coarser_material_stages.clone(),
             ],
+            // A copy, since the node's own changes in place.
+            canopy: (
+                node.canopy_heights.duplicate_shallow(),
+                node.canopy_stage.clone(),
+            ),
         }
     }
 }

@@ -790,7 +790,7 @@ The canopy comes down to the ground along the edge of near ground, which carries
 an outline, without single trees or a shadow on the ground beside it, so give the trees a reach at
 which a tree is small on the screen: the hills and mountains presets use 20 chunks, 160 m. A ground
 shader of a game's own reads the height from `CUSTOM1`, its own level's and the next one's, and the
-uniforms `wave_forge_canopy`, `wave_forge_tallest` and `wave_forge_focus`.
+uniforms `wave_forge_canopy` and `wave_forge_focus`.
 
 **Pooling.** A scene whose root script defines `_wave_forge_reset()` is pooled. When its chunk is
 dropped or crosses the promotion radius, each of its nodes is reset by that method, while still in

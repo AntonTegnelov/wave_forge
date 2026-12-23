@@ -34,7 +34,7 @@ var forest := "forest" in OS.get_cmdline_user_args()
 func _initialize() -> void:
 	world = Levels.world()
 	if forest:
-		Levels.grow_forest(world)
+		Levels.grow_forest(world, Levels.RADIUS)
 		var material := ShaderMaterial.new()
 		material.shader = load("res://addons/wave_forge/shaders/ground.gdshader")
 		material.set_shader_parameter("canopy_colour", Color.BLUE)

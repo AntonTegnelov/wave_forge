@@ -77,10 +77,9 @@ uniform vec2 wave_forge_focus = vec2(0.0);
 // a game's own needs this for a far ground of several levels, or cracks show where they meet.
 uniform vec2 wave_forge_morph = vec2(1e9, 2e9);
 // Between which distances from `wave_forge_focus` a forest's canopy rises from a far ground, by the
-// height CUSTOM1 holds, its second where the next level has it, and how high the tallest stands. The
-// trees shrink into the ground over the same distances.
+// height CUSTOM1 holds, its second where the next level has it. The trees shrink into the ground over
+// the same distances.
 uniform vec2 wave_forge_canopy = vec2(1e9, 2e9);
-uniform float wave_forge_tallest = 0.0;
 // The colour of the canopy: the reference trees' leaves as they look from afar, gaps and all.
 uniform vec3 canopy_colour : source_color = vec3(0.17, 0.29, 0.12);
 // How far the ground drops below a flat world, times the square of the distance from the camera: one
@@ -132,12 +131,13 @@ void vertex() {
 		VERTEX.y = mix(VERTEX.y, CUSTOM0.x, moved);
 		NORMAL = normalize(mix(NORMAL, CUSTOM0.yzw, moved));
 	}
+	float risen = smoothstep(wave_forge_canopy.x, wave_forge_canopy.y, distance((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz, wave_forge_focus));
 	canopy = 0.0;
-	if (wave_forge_tallest > 0.0) {
-		float risen = smoothstep(wave_forge_canopy.x, wave_forge_canopy.y, distance((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz, wave_forge_focus));
-		float stands = mix(CUSTOM1.x, CUSTOM1.y, moved) * risen;
-		VERTEX.y += stands;
-		canopy = stands / wave_forge_tallest;
+	if (risen > 0.0) {
+		float stands = mix(CUSTOM1.x, CUSTOM1.y, moved);
+		VERTEX.y += stands * risen;
+		// Low crowns hide the ground as well as tall ones.
+		canopy = min(stands, 1.0) * risen;
 	}
 	column = VERTEX.xz / wave_forge_cell - wave_forge_first;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -481,12 +481,10 @@ void fragment() {
 	}
 	// Crowns a few metres wide, light on top and dark between, until a pixel holds several.
 	if (canopy > 0.0) {
-		// Seen from beyond the trees, low crowns hide the ground as well as tall ones.
-		float hidden = smoothstep(0.05, 0.4, canopy);
 		vec3 crown = value_with_slope(ground / CROWN);
 		float seen = 1.0 - smoothstep(0.25, 1.0, length(fwidth(ground)) / CROWN);
-		albedo = mix(albedo, canopy_colour * mix(1.0, 0.7 + 0.6 * crown.x, seen), hidden);
-		normal = normalize(mix(normal, normalize(surface - vec3(crown.y, 0.0, crown.z) * 0.4 * seen), hidden));
+		albedo = mix(albedo, canopy_colour * mix(1.0, 0.7 + 0.6 * crown.x, seen), canopy);
+		normal = normalize(mix(normal, normalize(surface - vec3(crown.y, 0.0, crown.z) * 0.4 * seen), canopy));
 	}
 	albedo *= mix(1.0, 0.8 + 0.4 * fbm(ground / 48.0), macro_variation);
 	vec2 from_focus = abs(world.xz - wave_forge_focus) / wave_forge_span;

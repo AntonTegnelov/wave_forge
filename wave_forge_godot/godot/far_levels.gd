@@ -40,11 +40,14 @@ static func settled(node: Node, focus: Vector2i) -> bool:
 	return wrong_cover(node, focus).is_empty()
 
 ## Why the lattice chunks around `focus` are not each under exactly one chunk of near ground or of one
-## level, sampled out to the last level's reach; empty if they are.
+## level, sampled out to the last level's reach, or near ground reaches past its radius; empty if
+## neither.
 static func wrong_cover(node: Node, focus: Vector2i) -> String:
 	var near := {}
 	for chunk: Vector3i in node.ground_chunks():
 		near[Vector2i(chunk.x, chunk.y)] = true
+		if maxi(absi(chunk.x - focus.x), absi(chunk.y - focus.y)) > RADIUS:
+			return "near ground is drawn at %s, beyond its radius" % chunk
 	var levels: Array[Dictionary] = []
 	for level in SCALES.size():
 		var drawn := {}
@@ -68,10 +71,13 @@ static func wrong_cover(node: Node, focus: Vector2i) -> String:
 				return "the chunk %s, within the first level's reach, is under level %d" % [at, over[0]]
 	return ""
 
-## Has `node` grow trees on the high ground near the followed position, and their canopy, 12 m high,
-## on the far ground from where they end, 24 m out. The trees have no scene, so they are not drawn.
-static func grow_forest(node: Node) -> void:
+## Has `node` grow trees on the high ground out to `radius` chunks, and their canopy, 12 m high, on the
+## far ground from where they end. The trees have no scene, so they are not drawn.
+static func grow_forest(node: Node, radius: int) -> void:
 	node.targets += PackedStringArray(["trees"])
+	var radii: Dictionary[StringName, int] = node.target_radii
+	radii[&"trees"] = radius
+	node.target_radii = radii
 	var heights: Dictionary[StringName, float] = {&"high": 12.0}
 	node.canopy_heights = heights
 	node.canopy_stage = "trees"

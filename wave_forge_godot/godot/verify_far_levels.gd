@@ -43,11 +43,13 @@ func _initialize() -> void:
 		["canopy_heights", {"meadow": 3.0}, "canopy_heights names \"meadow\""],
 	]:
 		var wood: Node = Levels.world()
-		Levels.grow_forest(wood)
+		Levels.grow_forest(wood, Levels.RADIUS)
 		wood.set(case[0], case[1] if case[1] is String else Dictionary(case[1], TYPE_STRING_NAME, &"", null, TYPE_FLOAT, &"", null))
 		if not _refuses(wood, case[2]):
 			return
 	world = Levels.world()
+	# The trees hold the heights under them, so near ground has to end by its own radius.
+	Levels.grow_forest(world, 3 * Levels.RADIUS)
 	root.add_child(world)
 	if not world.start():
 		_fail("the stages did not start")
