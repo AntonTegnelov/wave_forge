@@ -48,9 +48,6 @@ const WALL_CUTOFF_HZ: f32 = 400.0;
 /// The cutoff at which `SpatialBasicNode` takes nothing away, in hertz.
 const OPEN_CUTOFF_HZ: f32 = 20_480.0;
 
-/// The rate the example's sounds are made at, in samples a second.
-const SAMPLE_RATE: NonZeroU32 = NonZeroU32::new(48_000).unwrap();
-
 /// The key of the hum the example gives a room.
 const ROOM_HUM: &str = "room_hum";
 
@@ -150,19 +147,24 @@ struct Report {
     names: Vec<String>,
 }
 
-/// A quiet tone at `hz` of `seconds`, so the example needs no sound files.
-fn tone(hz: f32, seconds: f32) -> AudioSample {
-    let rate = SAMPLE_RATE.get() as f32;
-    let samples = (0..(rate * seconds) as u32)
-        .map(|index| (index as f32 / rate * hz * std::f32::consts::TAU).sin() * 0.2)
+/// A quiet tone at `hz` of `seconds`, so the example needs no sound files. It is made at the output's
+/// sample rate, since only loaded files are resampled to it.
+fn tone(rate: NonZeroU32, hz: f32, seconds: f32) -> AudioSample {
+    let frames = rate.get() as f32;
+    let samples = (0..(frames * seconds) as u32)
+        .map(|index| (index as f32 / frames * hz * std::f32::consts::TAU).sin() * 0.2)
         .collect();
     // One channel, by itself: `InterleavedResourceF32` plays one channel wrong in firewheel 0.15.
-    AudioSample::new(vec![samples], SAMPLE_RATE)
+    AudioSample::new(vec![samples], rate)
 }
 
-fn load_sounds(mut commands: Commands, mut samples: ResMut<Assets<AudioSample>>) {
-    let fountain = samples.add(tone(440.0, 1.0));
-    let hum = samples.add(tone(110.0, 1.0));
+fn load_sounds(
+    mut commands: Commands,
+    rate: Res<SampleRate>,
+    mut samples: ResMut<Assets<AudioSample>>,
+) {
+    let fountain = samples.add(tone(rate.get(), 440.0, 1.0));
+    let hum = samples.add(tone(rate.get(), 110.0, 1.0));
     commands.insert_resource(Sounds(HashMap::from([
         ("fountain".to_owned(), fountain),
         (ROOM_HUM.to_owned(), hum),
@@ -322,14 +324,23 @@ fn name_places(
 }
 
 /// Quits once the city around the listener is generated and some places are named.
-fn finish(world: Res<CityWorld>, report: Res<Report>, mut exit: MessageWriter<AppExit>) {
+fn finish(
+    world: Res<CityWorld>,
+    report: Res<Report>,
+    sounds: Option<Res<Sounds>>,
+    mut exit: MessageWriter<AppExit>,
+) {
     if !world.is_idle() || report.names.is_empty() {
         return;
     }
-    println!(
-        "{} sounds indoors, through the rooms' reverb, and {} outdoors",
-        report.indoors, report.outdoors
-    );
+    if sounds.is_some() {
+        println!(
+            "{} sounds indoors, through the rooms' reverb, and {} outdoors",
+            report.indoors, report.outdoors
+        );
+    } else {
+        println!("no audio output, so no sounds");
+    }
     for name in &report.names {
         println!("a place: {name}");
     }
@@ -356,7 +367,8 @@ fn main() {
 
     App::new()
         // `bevy_seedling` fails a system where there is no audio output, which would end the app: log
-        // a failed system's error instead.
+        // a failed system's error instead. This holds for every system of the app, so a game that
+        // wants its own to end it checks for that here.
         .set_error_handler(bevy::ecs::error::error)
         .add_plugins(DefaultPlugins)
         // This crate's Bevy has no window, whose event loop would otherwise run the frames.
@@ -378,13 +390,19 @@ fn main() {
         .init_resource::<Report>()
         .add_systems(
             Startup,
-            (load_sounds, build_room_bus, |mut commands: Commands| {
+            (build_room_bus, |mut commands: Commands| {
                 commands.spawn((
                     Transform::from_translation(Vec3::new(32.0, 1.0, 32.0)),
                     GenerationFocus::new(2),
                     SpatialListener3D,
                 ));
             }),
+        )
+        .add_systems(
+            PostStartup,
+            load_sounds
+                .after(SeedlingStartupSystems::StreamInitialization)
+                .run_if(resource_exists::<SampleRate>),
         )
         .add_systems(
             Update,
@@ -397,8 +415,8 @@ fn main() {
                 )
                     .chain()
                     .after(WaveForgeSystems)
-                    // `bevy_seedling` panics on a sound where no audio output has started.
-                    .run_if(resource_exists::<SampleRate>),
+                    // Without an audio output there are no sounds, and `bevy_seedling` panics on one.
+                    .run_if(resource_exists::<Sounds>),
                 name_places,
                 finish,
             ),
@@ -449,6 +467,7 @@ mod tests {
         assert_eq!(from_inside, WALL_CUTOFF_HZ);
     }
 
+    const SAMPLE_RATE: NonZeroU32 = NonZeroU32::new(48_000).unwrap();
     /// Frames of sound the tests ask the mix for at a time, a hundredth of a second.
     const FRAMES: usize = 480;
     const CHANNELS: usize = 2;
@@ -499,7 +518,7 @@ mod tests {
         let sound = app
             .world_mut()
             .resource_mut::<Assets<AudioSample>>()
-            .add(tone(2000.0, seconds));
+            .add(tone(SAMPLE_RATE, 2000.0, seconds));
         let mut commands = app.world_mut().commands();
         commands.spawn(SpatialListener3D);
         let player = SamplePlayer::new(sound);
