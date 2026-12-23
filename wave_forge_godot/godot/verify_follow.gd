@@ -14,11 +14,15 @@ const CELL_SIZE := 2.0
 const CACHE := "user://verify_follow_kernels"
 ## Building the device and compiling kernels is loading, not play.
 const TIMEOUT_S := 180.0
+## How long no chunk changes before the world has settled. A neighbour's repair rewrites cells of
+## the chunks it touches, imported ones too, so the check imports once none is left to run.
+const SETTLED_S := 1.0
 
 var world: Node
 var camera: Camera3D
 var wanted: Vector3i
 var arrived := false
+var updated_usec := 0
 ## The tiles imported into the chunk under the camera, once they are, and its hash before.
 var imported := PackedInt32Array()
 var hash_before := ""
@@ -63,7 +67,8 @@ func _process(_delta: float) -> bool:
 	if not arrived:
 		return false
 	if imported.is_empty():
-		return _import()
+		var settled := (Time.get_ticks_usec() - updated_usec) / 1e6 > SETTLED_S
+		return _import() if settled else false
 	if world.tiles_at(wanted) != imported:
 		_fail("chunk %s does not hold the imported tiles" % wanted)
 		return true
@@ -114,6 +119,7 @@ func _import() -> bool:
 	return false
 
 func _on_chunk_updated(chunk: Vector3i) -> void:
+	updated_usec = Time.get_ticks_usec()
 	if chunk == wanted:
 		arrived = true
 

@@ -103,7 +103,8 @@ for Godot 4.8 (`compatibility_minimum`) ([#271](https://github.com/AntonTegnelov
   `tile_basis(tile)`, `tiles_named(name)`, `tiles_tagged(tag)`. `import_tiles(chunk, tiles)` puts
   tiles in `tiles_at`'s order in place of a chunk's own, taken as they are: another peer's when two
   disagree about the chunk's hash, or a chunk the game kept. `chunk_updated` then fires for it, and
-  its bodies, navigation, proxies, occluders and sound are built again from them; tiles of another
+  its bodies, navigation, proxies, occluders and sound are built again from them. A neighbour
+  repaired later may rewrite the cells next to it, as in any chunk, and the signal fires again. Tiles of another
   count than a chunk's cells, a tile the rule set lacks, a chunk outside the world and a node that
   has not started are refused with an error and change nothing. `chunk_hash(chunk)` is a 64-bit hash
   of a generated chunk's tiles as 16 hexadecimal digits, empty before it is generated
