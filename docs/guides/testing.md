@@ -216,7 +216,7 @@ cargo test --workspace                 # the root workspace
 cargo test --workspace --lib           # unit tests only, no GPU needed
 cargo test -p wfc-devtools --test e2e_3d_city -- --nocapture   # one test, showing artifact paths
 cargo test --manifest-path wave_forge_bevy/Cargo.toml          # no device needed
-cargo test --manifest-path wave_forge_bevy/Cargo.toml --release -- --ignored --nocapture
+cargo test --manifest-path wave_forge_bevy/Cargo.toml --release -- --ignored --nocapture --test-threads=1
 cargo test --manifest-path wave_forge_godot/Cargo.toml
 GODOT=/path/to/godot bash wave_forge_godot/verify.sh release
 ```
@@ -401,7 +401,7 @@ engine. Run them explicitly:
 
 ```bash
 cargo test --manifest-path wave_forge_bevy/Cargo.toml                       # no device needed
-cargo test --manifest-path wave_forge_bevy/Cargo.toml --release -- --ignored --nocapture
+cargo test --manifest-path wave_forge_bevy/Cargo.toml --release -- --ignored --nocapture --test-threads=1
 GODOT=/path/to/godot bash wave_forge_godot/verify.sh release                # needs a Godot 4 binary
 GODOT=/path/to/godot xvfb-run -a wave_forge_godot/render_city.sh           # a picture of the city
 GODOT=/path/to/godot xvfb-run -a wave_forge_godot/render_ground.sh         # the ground, grass, wind and levels

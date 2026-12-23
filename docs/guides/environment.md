@@ -99,6 +99,10 @@ variables below work everywhere.
   deadlock inside NVIDIA's driver (the stacks show `vkDestroyDevice` waiting on a lock while other
   threads sit in `vkFreeMemory`), as `wfc-gpu`'s `block_solver` does at the default thread count
   (3 hangs in 5 runs, none in 20 at 2). The root workspace's suites pass on the GTX 1080 at 2.
+- **Bevy's rendering tests take `--test-threads=1`.** Each app creates its own Vulkan instance, and two
+  created at once can crash in the system's Vulkan loader, inside
+  `vkEnumerateInstanceExtensionProperties`: `ground_material_render` crashed in 1 of 6 runs on two
+  threads and in none of 6 on one.
 
 What the machine changes about measurements and tests:
 
