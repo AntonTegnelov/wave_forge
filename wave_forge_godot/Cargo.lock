@@ -1133,6 +1133,7 @@ dependencies = [
  "libm",
  "postcard",
  "ron",
+ "rustc-hash",
  "serde",
  "thiserror",
  "wfc-core",
