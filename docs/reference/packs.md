@@ -1398,7 +1398,8 @@ the rise doubles every height and keeps the valleys where they are.
 `softness` names a field of how many times `wear` each column's rock is worn: 1 without it, more for
 soft rock and less for hard, a value under 0 counting as 0. Ranges in the world are uneven because
 their rock is: rivers bring soft rock down to broad lowland and leave ridges with steep walls in hard
-rock beside it. A broad noise turned into a factor does it, here from a third to three times:
+rock beside it. A broad noise turned into a factor does it, here from a third to three times. Hard rock over a patch as wide as a mountain keeps the smooth
+top it rose with, so give wide patches less contrast, as the mountains preset does (0.7 to 1.6):
 
 ```ron
 (name: "softness", kind: Field(Curve(FastNoise("rock"), [(-0.5, 0.33), (0.0, 1.0), (0.5, 3.0)]))),

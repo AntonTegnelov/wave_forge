@@ -46,9 +46,10 @@
                 Max(Add(Constant(0.9), Add(Mul(FastNoise("footprint"), Constant(0.6)), Mul(FastNoise("range"), Constant(0.8)))), Constant(0.1)),
             )),
         ))),
-        // How soft the rock is: rivers wear it down to lowland where it is soft and leave ridges and
-        // steep walls where it is hard.
-        (name: "softness", scale: 8, kind: Field(Curve(FastNoise("rock"), [(-0.5, 0.33), (0.0, 1.0), (0.5, 3.0)]))),
+        // How soft the rock is: rivers wear it lower where it is soft and leave it higher and steeper
+        // where it is hard. A mountain stands on one kind of rock, and much harder rock than this
+        // would keep the smooth top it rose with.
+        (name: "softness", scale: 8, kind: Field(Curve(FastNoise("rock"), [(-0.5, 0.7), (0.0, 1.0), (0.5, 1.6)]))),
         (name: "drained", scale: 8, kind: Uplift(height: "rise", region: 16, wear: 4.0, source: 1600.0, softness: Some("softness"))),
         // The ice's snowline stands 80 cells up, and higher over taller peaks, so they keep their
         // height: the land lifted under it by the ice amount, and let down again after, brings it 40
