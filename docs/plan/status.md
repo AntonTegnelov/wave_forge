@@ -84,7 +84,8 @@ the reference desktop both run over their 10 minutes ([#319](https://github.com/
 single frames over its bar ([#442](https://github.com/AntonTegnelov/wave_forge/issues/442); [measurements.md](../research/measurements.md) D24 to D26).
 
 **Tooling.** The `wave-forge` CLI, PNG and isometric renderers, frames and a video of a chunk's
-solve round by round (`wfc-solve-video`), glTF model export for the city's modules, an invariant
+solve round by round (`wfc-solve-video`), a screen saver that places a city block by block as the
+solver does (`examples/screensaver`), glTF model export for the city's modules, an invariant
 checker, the streaming, game-session, order-diff and golden-world tests
 ([testing.md](../guides/testing.md)).
 

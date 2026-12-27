@@ -10,10 +10,6 @@ task applies it. Choices the run made are in [decisions.md](decisions.md).
   its own. Default: they stand.
 - **The godot-rust notice's wording** (`wave_forge_godot/godot/addons/wave_forge/LICENSE_godot-rust.txt`,
   #459). Default: merged as written, with gdextension-api added; read it before a release.
-- **A screen saver repository** (#498): a new repository with a screen saver that places a city
-  block by block. Creating a repository is the owner's (through voice Claude), not the run's.
-  Default: left open; `wfc-solve-video`'s frames (`wfc_devtools::solve_frames`) are what it would
-  build on.
 - **The faults in `bevy_seedling`**: two are bugs, one of them in the audio engine underneath, and
   the rest are limits of the crate ([bevy-seedling.md](../research/bevy-seedling.md)). Default, and
   the owner's answer of 2026-12-27: not reported, no contact with the project, and the example keeps
@@ -31,6 +27,8 @@ Work that needs the owner's machines or a person. Each line names the issue and 
   culture and the playback with towns drawn follow when they arrive.
 - **The shader baker's export** (#277): the desktop script's `baker` part (`-Only baker`); the
   shaders ship as files and the export flow runs end to end in the container.
+- **The screen saver on Windows** (`examples/screensaver`): build it, install it as a `.scr` as its
+  README says, and see that it runs full screen and ends on a key or the mouse.
 - **Another vendor's GPU** (#39): the desktop script's device measurement on an AMD or Intel GPU
   ([desktop-measurements.md](../guides/desktop-measurements.md)).
 - **The maximal continent on the reference desktop** (#319, M1, M2): the whole-world time against

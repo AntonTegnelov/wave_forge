@@ -65,7 +65,7 @@ integration, binary size, ergonomics).
 └────────────────────────────────────────────────────────────────────────────┘
  Dev-only, never shipped: wfc-devtools (the CLI, the invariant checker, the
  reference rule sets, the renderers, model export and the streaming and
- order tests)
+ order tests); examples/screensaver is built on it
 ```
 
 Dependencies only point downwards. The model and the seams can be used, fuzzed, benchmarked and

@@ -29,6 +29,9 @@ A pack of stages runs the same way through `wave_forge::stages::Runtime`; the fo
 In Godot, `wave_forge_godot/install.sh` installs the extension and its addon into your project;
 the steps are in [docs/reference/godot.md](docs/reference/godot.md#getting-started).
 
+`examples/screensaver` is a screen saver that places a city block by block, showing how the
+solver works.
+
 `examples/history` is a Godot project that puts a history into a world with GDScript alone: a toy
 history of a continent's rivers, villages and roads, given to the stages as tables of facts, and a
 scene to walk through the result.
