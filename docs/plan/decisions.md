@@ -221,9 +221,10 @@ Bevy 0.20. Both have changed.
 
 **Choice: A,** `bevy_seedling` 0.9.0, as the owner chose. A room's sounds play into a bus of their
 own, one reverb listens to that bus, and a wall muffles a sound with a low-pass filter. Its mix can be
-rendered without a device, so the example's tests listen to it. It has three faults the example works
-around ([bevy.md](../reference/bevy.md#sound-and-names)); they are not reported upstream, which is the
-owner's to decide while the project is unannounced.
+rendered without a device, so the example's tests listen to it. The example works around a bug in it,
+a bug in the audio engine under it, and two of its limits
+([bevy-seedling.md](../research/bevy-seedling.md)). None is reported upstream: the owner decided on
+2026-12-27 to wait and to have no contact with the project.
 
 **Not taken.** B, `bevy_kira_audio` 0.27.1, whose channels can now play through a reverb: no crate to
 change, but it has no low-pass filter per sound, so a wall could only shorten a sound's reach, and a

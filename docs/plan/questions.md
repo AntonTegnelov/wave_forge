@@ -14,6 +14,10 @@ task applies it. Choices the run made are in [decisions.md](decisions.md).
   block by block. Creating a repository is the owner's (through voice Claude), not the run's.
   Default: left open; `wfc-solve-video`'s frames (`wfc_devtools::solve_frames`) are what it would
   build on.
+- **The faults in `bevy_seedling`**: two are bugs, one of them in the audio engine underneath, and
+  the rest are limits of the crate ([bevy-seedling.md](../research/bevy-seedling.md)). Default, and
+  the owner's answer of 2026-12-27: not reported, no contact with the project, and the example keeps
+  its workarounds until he has read the page.
 - **The crates' public metadata.** `repository`, `documentation` and `keywords` are left out of the
   manifests while the project is unannounced. Default: added before the first release, as the
   release checklist in [contributing.md](../guides/contributing.md#release-checklist) says.

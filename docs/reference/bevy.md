@@ -202,14 +202,17 @@ place names to `bevy_seedling` and Fluent, neither of which the plugin depends o
   a reverb: reverbs are dear, so not one per room.
 - A sound on the other side of a wall from the listener, one indoors and the other not, is muffled:
   its `SpatialBasicNode` takes away what lies above 400 Hz.
-- Four things of `bevy_seedling` 0.9.0 to know, which the example works around:
+- Four things of `bevy_seedling` 0.9.0 to know, which the example works around
+  ([bevy-seedling.md](../research/bevy-seedling.md) has the cause of each and whether it is a bug):
   - `EffectsQuery::get_effect_mut` fails for a sound with more than one effect, which every sound in
     `SpatialPool` has; the example finds a sound's effect by its `EffectOf`.
-  - A sound played where no audio output has started panics; the example's sound systems run only
-    once the `SampleRate` resource exists.
+  - Without an audio output, starting the stream fails a system, which ends the app under Bevy's
+    default error handler, and a sound played after that panics. The example logs errors instead, and
+    its sound systems run only once the `SampleRate` resource exists.
   - Only loaded files are resampled; the example makes its tones at the output's `SampleRate`.
-  - A one-channel `InterleavedResourceF32` falls silent after its first block; the example gives its
-    generated tones as a list of channels.
+  - An `InterleavedResourceF32` of any channel count but two falls silent after its first block, a
+    bug of `firewheel-core` 0.15.0 underneath; the example gives its generated tones as a list of
+    channels.
 - A location's `Site::name()` is formatted by a thread-safe Fluent bundle
   (`fluent::concurrent::FluentBundle`, so it can be a resource) from its key and arguments, the
   isolation marks off, and a key without a translation falls back to the key.
