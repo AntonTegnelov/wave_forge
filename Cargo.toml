@@ -56,6 +56,7 @@ members = [
     "wfc-rules",
     "wfc-gpu",
     "wfc-devtools",
+    "examples/screensaver",
 ]
 # The engine integrations are their own workspaces. An engine brings hundreds of crates with it, and
 # nothing in the library depends on one, so `cargo test --workspace` stays about the library.

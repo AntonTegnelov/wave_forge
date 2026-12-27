@@ -24,7 +24,7 @@ so `cargo test --workspace` never compiles an engine.
 
 | Workspace | Crates | Build and test |
 |---|---|---|
-| Root | `wave_forge` (the library), `wfc-core`, `wfc-rules`, `wfc-gpu`, `wfc-devtools` | `cargo test --workspace` |
+| Root | `wave_forge` (the library), `wfc-core`, `wfc-rules`, `wfc-gpu`, `wfc-devtools`, `examples/screensaver` | `cargo test --workspace` |
 | `wave_forge_bevy` | the Bevy plugin | `cargo test --manifest-path wave_forge_bevy/Cargo.toml` |
 | `wave_forge_godot` | the GDExtension | `cargo test --manifest-path wave_forge_godot/Cargo.toml`, then [`verify.sh`](#godot) |
 

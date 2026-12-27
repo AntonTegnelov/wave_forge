@@ -55,10 +55,11 @@ nothing.
    `bash tools/package_addon.sh <folder> <the three libraries>` and zip the folder. The zip holds
    `addons/wave_forge`, `bin/` and `wave_forge.gdextension`, which is what the Asset Library
    installs. Open it in a fresh Godot 4.8 project and press play on the default preset.
-3. **The crates.** `cargo package --workspace --exclude wfc-devtools` packages the four library crates;
+3. **The crates.** `cargo package --workspace --exclude wfc-devtools --exclude wave_forge_screensaver` packages the
+   four library crates;
    publish them in dependency order: `wfc-rules`, `wfc-core`, `wfc-gpu`, `wave_forge`, then
-   `wave_forge_bevy`, which packages only once `wave_forge` is on crates.io. `wfc-devtools` and
-   `wave_forge_godot` are `publish = false`. Before the first release, decide each crate's
+   `wave_forge_bevy`, which packages only once `wave_forge` is on crates.io. `wfc-devtools`,
+   `wave_forge_screensaver` and `wave_forge_godot` are `publish = false`. Before the first release, decide each crate's
    `repository`, `documentation` and `keywords`, which the manifests leave out while the project is
    unannounced.
 4. **The version.** Raise the versions together (the path dependencies name theirs), and say what

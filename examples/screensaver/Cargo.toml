@@ -1,0 +1,22 @@
+[package]
+name = "wave_forge_screensaver"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+publish = false
+description = "A screen saver that places a city block by block, showing how the Wave Forge solver works."
+
+[dependencies]
+anyhow = "1.0.104"
+image = { version = "0.25.10", default-features = false }
+# The window and its input, and a way to put a picture drawn on the CPU into it: the city is drawn
+# by wfc-devtools' rasteriser, so the screen saver needs no renderer of its own. winit is
+# Apache-2.0, softbuffer MIT or Apache-2.0.
+softbuffer = "0.4.8"
+winit = "0.30"
+# The city, its filmed generation and the rasteriser.
+wfc-devtools = { path = "../../wfc-devtools" }
+
+[lints]
+workspace = true

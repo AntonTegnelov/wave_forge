@@ -231,3 +231,17 @@ change, but it has no low-pass filter per sound, so a wall could only shorten a 
 channel's effects are fixed when it is made.
 
 [#536]: https://github.com/AntonTegnelov/wave_forge/issues/536
+
+## 2026-12-27: where the screen saver lives (#498)
+
+**Problem.** #498 asks for a new repository with a screen saver that places a city block by block.
+The owner approved building it and asked whether it needs a repository of its own.
+
+**Choice: an example here,** `examples/screensaver`. It builds on the city's models, the rasteriser
+and the solve frames of `wfc-devtools`, which is not published, so CI here checks it against every
+change to them. It is open source like the rest, and a window and a CPU picture are all it adds
+(winit and softbuffer).
+
+**Not taken.** A repository of its own would copy those parts or depend on an internal crate by a
+pinned commit, and would need its own CI with a GPU stack. The games have their own repositories
+because they are closed source, which this is not.

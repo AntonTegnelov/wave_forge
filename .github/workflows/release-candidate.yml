@@ -84,4 +84,4 @@ jobs:
       # Packages each library crate and builds it from its package, as crates.io would; the
       # developer tools and the engine integrations are not among them.
       - name: The library crates, packaged
-        run: cargo package --workspace --exclude wfc-devtools
+        run: cargo package --workspace --exclude wfc-devtools --exclude wave_forge_screensaver
