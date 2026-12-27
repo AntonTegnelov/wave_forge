@@ -5,7 +5,7 @@ use std::sync::Arc;
 use wave_forge::{BlockSolver, SolverConfig, WgpuBackend};
 use wfc_core::{ChunkShape, Prior, Ruleset};
 use wfc_devtools::city::{self, city_prior};
-use wfc_devtools::solve_frames::{Frame, solve_frames};
+use wfc_devtools::solve_frames::{Frame, FrameCell, solve_frames};
 
 const SEED: u32 = 11;
 const ATTEMPTS: u32 = 64;
@@ -31,7 +31,12 @@ fn frames_of(stride: u32) -> Vec<Frame> {
 fn the_frames_start_undecided_and_end_on_the_chunk_solved_whole() {
     let frames = frames_of(4);
 
-    let undecided = |frame: &Frame| frame.iter().filter(|cell| cell.is_none()).count();
+    let undecided = |frame: &Frame| {
+        frame
+            .iter()
+            .filter(|cell| matches!(cell, FrameCell::Open(_)))
+            .count()
+    };
     assert!(frames.len() > 2, "{} frames", frames.len());
     assert!(undecided(&frames[0]) > 0);
     assert_eq!(undecided(frames.last().expect("frames")), 0);

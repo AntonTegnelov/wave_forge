@@ -13,7 +13,7 @@ use std::sync::Arc;
 use wave_forge::{BlockSolver, ChunkShape, Prior, Ruleset, SolverConfig, WgpuBackend};
 use wfc_devtools::TileGrid;
 use wfc_devtools::render::{self, Style};
-use wfc_devtools::solve_frames::solve_frames;
+use wfc_devtools::solve_frames::{FrameCell, solve_frames};
 
 #[derive(Parser)]
 #[command(about = "Render a chunk's solve as frames and a video (developer tool)")]
@@ -103,7 +103,10 @@ fn main() -> Result<()> {
             args.depth as usize,
             frame
                 .iter()
-                .map(|cell| cell.map_or(undecided, |tile| tile as usize))
+                .map(|cell| match cell {
+                    FrameCell::Tile(tile) => *tile as usize,
+                    FrameCell::Open(_) => undecided,
+                })
                 .collect(),
         )
         .map_err(anyhow::Error::msg)?;
