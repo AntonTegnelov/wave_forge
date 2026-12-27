@@ -210,9 +210,9 @@ place names to `bevy_seedling` and Fluent, neither of which the plugin depends o
     default error handler, and a sound played after that panics. The example logs errors instead, and
     its sound systems run only once the `SampleRate` resource exists.
   - Only loaded files are resampled; the example makes its tones at the output's `SampleRate`.
-  - An `InterleavedResourceF32` of any channel count but two falls silent after its first block, a
-    bug of `firewheel-core` 0.15.0 underneath; the example gives its generated tones as a list of
-    channels.
+  - An `InterleavedResourceF32` falls silent after its first block, unless it has two channels and
+    plays into at least two: a bug of `firewheel-core` 0.15.0 underneath. The example gives its
+    generated tones as a list of channels.
 - A location's `Site::name()` is formatted by a thread-safe Fluent bundle
   (`fluent::concurrent::FluentBundle`, so it can be a resource) from its key and arguments, the
   isolation marks off, and a key without a translation falls back to the key.
