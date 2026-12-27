@@ -13,7 +13,8 @@ generator's own work:
   neighbours.
 
 Chunks that the generator solves in one dispatch are shown one after another. A finished city stays
-for 12 seconds, then the next seed starts. Any key, click or mouse movement ends it.
+for 12 seconds, then the next seed starts. Any key or click ends it, and so does moving the mouse
+when it is full screen. It covers one monitor.
 
 It needs a GPU with Vulkan, Metal or DirectX 12, as Wave Forge does.
 

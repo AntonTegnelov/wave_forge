@@ -25,6 +25,18 @@ fn filmed(seed: u64) -> Vec<Vec<FrameCell>> {
     frames
 }
 
+/// Whether some but not all cells of the chunk at `chunk % 3`, `chunk / 3` hold a tile.
+fn partly_placed(frame: &[FrameCell], chunk: usize) -> bool {
+    let placed = (0..8 * 8 * 8)
+        .filter(|cell| {
+            let (x, y, z) = (cell % 8, cell / 8 % 8, cell / 64);
+            let at = (z * 24 + chunk / 3 * 8 + y) * 24 + chunk % 3 * 8 + x;
+            matches!(frame[at], FrameCell::Tile(_))
+        })
+        .count();
+    placed > 0 && placed < 8 * 8 * 8
+}
+
 /// The same city generated in one go, as a game does it.
 fn generated(seed: u64) -> (Vec<FrameCell>, u64) {
     let city = city::city();
@@ -58,7 +70,14 @@ fn the_film_ends_on_the_city_the_generator_makes() {
 
     for seed in SEEDS {
         let (city, repaired) = generated(seed);
-        assert_eq!(filmed(seed).last(), Some(&city), "seed {seed}");
+        let film = filmed(seed);
+        assert_eq!(film.last(), Some(&city), "seed {seed}");
+        for chunk in 0..9 {
+            assert!(
+                film.iter().any(|frame| partly_placed(frame, chunk)),
+                "seed {seed}: chunk {chunk} appeared all at once"
+            );
+        }
         repairs += repaired;
     }
 
