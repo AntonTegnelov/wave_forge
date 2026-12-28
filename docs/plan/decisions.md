@@ -5,6 +5,8 @@ The owner delegated these on 2026-12-19 and reviews them once the queue in [todo
 empty; any can be changed then. Decisions the owner made are recorded in the documents that
 own their topics.
 
+The owner confirmed on 2026-12-27 that the run goes on this way: a choice stands until he reverts it.
+
 ## 2026-12-19: how CI covers Windows and macOS before a release (#461)
 
 **Problem.** CI builds and tests on Ubuntu only, so a change that breaks the Windows or macOS build
@@ -245,3 +247,28 @@ change to them. It is open source like the rest, and a window and a CPU picture 
 **Not taken.** A repository of its own would copy those parts or depend on an internal crate by a
 pinned commit, and would need its own CI with a GPU stack. The games have their own repositories
 because they are closed source, which this is not.
+
+## 2026-12-28: where performance is measured (#39)
+
+**Problem.** The stories' bars and five issues waited for runs on the owner's Windows desktop, a rule
+from when the development container reached its GPU through a translated driver or not at all. Since
+December it draws on a GTX 1080 through NVIDIA's own Vulkan driver. The owner decided on 2026-12-27
+that the project benchmarks on its own, and that his desktop is measured rarely, perhaps as a gate
+before the release. How was left to the run.
+
+**Choice.**
+
+- **The development machine is the reference machine.** The stories' bars are judged on it with their
+  numbers unchanged. Its GPU is slower than the desktop's RTX 3070, so this is no easier.
+- **One script for both machines,** `tools/measure.ps1`, which on the shared machine waits for the GPU
+  to be idle and records what others used around each run. A conclusion takes three runs.
+- **The desktop is measured once, as a step of the release checklist,** and nothing waits for it. It
+  covers what Vulkan on Linux cannot show: Direct3D 12 and Windows.
+- **Another vendor's GPU and an integrated GPU** are asked of nobody. #39 and P5 stay open for
+  whoever has one.
+
+**Not taken.** Keeping the RTX 3070 as the reference and scaling the GTX 1080's numbers to it: the ratio
+differs by workload, so a scaled number would be a guess. A second script in Bash for the container:
+two lists of the same runs, which would drift apart. A desktop run every few months on a schedule: a
+standing request the owner asked not to get. Dropping the desktop altogether: Direct3D 12 is
+Godot's default on Windows, and nothing else here measures it.

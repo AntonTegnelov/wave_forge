@@ -80,7 +80,7 @@ installs them, each with a check `verify.sh` runs: `history` puts a GDScript his
 continent as tables of facts (N11), and `new_world` generates the maximal continent whole when a
 player starts a new world, with the game's history, a progress screen, stopping and resuming, and
 then plays it from its folder (M2). The maximal continent itself is `examples/continent` (M1). On
-the reference desktop both run over their 10 minutes ([#319](https://github.com/AntonTegnelov/wave_forge/issues/319)), and M1's playback flies with
+the owner's desktop both run over their 10 minutes ([#319](https://github.com/AntonTegnelov/wave_forge/issues/319)), and M1's playback flies with
 single frames over its bar ([#442](https://github.com/AntonTegnelov/wave_forge/issues/442); [measurements.md](../research/measurements.md) D24 to D26).
 
 **Tooling.** The `wave-forge` CLI, PNG and isometric renderers, frames and a video of a chunk's

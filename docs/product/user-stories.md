@@ -485,7 +485,7 @@ preset as a fresh node and checks it stands a lit world). `render_presets.sh` re
 sheet of each preset, every parameter at its minimum, default and maximum, for judging its look,
 and `wfc-relief` draws a preset's height from above for judging its landforms, which are warped
 and, on hills and islands, ridged noise ([#324](https://github.com/AntonTegnelov/wave_forge/issues/324)). Picking a preset and moving sliders with the mouse is not automated, and the preview's
-speed on a reference desktop is P6's
+speed on the reference machine is P6's
 ([#224](https://github.com/AntonTegnelov/wave_forge/issues/224)).
 
 ### N3. Place my own scene by dragging it in
@@ -649,7 +649,7 @@ per second, Godot's slowest frame under 8 ms, the node's own time under 2 ms at 
 and no frame with a chunk missing within the ready radius. **Status:** in progress (2026-09-23): the Godot check
 meets these for a streamed WFC world (a small band rule set) with colliders and navigation (slowest frame 3.4 ms, node p99 0.56 ms,
 [measurements.md](../research/measurements.md)), on the dev container's RTX 3070
-through dozen. On the reference desktop, walking through a cave volume at 4.2 m/s holds the node's
+through dozen. On the owner's desktop, walking through a cave volume at 4.2 m/s holds the node's
 bar and Godot's (the node's p99 0.11 to 0.14 ms, the slowest frame 5.5 to 6.0 ms), and the city
 streamed in Godot runs at p99 5.4 to 7.0 ms with a slowest frame of 22 to 23 ms
 ([measurements.md](../research/measurements.md) D3, D8). Walking a camera into the small city
@@ -683,13 +683,13 @@ measurement flies a camera at 30 m/s over the hills preset generated live with i
 to 2 km (`measure_view.gd`): in the dev container its near and far levels generate 139 000 and
 155 000 chunks a second of their own time, 40 and 25 a second of the flight (E75), and its frame
 rate is above 60 a second in every frame on a GTX 1080 in the container, 6.0 ms at the median and
-15.5 at most (E84), and on the reference desktop it is the desktop script's `preset` part, not yet
+15.5 at most (E84), and on the owner's desktop it is the desktop script's `preset` part, not yet
 run. In Godot a
 far ground whose resolution falls with distance reaches 71 km in nine levels, at 2.4 ms a frame at
 the median and about 7 at the 99th percentile on a GTX 1080 (E83,
 [#535](https://github.com/AntonTegnelov/wave_forge/issues/535)).
 The continent played back from its bake
-with its far ground out to about 2 km runs at p99 1.6 to 1.8 ms a frame at 1080p on the reference
+with its far ground out to about 2 km runs at p99 1.6 to 1.8 ms a frame at 1080p on the owner's
 desktop, and the hills preset's far ground costs its GPU about 1.8 ms a frame
 ([measurements.md](../research/measurements.md) D18, D25). Beyond the 100 m Godot's shadows reach by default, the far ground's valleys darken by how much of the sky the land around hides, a Horizon stage over its coarse height given to the far and near ground alike, in both engines (`tests/horizon.rs`, `verify_far.gd`, Bevy's `stages.rs`; 0.155 ms a coarse chunk and no seam where they meet, E72, [#367](https://github.com/AntonTegnelov/wave_forge/issues/367)). Measured so far: a field stage costs 0.02 ms per chunk of 64 columns on the CPU in release (valley pack, dozen on the RTX 3070, [measurements.md](../research/measurements.md) E29), so fields are not what limits view distance.
 
@@ -697,13 +697,13 @@ desktop, and the hills preset's far ground costs its GPU about 1.8 ms a frame
 
 *A player starts a new world and is walking quickly.*
 
-**Acceptance criteria.** Time from pressing play to a playable area around the player under 5 s on a
-reference desktop with compiled kernels cached, and the first-run time recorded. Today it is about
+**Acceptance criteria.** Time from pressing play to a playable area around the player under 5 s on the
+reference machine with compiled kernels cached, and the first-run time recorded. Today it is about
 14 s in the dev container, most of it compiling kernels. **Status:** in progress (2026-10-14): the
 small city preset is playable around the camera 1.3 to 1.5 s after its node enters the tree, and
 its first town arrives after 8.6 to 9.1 s with no kernels cached and 1.4 to 1.5 s with them, in the
 dev container through dozen (`measure_first_play.gd`, [measurements.md](../research/measurements.md)
-E74); the desktop script's `history` part takes the same on a reference desktop, and the walkthrough
+E74); the desktop script's `history` part takes the same on the reference machine, and the walkthrough
 from pressing play in the editor is still to time. The valley pack's first town arrives 8.0 to 8.2 s after it is asked for on a cold start, almost all of it compiling its kernels, and 3.9 to 4.0 s with the kernels cached from an earlier run; towns are solved on a thread of their own, so every other stage, which together takes 72 ms, never waits for one ([measurements.md](../research/measurements.md) E29, E34, E42). A streamed `WaveForgeWorld` keeps its kernels in `kernel_cache` too: the city's world warms in 11.3 to 11.9 s cold and 3.9 to 4.4 s from the cache (E63). Compiling a pack's kernels before its first town was measured and does not do better ([solver.md](../architecture/solver.md#alternatives-that-were-measured-or-read-and-not-taken)). The story still needs its whole walkthrough from pressing play.
 
 ### P4. Memory that stays bounded
@@ -743,12 +743,12 @@ integrated GPU.
 *A designer changes a stage's parameter and sees the result immediately.*
 
 **Acceptance criteria.** Changing a parameter regenerates only the stages downstream of it and
-updates a 3×3-chunk preview within 200 ms on a reference desktop, measured per stage.
+updates a 3×3-chunk preview within 200 ms on the reference machine, measured per stage.
 **Needs.** Cache keyed by stage parameters, invalidation of dependants. **Status:** in progress
 (2026-09-29): a changed pack parameter regenerates only the stages that read it and what reads
 them (`tests/presets.rs`), and in the dev container the islands preset's 3×3-chunk preview is
 generated again in about 2 ms, per stage in [measurements.md](../research/measurements.md) L33.
-On the reference desktop, with the erosion stages the preset has gained since, a changed `land` or
+On the owner's desktop, with the erosion stages the preset has gained since, a changed `land` or
 `roughness` regenerates the preview in 67 to 72 ms, half of it the `eroded` stage, within the
 200 ms ([measurements.md](../research/measurements.md) D22). Shown in Godot, a changed `land` or
 `roughness` drops 1 161 chunks of the near stages, since the erosion the height reads spans far
@@ -794,9 +794,9 @@ detail, far proxies, occluders, colliders and navigation.
   after an interruption from what it had written. Its memory stays bounded however large the world:
   finished chunks go to disk.
 - The same pack and seed give the same baked content, byte for byte.
-- Generation finishes within 10 minutes on a reference desktop.
+- Generation finishes within 10 minutes on the reference machine.
 - The baked world plays without generating anything: walking at 4.2 m/s and flying at 30 m/s over
-  it, at 60 frames per second at 1080p on a reference desktop, with a view distance of 2 km (P2),
+  it, at 60 frames per second at 1080p on the reference machine, with a view distance of 2 km (P2),
   the slowest frame under 16.7 ms, and memory that stays bounded (P4).
 
 **Needs.** Every stage kind, levels, density volumes
@@ -838,7 +838,7 @@ as one made at once, and it stops cleanly part way or after (L45, L47), Godot th
 status 0 (`verify_run_exit.gd`, [#393](https://github.com/AntonTegnelov/wave_forge/issues/393)). With its far ground out to about
 2 km the bake takes 866 s and holds at most 2.08 GB, and the baked world plays walking and flying
 at 1080p with no stage run, at p50 21 and 13 ms a frame in the dev container
-(`measure_world_run.gd`, `measure_playback.gd`, L48 at 500 m, L50, L51). On the reference desktop
+(`measure_world_run.gd`, `measure_playback.gd`, L48 at 500 m, L50, L51). On the owner's desktop
 the library's whole run took 676 s, over the 10 minutes
 ([measurements.md](../research/measurements.md) D10,
 [#319](https://github.com/AntonTegnelov/wave_forge/issues/319)). Since then the stages that read a
@@ -847,7 +847,7 @@ chunk's columns, and in the dev container the whole run fell from 729 to 418 s (
 today's pack it takes 476 s on one stage thread and 266 s on every core, as the Godot node's run now
 generates (L59), and 222 s with each block's chunks encoded on every core too (L60). The node's
 own bake of `continent.tscn`, far ground included, takes 158 s there (L61), against 628 to 866 s on
-one stage thread before (L48 to L54). On the reference desktop that bake took 708 and 723 s on one
+one stage thread before (L48 to L54). On the owner's desktop that bake took 708 and 723 s on one
 stage thread, over the 10 minutes, its `rock` stage the costliest at 111 s of L34's part (D23, D24);
 the next desktop run measures it on every core. Played
 back at 1080p it walks and flies at p99 1.6 to 1.8 ms a frame with no stage run, but flying meets
@@ -870,7 +870,7 @@ between terrain and realisation, and the world is generated at full detail rathe
   over the atlas, then everything the history realises, over the whole continent.
 - It reports progress by stage, can be cancelled, keeps its memory bounded, and resumes after the
   game is closed mid-way.
-- Generation finishes within 10 minutes on a reference desktop.
+- Generation finishes within 10 minutes on the reference machine.
 - The result is kept as frozen chunks in the game's store, and loading the world reads them rather
   than generating them again; the same pack, seed and history give the same world.
 - It then plays as M1's baked world does, at the same bars.
@@ -885,7 +885,7 @@ the saved history from what it wrote; with every chunk there it plays the world 
 generating nothing. Its `check.gd` checks the history repeats for its seed, the progress, stopping
 and resuming. Made from nothing in the dev container, the history takes 0.5 s and the whole
 world 664 s, holding at most 1.87 GB, and the world then plays with no stage run
-([measurements.md](../research/measurements.md) L49). On the reference desktop the history takes
+([measurements.md](../research/measurements.md) L49). On the owner's desktop the history takes
 3.1 s and the whole world 645.8 s, over the 10 minutes (D26), and the playback is M1's (D25).
 An agent with no context followed the example's README to a world playing in 28 minutes, and what
 slowed it is fixed ([walkthroughs.md](../research/walkthroughs.md)).
