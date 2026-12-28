@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-Builds Wave Forge and runs every measurement that waits on a desktop, then zips the results.
+Builds Wave Forge, runs its measurements, and zips the results.
 
 .DESCRIPTION
-What it measures and why is in docs/guides/desktop-measurements.md, which is also the step-by-step
+What it measures and why is in docs/guides/measuring.md, which is also the step-by-step
 guide. In short, on each graphics API in -Apis:
   - Bevy (#39): frame times while a city streams, on Bevy's device and on one of the solver's own,
     at a walk and in flight, and with smaller batches (wave_forge_bevy/examples/frame_times.rs);
@@ -40,6 +40,11 @@ if any failed.
 Works in Windows PowerShell 5.1 and PowerShell 7, on Windows and on Linux (where only Vulkan runs,
 and the windowed runs need a display).
 
+On Linux with an NVIDIA GPU, where the development machine shares its GPU and CPU with other
+projects, it samples both before and after each run, while nothing of its own is running, and writes
+what the others used to load.txt. A run waits up to -WaitMinutes for the GPU to be idle, then runs
+anyway and is marked busy.
+
 .PARAMETER Godot
 The Godot 4.8 executable. On Windows use the *_console.exe, which prints to the terminal. Without
 it, the script downloads Godot 4.8 into the build directory once.
@@ -62,11 +67,14 @@ Default all but p5, which needs -IntegratedGpu.
 For p5: the index Godot gives the integrated GPU among the machine's GPUs, which Godot prints at
 start with --verbose. Godot runs on it with --gpu-index.
 
+.PARAMETER WaitMinutes
+How long a run waits for other programs to leave the GPU, on Linux. Default 10.
+
 .PARAMETER SkipBuild
 Use what an earlier run built.
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File tools\measure_desktop.ps1
+powershell -ExecutionPolicy Bypass -File tools\measure.ps1
 #>
 [CmdletBinding()]
 param(
@@ -76,6 +84,7 @@ param(
     [int]$Seconds = 20,
     [string[]]$Only = @("baker", "bevy", "godot", "ground", "history", "m1", "m2", "preset", "stages", "volume"),
     [int]$IntegratedGpu = -1,
+    [int]$WaitMinutes = 10,
     [switch]$SkipBuild
 )
 
@@ -111,9 +120,12 @@ $Results = Join-Path $Repo "measurements/$Stamp"
 $Logs = Join-Path $Results "logs"
 New-Item -ItemType Directory -Force -Path $Logs | Out-Null
 $Failures = New-Object System.Collections.Generic.List[string]
+$SharedMachine = (-not $OnWindows) -and [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
+# A desktop session's own drawing stays under this.
+$IdleGpuPercent = 5
 
 function Say([string]$Message) {
-    Write-Host "measure_desktop: $Message"
+    Write-Host "measure: $Message"
 }
 
 # Runs a program with its output going to a log (and the terminal); records a failure by name.
@@ -146,6 +158,57 @@ function Invoke-Checked([string]$Name, [string]$Program, [string[]]$Arguments) {
     }
 }
 
+# How long anything on the machine has waited for the disk since it started, in microseconds.
+function Get-DiskWait {
+    return [double]((Get-Content /proc/pressure/io -TotalCount 1) -split "total=")[1]
+}
+
+# What other programs use of the GPU (its busiest of five samples) and of the CPU over five seconds, in
+# percent of the whole machine, and the percent of that time something waited for the disk. Meaningful
+# only while nothing of this script runs.
+function Get-OthersLoad {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $waited = Get-DiskWait
+    $before = (Get-Content /proc/stat -TotalCount 1) -split "\s+"
+    $gpu = 0
+    foreach ($sample in 1..5) {
+        $now = [int](nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits | Select-Object -First 1)
+        $gpu = [math]::Max($gpu, $now)
+        Start-Sleep -Seconds 1
+    }
+    $after = (Get-Content /proc/stat -TotalCount 1) -split "\s+"
+    $disk = (Get-DiskWait) - $waited
+    $spanMs = $clock.Elapsed.TotalMilliseconds
+    # Fields 1 to 8 are user, nice, system, idle, iowait, irq, softirq and steal; 4 and 5 are not busy.
+    $all = 0.0; $free = 0.0
+    foreach ($field in 1..8) {
+        $spent = [double]$after[$field] - [double]$before[$field]
+        $all += $spent
+        if ($field -eq 4 -or $field -eq 5) { $free += $spent }
+    }
+    return @{ Gpu = $gpu; Cpu = [int](100 * ($all - $free) / $all); Disk = [int](100 * $disk / 1000 / $spanMs) }
+}
+
+# Runs one measurement, on a shared machine once the GPU is idle, and records what others used.
+function Invoke-Measured([string]$Name, [string]$Program, [string[]]$Arguments) {
+    if (-not $SharedMachine) { return Invoke-Logged $Name $Program $Arguments }
+    $deadline = (Get-Date).AddMinutes($WaitMinutes)
+    $before = Get-OthersLoad
+    while ($before.Gpu -gt $IdleGpuPercent -and (Get-Date) -lt $deadline) {
+        Say "$Name waits: others use $($before.Gpu) % of the GPU"
+        Start-Sleep -Seconds 15
+        $before = Get-OthersLoad
+    }
+    $code = Invoke-Logged $Name $Program $Arguments
+    # nvidia-smi averages over up to a second, which would still count the run itself.
+    Start-Sleep -Seconds 2
+    $after = Get-OthersLoad
+    $verdict = if ([math]::Max($before.Gpu, $after.Gpu) -le $IdleGpuPercent) { "quiet" } else { "busy" }
+    Add-Content (Join-Path $Results "load.txt") ("${Name}: GPU $verdict, others used $($before.Gpu) % before and $($after.Gpu) % after, " +
+        "and $($before.Cpu) % and $($after.Cpu) % of the CPU; something waited for the disk $($before.Disk) % and $($after.Disk) % of the time")
+    return $code
+}
+
 # --- The machine -------------------------------------------------------------------------------
 
 $system = New-Object System.Collections.Generic.List[string]
@@ -164,6 +227,7 @@ if ($OnWindows) {
 } else {
     $system.Add("os: $(uname -srm)")
     $system.Add("cpu: $((Get-Content /proc/cpuinfo | Select-String '^model name' | Select-Object -First 1).ToString().Split(':')[1].Trim())")
+    if ($SharedMachine) { $system.Add("gpu: $(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader)") }
 }
 
 # --- Godot -------------------------------------------------------------------------------------
@@ -285,11 +349,11 @@ $Baked = $false
 if ($Only -contains "m1") {
     # A bake from nothing each time: one resumed from an earlier run's directory would time less.
     if (Test-Path $ContinentWorld) { Remove-Item -Recurse -Force $ContinentWorld }
-    $Baked = (Invoke-Logged "m1-world-run" $Godot @("--headless", "--path", $GodotProject, "--script", "measure_world_run.gd",
+    $Baked = (Invoke-Measured "m1-world-run" $Godot @("--headless", "--path", $GodotProject, "--script", "measure_world_run.gd",
         "--", "--directory", $ContinentWorld, "--out", (Join-Path $Results "m1.txt"))) -eq 0
 }
 if ($Only -contains "m2") {
-    [void](Invoke-Logged "m2-new-world" $Godot @("--headless", "--path", $NewWorld, "--script", "measure.gd",
+    [void](Invoke-Measured "m2-new-world" $Godot @("--headless", "--path", $NewWorld, "--script", "measure.gd",
         "--", "--out", (Join-Path $Results "m2.txt")))
 }
 foreach ($api in $Apis) {
@@ -309,29 +373,29 @@ foreach ($api in $Apis) {
                 $arguments += @("--max-batch", $run[2])
                 $name += "-batch$($run[2])"
             }
-            [void](Invoke-Logged $name $bevy $arguments)
+            [void](Invoke-Measured $name $bevy $arguments)
         }
         $bare = Join-Path $Targets.bevy "release/examples/$WgpuFrameTimes"
-        [void](Invoke-Logged "bevy-$api-bare" $bare @("--seconds", $seconds, "--out", $out))
+        [void](Invoke-Measured "bevy-$api-bare" $bare @("--seconds", $seconds, "--out", $out))
         Remove-Item Env:WGPU_BACKEND -ErrorAction SilentlyContinue
     }
     $renderer = @("--rendering-driver", $api, "--rendering-method", "forward_plus")
     if ($Only -contains "godot") {
         foreach ($speed in @("4.2", "30")) {
-            [void](Invoke-Logged "godot-city-$api-$speed" $Godot (@("--path", $GodotProject) + $renderer + @(
+            [void](Invoke-Measured "godot-city-$api-$speed" $Godot (@("--path", $GodotProject) + $renderer + @(
                 "--script", "measure_city.gd", "--", "--speed", $speed, "--seconds", $seconds,
                 "--out", (Join-Path $Results "godot_city.txt"))))
         }
     }
     if ($Baked) {
-        [void](Invoke-Logged "m1-playback-$api" $Godot (@("--path", $GodotProject) + $renderer + @(
+        [void](Invoke-Measured "m1-playback-$api" $Godot (@("--path", $GodotProject) + $renderer + @(
             "--script", "measure_playback.gd", "--", "--directory", $ContinentWorld, "--seconds", $seconds,
             "--out", (Join-Path $Results "m1.txt"))))
     }
     if ($Only -contains "preset") {
-        [void](Invoke-Logged "preset-city-$api" $Godot (@("--path", $GodotProject) + $renderer + @(
+        [void](Invoke-Measured "preset-city-$api" $Godot (@("--path", $GodotProject) + $renderer + @(
             "--script", "measure_city_preset.gd", "--", "--seconds", $seconds, "--out", (Join-Path $Results "preset.txt"))))
-        [void](Invoke-Logged "preset-view-$api" $Godot (@("--path", $GodotProject) + $renderer + @(
+        [void](Invoke-Measured "preset-view-$api" $Godot (@("--path", $GodotProject) + $renderer + @(
             "--script", "measure_view.gd", "--", "--seconds", $seconds, "--out", (Join-Path $Results "preset.txt"))))
         # P6: the islands preset's preview showing a changed parameter, its near stages alone and
         # with its far ground.
@@ -339,17 +403,17 @@ foreach ($api in $Apis) {
             $arguments = @("--path", $GodotProject) + $renderer + @("--script", "measure_preview.gd", "--",
                 "--out", (Join-Path $Results "preset.txt"))
             if ($mode -eq "far") { $arguments += "--far" }
-            [void](Invoke-Logged "preset-preview-$mode-$api" $Godot $arguments)
+            [void](Invoke-Measured "preset-preview-$mode-$api" $Godot $arguments)
         }
     }
     if ($Only -contains "p5") {
-        [void](Invoke-Logged "p5-$api" $Godot (@("--path", $GodotProject, "--gpu-index", "$IntegratedGpu") + $renderer + @(
+        [void](Invoke-Measured "p5-$api" $Godot (@("--path", $GodotProject, "--gpu-index", "$IntegratedGpu") + $renderer + @(
             "--script", "measure_city_preset.gd", "--", "--reduced", "--seconds", $seconds, "--out", (Join-Path $Results "p5.txt"))))
     }
     if ($Only -contains "ground") {
         foreach ($script in @("render_ground", "render_lods", "render_far")) {
             $name = "godot-$script-$api"
-            [void](Invoke-Logged $name $Godot (@("--path", $GodotProject) + $renderer + @("--script", "$script.gd")))
+            [void](Invoke-Measured $name $Godot (@("--path", $GodotProject) + $renderer + @("--script", "$script.gd")))
             # The pictures a script saved, named in its output.
             foreach ($line in Get-Content (Join-Path $Logs "$name.log")) {
                 foreach ($match in [regex]::Matches($line, "saved (\S+\.png)")) {
@@ -362,31 +426,34 @@ foreach ($api in $Apis) {
         }
         foreach ($grass in @("2 24 full", "3 24 thin", "4 24 thin")) {
             $name = "godot-measure_grass-$($grass -replace ' ', '-')-$api"
-            [void](Invoke-Logged $name $Godot (@("--path", $GodotProject) + $renderer + @(
+            [void](Invoke-Measured $name $Godot (@("--path", $GodotProject) + $renderer + @(
                 "--resolution", "1920x1080", "--script", "measure_grass.gd", "--") + ($grass -split ' ')))
         }
         foreach ($view in @("oblique", "top")) {
-            [void](Invoke-Logged "godot-measure_far-$view-$api" $Godot (@("--path", $GodotProject) + $renderer + @(
+            [void](Invoke-Measured "godot-measure_far-$view-$api" $Godot (@("--path", $GodotProject) + $renderer + @(
                 "--resolution", "1920x1080", "--script", "measure_far.gd", "--", $view)))
         }
     }
 }
 if ($Only -contains "history") {
     foreach ($attempt in @("first", "second")) {
-        [void](Invoke-Logged "history-$attempt" $Godot @("--headless", "--path", $HistoryProject, "--script", "check.gd"))
+        [void](Invoke-Measured "history-$attempt" $Godot @("--headless", "--path", $HistoryProject, "--script", "check.gd"))
     }
     # P3: into the small city preset with no kernels cached, then with what that run cached.
     $FirstPlayKernels = Join-Path $BuildDir "first-play-kernels"
     Remove-Item -Recurse -Force $FirstPlayKernels -ErrorAction SilentlyContinue
     foreach ($attempt in @("cold", "cached")) {
-        [void](Invoke-Logged "first-play-$attempt" $Godot @("--headless", "--path", $GodotProject, "--script", "measure_first_play.gd",
+        # NVIDIA's Linux driver keeps what it compiled across processes, so a cold run turns that off.
+        if ($attempt -eq "cold") { $env:__GL_SHADER_DISK_CACHE = "0" }
+        [void](Invoke-Measured "first-play-$attempt" $Godot @("--headless", "--path", $GodotProject, "--script", "measure_first_play.gd",
             "--", "--kernels", $FirstPlayKernels, "--out", (Join-Path $Results "p3.txt")))
+        Remove-Item Env:__GL_SHADER_DISK_CACHE -ErrorAction SilentlyContinue
     }
 }
 
 if ($Only -contains "volume") {
     foreach ($run in 1..3) {
-        [void](Invoke-Logged "volume-$run" $Godot @("--headless", "--path", $GodotProject, "--script", "measure_volume.gd",
+        [void](Invoke-Measured "volume-$run" $Godot @("--headless", "--path", $GodotProject, "--script", "measure_volume.gd",
             "--", "--speed", "4.2", "--seconds", $seconds))
     }
 }
@@ -394,8 +461,8 @@ if ($Only -contains "volume") {
 if ($Only -contains "stages") {
     $env:CARGO_TARGET_DIR = $Targets.root
     [void](Invoke-Logged "golden-stages" "cargo" @("test", "--release", "--manifest-path", (Join-Path $Repo "Cargo.toml"), "--test", "golden_stages"))
-    [void](Invoke-Logged "interactive-edit" "cargo" @("test", "--release", "--manifest-path", (Join-Path $Repo "Cargo.toml"), "--test", "interactive_edit", "--", "--ignored", "--nocapture"))
-    [void](Invoke-Logged "continent" "cargo" @("test", "--release", "--manifest-path", (Join-Path $Repo "Cargo.toml"), "-p", "wfc-devtools", "--test", "continent", "--", "--ignored", "--nocapture", "--test-threads", "1"))
+    [void](Invoke-Measured "interactive-edit" "cargo" @("test", "--release", "--manifest-path", (Join-Path $Repo "Cargo.toml"), "--test", "interactive_edit", "--", "--ignored", "--nocapture"))
+    [void](Invoke-Measured "continent" "cargo" @("test", "--release", "--manifest-path", (Join-Path $Repo "Cargo.toml"), "-p", "wfc-devtools", "--test", "continent", "--", "--ignored", "--nocapture", "--test-threads", "1"))
     Remove-Item Env:CARGO_TARGET_DIR -ErrorAction SilentlyContinue
 }
 
@@ -435,20 +502,23 @@ if ($Only -contains "baker") {
         [void](Invoke-Logged "baker-export-$kind" $Godot @("--path", $GodotProject, "--export-release", "$platform $kind", (Join-Path $dir $executable)))
     }
     $out = Join-Path $Results "baker.txt"
+    # Cold for the driver too: NVIDIA's on Linux keeps what it compiled across processes.
+    $env:__GL_SHADER_DISK_CACHE = "0"
     foreach ($round in 1..3) {
         foreach ($kind in @("unbaked", "baked")) {
             # Cold: nothing Godot cached from an earlier run, shaders or pipelines.
             if (Test-Path $userData) { Remove-Item -Recurse -Force $userData }
-            [void](Invoke-Logged "baker-$kind-$round" (Join-Path $BuildDir "first_frames/$kind/$executable") @("--resolution", "1920x1080", "--", "--label", $kind, "--out", $out))
+            [void](Invoke-Measured "baker-$kind-$round" (Join-Path $BuildDir "first_frames/$kind/$executable") @("--resolution", "1920x1080", "--", "--label", $kind, "--out", $out))
         }
     }
+    Remove-Item Env:__GL_SHADER_DISK_CACHE -ErrorAction SilentlyContinue
 }
 
 # --- Summary -----------------------------------------------------------------------------------
 
 $summary = New-Object System.Collections.Generic.List[string]
 $summary.AddRange([string[]](Get-Content (Join-Path $Results "system.txt")))
-foreach ($file in @("baker.txt", "bevy.txt", "godot_city.txt", "m1.txt", "m2.txt", "preset.txt", "p3.txt", "p5.txt")) {
+foreach ($file in @("load.txt", "baker.txt", "bevy.txt", "godot_city.txt", "m1.txt", "m2.txt", "preset.txt", "p3.txt", "p5.txt")) {
     $path = Join-Path $Results $file
     if (Test-Path $path) { $summary.Add(""); $summary.AddRange([string[]](Get-Content $path)) }
 }

@@ -22,8 +22,8 @@ to run" section exactly, beginning with "Before the first task".
 
 Find out where you are running before anything else, as "Where the agent runs" says: a cloud
 session or one of the owner's containers, with or without a GPU, Vulkan, Godot 4.8 and the GitHub
-token. Record what you find, verify what this machine can verify, and list what waits for the
-owner's machines. If environment.md describes a machine you are not on, correcting it is your task.
+token. Record what you find and verify what this machine can verify, performance included
+(docs/guides/measuring.md). If environment.md describes a machine you are not on, correcting it is your task.
 
 Work the tasks in docs/plan/todo.md from the top, one pull request each, through the full delivery
 flow: a feature branch from develop, tests first, atomic verified commits, every format, lint and
@@ -37,7 +37,7 @@ Never pause to ask the owner, and never wait for an answer. Wherever a rule or a
 or tell the owner, take the decision you judge best and the owner would want, record it in
 docs/plan/decisions.md with the path not taken, put it in docs/plan/questions.md if the owner should
 look at it once the work is done, and continue. Read questions.md before every task and apply what
-the owner has answered. When something can only be done on the owner's machines or by a person, never
+the owner has answered. When something can only be done by a person or on hardware you do not have, never
 skip it and never pretend it passed: list it under "For the owner" in questions.md, mark the story
 "verified here, awaits the owner" once everything else passes, and continue. When a document turns
 out wrong, fix it in the same pull request. When GitHub, CI, the network, the disk or a criterion
@@ -106,8 +106,7 @@ questions.md.
 
 ### For the owner
 
-Work only the owner can do (desktop measurement runs, other GPUs, a person's walkthrough, a new
-repository, a new access grant) is listed under "For the owner" in [questions.md](questions.md),
+Work only the owner can do (a person's walkthrough, a new repository, a new access grant) is listed under "For the owner" in [questions.md](questions.md),
 with the issue and what the owner runs. The run's final message of each session names the new
 entries so the relay carries them to the central list of owner's tasks; the run never waits for
 them.
@@ -119,14 +118,16 @@ Find out, before the first task, and record it in the progress notes:
 - **The owner's Proxmox container** (`/root/work/wave_forge` exists): NVIDIA GTX 1080 on NVIDIA's
   Vulkan and llvmpipe, 8 GB RAM, cargo and gh through `mise exec --`, Godot 4.8 under
   `/root/.local/share/godot-bin/`, the build disk shared with other containers
-  ([environment.md](../guides/environment.md)). Everything but desktop measurements and other GPUs
-  can be verified here.
+  ([environment.md](../guides/environment.md)). Everything can be verified here, performance included
+  ([measuring.md](../guides/measuring.md)), but Direct3D 12 and GPUs of other kinds.
 - **A cloud session:** probably no GPU. Check `vulkaninfo --summary`; with no device, GPU tests run on
   lavapipe if Mesa is installed, and otherwise wait for CI, which has lavapipe and Godot.
 - **Without Godot:** CI's Godot job runs `verify.sh`; a Godot change is verified there.
 
-Timings measured anywhere other than the reference desktop name their machine and are never read as
-a story's desktop bar.
+Performance is measured, and the stories' bars judged, on the owner's Proxmox container as
+[measuring.md](../guides/measuring.md) says. The owner's desktop is measured once before a release.
+Never ask for a run on it for anything else, and never leave a task, an issue or a story waiting for
+one.
 
 ## GitHub
 
@@ -164,7 +165,8 @@ Never weaken a story's criterion or an issue's done-when list to call it done. L
 mechanism that meets it (what do comparable systems do?), and try it. If it still cannot be met:
 record the evidence and the options in decisions.md, take the best path, keep the story "in
 progress" with the unmet criterion named, add a line to questions.md for the owner, and continue
-with the next task. A criterion that needs other hardware is not unmet: it waits for the owner.
+with the next task. A criterion that needs hardware this machine lacks (an integrated GPU, Direct3D 12) is
+not unmet: it waits for the release checklist, never for a run asked of the owner.
 
 ## Definition of done
 
@@ -173,7 +175,7 @@ with the next task. A criterion that needs other hardware is not unmet: it waits
   awaiting the owner, or in progress with every unmet criterion logged in decisions.md with its
   evidence.
 - Every suite this machine can run is green: the three workspaces' tests, `verify.sh release`, and
-  the opt-in slow tests of [testing.md](../guides/testing.md) that need no desktop.
+  the opt-in slow tests of [testing.md](../guides/testing.md).
 - Release candidates are prepared and never published: the extension built for Windows, macOS and
   Linux by the release-build workflow, `cargo package` passing for the crates that will go to
   crates.io, and a release checklist for the owner.

@@ -2,7 +2,7 @@
 ## takes from the moment its node enters the tree to a playable area around the player and to its
 ## first town, on a device of its own with its kernels compiled at run time. Run it twice with the
 ## same `--kernels` directory, first empty and then holding what the first run cached, as the
-## desktop script does:
+## script tools/measure.ps1 does:
 ##     godot --headless --path . --script measure_first_play.gd -- --kernels <dir> --out results.txt
 ## It instances the addon's `presets/city.tscn` at its own settings, with a camera at the world's
 ## origin at eye height, and prints one line of `key=value` fields: whether the kernel directory

@@ -49,7 +49,9 @@ nothing.
 
 1. **The gate.** Every user story is verified or its owner-only part signed off
    ([user-stories.md](../product/user-stories.md), [questions.md](../plan/questions.md)); CI and the
-   Platforms workflow are green on `develop`; `verify.sh release` passes on a desktop.
+   Platforms workflow are green on `develop`; `verify.sh release` passes on the development machine.
+   The owner's desktop has run `tools/measure.ps1` once on the release's code
+   ([measuring.md](measuring.md#on-the-owners-desktop)), and what it shows is recorded.
 2. **The addon.** Build the extension in release on Linux, Windows and macOS (the macOS library
    universal, as the workflow joins it), then on one machine run
    `bash tools/package_addon.sh <folder> <the three libraries>` and zip the folder. The zip holds

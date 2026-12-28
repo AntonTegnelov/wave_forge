@@ -88,8 +88,8 @@ wgpu device and shares it, so `wave_forge_bevy` hands its device to `Builder::bu
 kernel runs unchanged. Godot owns a `RenderingDevice` that takes SPIR-V and blocks in `sync()`, so
 `wave_forge_godot` runs the generator on a `Worker` with a wgpu device of its own, which keeps
 Godot's frame loop free without translating a kernel. A backend over Godot's `RenderingDevice`
-would save the second device; the seam is there for it, and whether it is worth building is a
-measurement on a desktop ([engine-integration.md](engine-integration.md#godot-the-solver-stays-on-its-own-device)).
+would save the second device; the seam is there for it, but the measurements so far show
+no need of it ([engine-integration.md](engine-integration.md#godot-the-solver-stays-on-its-own-device)).
 
 ## Two ways to generate
 

@@ -1,5 +1,5 @@
 ## Frame times while the city streams in around a walker, drawn with its module models on a real
-## renderer, for #39 and the P stories on a desktop (docs/guides/desktop-measurements.md).
+## renderer, for #39 and the P stories (docs/guides/measuring.md).
 ##
 ## Run with a display and the renderer to measure, never headless:
 ##     godot --path . --rendering-driver vulkan --script measure_city.gd -- --speed 4.2 --seconds 20 --out results.txt

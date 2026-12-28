@@ -266,10 +266,11 @@ Each has its evidence in [measurements.md](../research/measurements.md) or
 
 ## Open questions
 
-- **Native numbers.** Every timing is from the dev container's RTX 3070 through Mesa's dozen
-  (Vulkan on Direct3D 12) or from lavapipe. Translation distorts dispatch and submission costs most.
-  The desktop measurement ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)) answers
-  this.
+- **Native numbers for the kernel's design.** The timings the kernel's shape was chosen from were
+  taken through Mesa's dozen (Vulkan on Direct3D 12) or on lavapipe, and translation distorts
+  dispatch and submission costs most. The solver's benchmarks pass on the development machine's
+  native Vulkan, but the comparisons behind the choices (invocations per workgroup, selection
+  radius, batch size) have not been repeated there.
 - **A safe parallel-collapse radius.** Choices are not confluent, and no published algorithm says
   when two collapses cannot interact. A conservative bound for a specific rule set may exist; today
   the radius is a measured setting and undo absorbs the conflicts.

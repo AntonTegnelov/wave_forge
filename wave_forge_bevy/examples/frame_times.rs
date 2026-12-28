@@ -1,7 +1,7 @@
 //! Frame times while a city streams in around a moving focus, for choosing where the solver runs:
 //! on Bevy's device, shared with rendering, or on one of its own, and how large a batch may be
 //! ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39),
-//! docs/guides/desktop-measurements.md).
+//! docs/guides/measuring.md).
 //!
 //! ```text
 //! cargo run -p wave_forge_bevy --release --example frame_times -- \
