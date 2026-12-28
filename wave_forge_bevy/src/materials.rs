@@ -7,9 +7,11 @@
 //! [`GrassMaterial`] draws grass from a cover field over one mesh of blades every chunk shares,
 //! and [`VegetationMaterial`] a plant's mesh, both swaying in the [`Wind`].
 
-use crate::stages::WaveForgeStages;
+use crate::stages::{FarChunk, WaveForgeStages};
 use bevy_app::{App, Plugin, Update};
-use bevy_asset::{Asset, AssetEvent, Assets, Handle, RenderAssetUsages, embedded_asset};
+use bevy_asset::{
+    Asset, AssetEvent, Assets, Handle, RenderAssetUsages, embedded_asset, uuid_handle,
+};
 use bevy_camera::primitives::Aabb;
 use bevy_camera::visibility::NoAutoAabb;
 use bevy_color::{Color, ColorToComponents, ColorToPacked};
@@ -25,11 +27,12 @@ use bevy_render::render_resource::{
     AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat, TextureViewDescriptor,
     TextureViewDimension,
 };
+use bevy_render::storage::ShaderBuffer;
 use bevy_shader::ShaderRef;
 use wave_forge::stages::Field;
 use wave_forge::{
     ChunkCoord, GROUND_CHANNELS, GrassThinning, GroundMesh, GroundRelief, VolumeMesh,
-    far_ground_categories, far_ground_values, far_steps,
+    far_ground_categories, far_ground_values,
 };
 
 /// How many colours a palette holds: one per category a Rules stage can have.
@@ -183,6 +186,76 @@ pub struct GroundMaterials {
     #[texture(111, dimension = "2d_array")]
     #[sampler(112)]
     pub normal_roughness: Handle<Image>,
+    /// Between which distances from [`GroundView::focus`], along the farther axis and in chunks, a
+    /// far ground's vertices move onto the next, coarser level ([`far_ground_material`]); farther
+    /// than any view for ground that never moves.
+    #[uniform(113)]
+    pub morph: Vec2,
+    /// The [`GroundView`], one buffer for every material.
+    #[storage(114, read_only)]
+    pub view: Handle<ShaderBuffer>,
+}
+
+/// No vertex moves onto a coarser level.
+const NO_MORPH: Vec2 = Vec2::new(1e9, 2e9);
+
+/// Where the ground and the water are seen from. A game with a far ground in levels, or on a planet,
+/// sets it every frame; every ground and water material reads it from one buffer, so it costs the
+/// same however much ground is drawn.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct GroundView {
+    /// The player's place on the ground plane (x, z), as [`crate::GenerationFocus`] follows it: what
+    /// the far ground's levels lie around and the planet curves away from.
+    pub focus: Vec2,
+    /// A chunk's width along x and z, in world units.
+    pub span: Vec2,
+    /// The planet's radius in world units, which the ground and the water curve away by, so distant
+    /// land sinks below the horizon; 0 for a flat world. The Earth's look has 7 320 000 m, more than
+    /// its 6 371 000 since air bends light along the ground. Only what is drawn moves, by 7 mm at
+    /// 320 m.
+    pub planet_radius: f32,
+}
+
+impl Default for GroundView {
+    fn default() -> Self {
+        Self {
+            focus: Vec2::ZERO,
+            span: Vec2::ONE,
+            planet_radius: 0.0,
+        }
+    }
+}
+
+impl GroundView {
+    /// As `ground_view.wesl` lays it out.
+    fn buffer(&self) -> ShaderBuffer {
+        let curvature = if self.planet_radius > 0.0 {
+            0.5 / self.planet_radius
+        } else {
+            0.0
+        };
+        let data = vec![
+            self.focus.x,
+            self.focus.y,
+            self.span.x,
+            self.span.y,
+            curvature,
+            0.0,
+        ];
+        ShaderBuffer::new(data, RenderAssetUsages::default())
+    }
+}
+
+/// The buffer [`GroundView`] is written to.
+const GROUND_VIEW: Handle<ShaderBuffer> = uuid_handle!("0f5f1f5b-3c7e-4c52-9a53-6c1c0a4de7b1");
+
+/// Writes the [`GroundView`] to its buffer when it changes.
+fn view_ground(view: Res<GroundView>, mut buffers: ResMut<Assets<ShaderBuffer>>) {
+    if view.is_changed() {
+        buffers
+            .insert(&GROUND_VIEW, view.buffer())
+            .expect("a handle of a fixed id");
+    }
 }
 
 impl GroundMaterials {
@@ -309,6 +382,15 @@ pub fn ramp_image(ramps: &[GroundRamp]) -> Image {
 }
 
 impl MaterialExtension for GroundMaterials {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://wave_forge_bevy/shaders/ground_view.wesl".into()
+    }
+
+    /// The same movement in the prepass, so depth and shadows follow the ground.
+    fn prepass_vertex_shader() -> ShaderRef {
+        "embedded://wave_forge_bevy/shaders/ground_view.wesl".into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         "embedded://wave_forge_bevy/shaders/ground.wesl".into()
     }
@@ -324,6 +406,7 @@ pub struct WaveForgeMaterialsPlugin;
 impl Plugin for WaveForgeMaterialsPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "shaders/ground.wesl");
+        embedded_asset!(app, "shaders/ground_view.wesl");
         embedded_asset!(app, "shaders/grass.wesl");
         embedded_asset!(app, "shaders/vegetation.wesl");
         embedded_asset!(app, "shaders/water.wesl");
@@ -335,6 +418,7 @@ impl Plugin for WaveForgeMaterialsPlugin {
         ))
         .init_resource::<Wind>()
         .init_resource::<GrassFade>()
+        .init_resource::<GroundView>()
         .add_systems(
             Update,
             (
@@ -342,6 +426,7 @@ impl Plugin for WaveForgeMaterialsPlugin {
                 blow::<VegetationMaterials>,
                 fade::<GrassMaterials>,
                 fade::<GroundMaterials>,
+                view_ground,
             ),
         );
     }
@@ -656,9 +741,20 @@ impl Default for WaterLook {
 pub struct WaterMaterials {
     #[uniform(100)]
     pub look: WaterLook,
+    /// The [`GroundView`], so the water curves away with the ground.
+    #[storage(114, read_only)]
+    pub view: Handle<ShaderBuffer>,
 }
 
 impl MaterialExtension for WaterMaterials {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://wave_forge_bevy/shaders/ground_view.wesl".into()
+    }
+
+    fn prepass_vertex_shader() -> ShaderRef {
+        "embedded://wave_forge_bevy/shaders/ground_view.wesl".into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         "embedded://wave_forge_bevy/shaders/water.wesl".into()
     }
@@ -680,6 +776,7 @@ pub fn water_material() -> WaterMaterial {
         },
         extension: WaterMaterials {
             look: WaterLook::default(),
+            view: GROUND_VIEW,
         },
     }
 }
@@ -1016,6 +1113,8 @@ pub fn ground_material_of(
             ramps: images.add(ramp_image(&[])),
             relief: images.add(relief_image(&[])),
             layout: GroundMaterials::NEAR_LAYOUT,
+            morph: NO_MORPH,
+            view: GROUND_VIEW,
             texture_layers: images.add(texture_layer_image(&[])),
             albedo_height: images.add(no_texture_sets()),
             normal_roughness: images.add(no_texture_sets()),
@@ -1023,43 +1122,45 @@ pub fn ground_material_of(
     }
 }
 
-/// The ground material of a coarse chunk's far ground, once it is built and its chunk of the
-/// Rules stage `categories` (at the far ground's scale) has arrived: each vertex of its grid of
-/// coarse columns takes the category of the column under it ([`wave_forge::far_ground_categories`]),
-/// which `palette_index` maps to a colour of `palette`, the near ground's say, so the ramps and
+/// The ground material of a chunk of the far ground, once it is built, by the Rules stage
+/// [`crate::stages::WaveForgeStagesPlugin::with_far_ground_materials`] gives its level: each vertex
+/// of its grid of coarse columns takes the category of the column under it
+/// ([`wave_forge::far_ground_categories`]), which `palette_index` maps to a colour of `palette`, the near ground's say, so the ramps and
 /// reliefs the game gives the near ground's materials by index serve it too. Its cells are the
 /// coarse columns and the noise breaking its borders as coarse, so its colours, borders and rock
 /// meet the near ground's. Spawn it with [`crate::stages::far_ground_mesh`] at
-/// [`WaveForgeStages::far_ground_corner`]; `base` for all but the colour. `None` until both are
-/// there, or without a far ground.
+/// [`WaveForgeStages::far_ground_corner`]; `base` for all but the colour. In a level with a coarser
+/// one beyond it, it moves the mesh's vertices onto that level's surface before the level ends, by
+/// their distance from [`GroundView::focus`]. `None` until the chunk is built, or if its level was
+/// given no Rules stage.
 #[must_use]
 pub fn far_ground_material(
     stages: &WaveForgeStages,
-    chunk: ChunkCoord,
-    categories: &str,
+    at: FarChunk,
     palette_index: impl Fn(u8) -> u8,
     base: StandardMaterial,
     palette: Handle<Image>,
     images: &mut Assets<Image>,
 ) -> Option<GroundMaterial> {
-    let far = stages.far_ground(chunk)?;
-    let columns = stages.categories(categories, chunk)?;
-    let scale = stages.far_ground_scale()?;
+    let far = stages.far_ground(at)?;
+    let columns = stages.far_ground_categories(at)?;
+    let scale = stages.far_ground_levels()[at.level].scale;
     let cell = stages.settings().cell_size;
-    let steps = far_steps(columns.size[0], scale);
-    let side = scale * steps + 1;
+    let side = stages.far_ground_side(at.level);
     let ids: Vec<u8> = far_ground_categories(far, columns, scale, cell.to_array())
         .into_iter()
         .take((side * side) as usize)
         .map(&palette_index)
         .collect();
     let chunk_cells = stages.settings().chunk;
+    // The grid's squares, in world units.
     let spacing = Vec2::new(
         chunk_cells[0] as f32 * cell.x,
         chunk_cells[1] as f32 * cell.z,
-    ) / steps as f32;
+    ) * scale as f32
+        / (side - 1) as f32;
     let first = Vec2::new(0.5 * cell.x, 0.5 * cell.z) / spacing;
-    let corner = stages.far_ground_corner(chunk);
+    let corner = stages.far_ground_corner(at);
     let materials = Image::new(
         Extent3d {
             width: side,
@@ -1082,6 +1183,10 @@ pub fn far_ground_material(
             ramps: images.add(ramp_image(&[])),
             relief: images.add(relief_image(&[])),
             layout: Vec4::new(first.x, first.y, spacing.x / cell.x, 0.0),
+            morph: stages
+                .far_ground_morph(at.level)
+                .map_or(NO_MORPH, Vec2::from_array),
+            view: GROUND_VIEW,
             // The far ground draws every category in its colour.
             texture_layers: images.add(texture_layer_image(&[])),
             albedo_height: images.add(no_texture_sets()),
@@ -1090,23 +1195,19 @@ pub fn far_ground_material(
     })
 }
 
-/// The channels of a coarse chunk's far ground material ([`far_ground_material`]), for its
-/// `extension.channels`: each vertex of its grid takes the value of `cavity`, a field stage at the
-/// far ground's scale (a Horizon stage over the far height, say), of the column under it
+/// The channels of a far ground chunk's material ([`far_ground_material`]), for its
+/// `extension.channels`: each vertex of its grid takes the value of `cavity`, a field stage at its
+/// level's scale (a Horizon stage over the far height, say), of the column under it
 /// ([`wave_forge::far_ground_values`]) as its cavity, with no wetness or cover, so the far ground
 /// darkens as the near ground does by its channels. `None` until the far ground and the stage's
 /// chunk are both there, or without a far ground.
 #[must_use]
-pub fn far_ground_channels(
-    stages: &WaveForgeStages,
-    chunk: ChunkCoord,
-    cavity: &str,
-) -> Option<Image> {
-    let far = stages.far_ground(chunk)?;
-    let field = stages.field(cavity, chunk)?;
-    let scale = stages.far_ground_scale()?;
+pub fn far_ground_channels(stages: &WaveForgeStages, at: FarChunk, cavity: &str) -> Option<Image> {
+    let far = stages.far_ground(at)?;
+    let field = stages.field(cavity, at.chunk)?;
+    let scale = stages.far_ground_levels()[at.level].scale;
     let cell = stages.settings().cell_size;
-    let side = scale * far_steps(field.size[0], scale) + 1;
+    let side = stages.far_ground_side(at.level);
     let channels: Vec<f32> = far_ground_values(far, field, scale, cell.to_array())
         .into_iter()
         .take((side * side) as usize)

@@ -8,7 +8,7 @@
 
 use super::edits::{Edit, PointId};
 use super::pack::{Output, Pack, StageKind};
-use super::runtime::{Point, Runtime, StageError};
+use super::runtime::{Painting, Point, Runtime, StageError};
 use serde::{Deserialize, Serialize};
 use wfc_core::ChunkCoord;
 
@@ -336,6 +336,56 @@ fn chunks_near(size: [u32; 2], path: &[[f32; 3]], radius: f32) -> Vec<ChunkCoord
     let (xs, ys) = (span(0), span(1));
     ys.flat_map(|y| xs.clone().map(move |x| ChunkCoord::new(x, y, 0)))
         .collect()
+}
+
+impl Painting {
+    /// Paints `colour` on every pixel whose centre lies within `radius` pixels of `path`, a stroke
+    /// through points in pixels, pixel (x, y) covering x to x + 1 and y to y + 1: an editor's round
+    /// hard brush on a map a Painted stage reads. A painted pixel takes the colour whole, so a map
+    /// keeps to its legend's colours; a path of one point paints a disc, and what lies beyond the
+    /// picture is left out.
+    pub fn paint_stroke(&mut self, path: &[[f32; 2]], radius: f32, colour: [u8; 4]) {
+        let segments = path.windows(2).map(|pair| (pair[0], pair[1]));
+        if self.width == 0 || self.height == 0 {
+            return;
+        }
+        let dab = (path.len() == 1).then(|| (path[0], path[0]));
+        for (a, b) in segments.chain(dab) {
+            if a.iter().chain(&b).any(|value| !value.is_finite()) {
+                continue;
+            }
+            // The pixels whose centres the segment's reach can cover, within the picture; the
+            // distance below decides each.
+            let span = |axis: usize, size: u32| {
+                let low = (a[axis].min(b[axis]) - radius - 0.5).floor().max(0.0);
+                let high = (a[axis].max(b[axis]) + radius - 0.5)
+                    .ceil()
+                    .min(size as f32 - 1.0);
+                low as u32..=high as u32
+            };
+            for y in span(1, self.height) {
+                for x in span(0, self.width) {
+                    let centre = [x as f32 + 0.5, y as f32 + 0.5];
+                    if distance_to_segment(centre, a, b) <= radius {
+                        self.pixels[(y * self.width + x) as usize] = colour;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// How far `point` lies from the segment from `a` to `b`.
+fn distance_to_segment(point: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let along = [b[0] - a[0], b[1] - a[1]];
+    let length = along[0] * along[0] + along[1] * along[1];
+    let t = if length == 0.0 {
+        0.0
+    } else {
+        (((point[0] - a[0]) * along[0] + (point[1] - a[1]) * along[1]) / length).clamp(0.0, 1.0)
+    };
+    let nearest = [a[0] + t * along[0], a[1] + t * along[1]];
+    ((point[0] - nearest[0]).powi(2) + (point[1] - nearest[1]).powi(2)).sqrt()
 }
 
 #[cfg(test)]

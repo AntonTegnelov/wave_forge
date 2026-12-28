@@ -1,6 +1,6 @@
 # Status
 
-Where Wave Forge stands, area by area, as of 2026-10-09. Where it is heading is in
+Where Wave Forge stands, area by area, as of 2026-12-19. Where it is heading is in
 [roadmap.md](roadmap.md), and how far each user story has got is in
 [story-coverage.md](story-coverage.md). Update this page in the pull request that changes what it
 says.
@@ -14,7 +14,8 @@ stages) has its runtime and a first slice.
 **Build.** The workspace builds on Rust 1.98.1 (edition 2024) with wgpu 30. No library crate needs
 an async runtime. Continuous integration on GitHub Actions runs formatting, clippy with warnings as
 errors, every test including the GPU tests on Mesa's lavapipe, the per-crate feature builds, the
-Godot checks in a real Godot and the Bevy tests, on every pull request
+Godot checks in a real Godot and the Bevy tests, on every pull request; every push to `develop`
+also builds the Godot extension for Windows and macOS and runs the solver's tests there
 ([environment.md](../guides/environment.md)).
 
 **Solver.** One workgroup solves one region per dispatch with the region resident in workgroup
@@ -36,10 +37,14 @@ world face and per-cell overrides.
 location tables, towns, assemblies of pieces, scatter chains, region jobs and rivers, curves drawn
 into the ground), checks it, and generates any stage around focus points, providers first, through
 reads bounded by each stage's reach, the same in any order. Towns are bounded WFC worlds per site
-behind the `TownSolver` seam, solved on the GPU. Edits and saves with persistence per stage keep
+behind the `TownSolver` seam, solved on the GPU, and a Wfc stage solves a plane of tiles a region at
+a time through the same seam, as categories other stages read. Edits and saves with persistence per stage keep
 what a player changed. `StageWorker` runs it on a thread. The valley test pack
 (`examples/valley.world.ron`) generates rolling ground, towns on levelled sites and trees kept apart,
-and the ring world (`examples/rings.world.ron`) a bounded island that verifies G7
+and the ring world (`examples/rings.world.ron`) a bounded island that verifies G7; the zone test
+pack (`tests/fixtures/zones.world.ron`) verifies G5 with zones of segments laid out by templates,
+joined by passages and by stairs to the level below, and the tiled caves
+(`tests/fixtures/tiled_caves.world.ron`) verify G4 with painted Wang tiles, markers and a pixel scene
 ([reference/packs.md](../reference/packs.md)). The stage runtime runs on the CPU. A chunk's ground
 comes as a mesh and a height grid from any height field stage, seamless across chunks.
 
@@ -78,14 +83,24 @@ then plays it from its folder (M2). The maximal continent itself is `examples/co
 the reference desktop both run over their 10 minutes ([#319](https://github.com/AntonTegnelov/wave_forge/issues/319)), and M1's playback flies with
 single frames over its bar ([#442](https://github.com/AntonTegnelov/wave_forge/issues/442); [measurements.md](../research/measurements.md) D24 to D26).
 
-**Tooling.** The `wave-forge` CLI, PNG and isometric renderers, glTF model export for the city's
-modules, an invariant checker, the streaming, game-session, order-diff and golden-world tests
+**Tooling.** The `wave-forge` CLI, PNG and isometric renderers, frames and a video of a chunk's
+solve round by round (`wfc-solve-video`), a screen saver that places a city block by block as the
+solver does (`examples/screensaver`), glTF model export for the city's modules, an invariant
+checker, the streaming, game-session, order-diff and golden-world tests
 ([testing.md](../guides/testing.md)).
+
+**Release.** Nothing is published. A release candidate is built by hand on Linux, Windows and macOS
+(`release-candidate.yml`): the addon assembled with each platform's library and the four library
+crates packaged, uploading nothing. The owner's steps from there are the release checklist in
+[contributing.md](../guides/contributing.md#release-checklist). Newcomers' walkthroughs have run
+with agents ([walkthroughs.md](../research/walkthroughs.md)); the ones with people wait for the
+release ([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)).
 
 ## Headline numbers
 
-All from the dev container's NVIDIA RTX 3070 through Mesa's dozen (Vulkan on Direct3D 12), release
-builds, the city rule set unless a row says otherwise; protocols and history in [measurements.md](../research/measurements.md).
+Release builds of the city rule set unless a row says otherwise, on the earlier dev container's
+NVIDIA RTX 3070 through Mesa's dozen (Vulkan on Direct3D 12) unless a row names the GTX 1080.
+Protocols and history are in [measurements.md](../research/measurements.md).
 
 | What | Result | Test |
 |---|---|---|
@@ -150,14 +165,14 @@ Each is a gap between the code and the design or the stories, with where it is t
   ([#202](https://github.com/AntonTegnelov/wave_forge/issues/202)).
 - **Scenes bound to points are pooled only when they reset themselves**
   ([godot.md](../reference/godot.md#scenes)). The authoring tools are Godot's: presets, the stage
-  stack, brushes, the bake, the kit import and the candidate viewer in its editor
+  stack, brushes for the world and for a Painted stage's map, the bake, the kit import and the
+  candidate viewer in its editor
   ([godot.md](../reference/godot.md#editor)); Bevy's wait for Bevy's editor
   ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)). Far proxies, occluders and GI by
   content class are built ([#47](https://github.com/AntonTegnelov/wave_forge/issues/47)); occluders
-  pay only from street level (E50, E80). A Bevy example maps region tags to `bevy_kira_audio` and place
-  names to Fluent ([bevy.md](../reference/bevy.md#sound-and-names)); interiors that reverb through buses wait for an audio
-  crate that has them on the tracked Bevy
-  ([#195](https://github.com/AntonTegnelov/wave_forge/issues/195)).
+  pay only from street level (E50, E80). A Bevy example maps region tags to `bevy_seedling`,
+  rooms that reverb on a bus of their own included, and place names to Fluent
+  ([bevy.md](../reference/bevy.md#sound-and-names)).
 - **No sediment transport.** The droplets are the continent's erosion. A prototype stage that
   carries sediment down rivers is parked on the branch `feat/transport`: its look did not beat the
   droplets' at nine times their cost, and no story needs deltas or braided channels yet. If a game
@@ -165,4 +180,8 @@ Each is a gap between the code and the design or the stories, with where it is t
   ([#348](https://github.com/AntonTegnelov/wave_forge/issues/348)).
 - **Licences for a distributed build.** Everything in both integrations' dependency trees is MIT,
   Apache-2.0, Zlib or Unlicense except godot-rust (0.5.6), which is MPL-2.0: compatible, but a
-  distributed extension binary has to say where the MPL-covered source can be obtained.
+  distributed extension binary has to say where the MPL-covered source can be obtained, which the
+  addon's `LICENSE_godot-rust.txt` does. The addon also carries its CC0 assets' licences
+  (`ground_textures/LICENSE_ambientCG.txt`, `nature/LICENSE_Quaternius.txt`). The Bevy sound
+  example alone uses `bevy_seedling`, which brings the MPL-2.0 crate `triple_buffer`; the plugin does
+  not depend on either.

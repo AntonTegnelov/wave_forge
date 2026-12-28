@@ -119,6 +119,10 @@ pub struct TownRequest<'a> {
     pub top: Option<&'a Selector>,
     /// The columns the town is not built in, if a mask leaves any out.
     pub outside: Option<Outside<'a>>,
+    /// Whether it is a plane rather than a town: every layer allows every tile and no face is
+    /// banned, `bottom` and `top` are not read, and the plane is the lowest layer. A module set
+    /// learnt from a template stacks freely, so its layers are independent planes.
+    pub flat: bool,
 }
 
 /// The columns of a town a mask leaves out ([`crate::stages::SolveMask`]): each in cells from the
@@ -153,6 +157,14 @@ pub trait TownSolver: Send {
     /// # Errors
     /// A [`TownError`] naming what is wrong.
     fn solve(&mut self, request: &TownRequest<'_>) -> Result<Town, TownError>;
+
+    /// The template value each tile of the rule set `rules` stands for, in tile order: the `n` of
+    /// its module's `value <n>` tag, which a module set learnt from a template gives every module
+    /// ([`crate::template::learn`]), or `None` for a tile without one.
+    ///
+    /// # Errors
+    /// [`TownError::UnknownRules`] for a rule set the solver was not given.
+    fn tile_values(&self, rules: &str) -> Result<Vec<Option<u32>>, TownError>;
 }
 
 /// A solver on a GPU device of its own for `ruleset`, as [`crate::Builder::build`] makes one: what
@@ -260,7 +272,11 @@ impl<S: Solver + Send> TownSolver for WfcTowns<S> {
             .sets
             .get_mut(request.rules)
             .ok_or_else(|| TownError::UnknownRules(request.rules.to_owned()))?;
-        let mut prior = town_prior(&set.file, self.chunk.z, request.bottom, request.top)?;
+        let mut prior = if request.flat {
+            Prior::open(u32::try_from(set.file.num_tiles()).expect("at most 256 tiles"))
+        } else {
+            town_prior(&set.file, self.chunk.z, request.bottom, request.top)?
+        };
         if let Some(outside) = &request.outside {
             let tiles = outside.tiles.mask(&set.file)?;
             let ground = match outside.ground {
@@ -318,6 +334,24 @@ impl<S: Solver + Send> TownSolver for WfcTowns<S> {
             size: request.size,
             chunks,
         })
+    }
+
+    fn tile_values(&self, rules: &str) -> Result<Vec<Option<u32>>, TownError> {
+        let set = self
+            .sets
+            .get(rules)
+            .ok_or_else(|| TownError::UnknownRules(rules.to_owned()))?;
+        Ok((0..set.file.num_tiles())
+            .map(|tile| {
+                set.file.modules().and_then(|modules| {
+                    modules
+                        .prototype_of(tile)
+                        .tags
+                        .iter()
+                        .find_map(|tag| tag.strip_prefix("value ")?.parse().ok())
+                })
+            })
+            .collect())
     }
 }
 

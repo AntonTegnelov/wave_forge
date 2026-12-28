@@ -500,6 +500,11 @@ fn play() -> Result<Session, String> {
             .fold(FaceMeetings::default(), |sum, m| sum + *m),
         largest_network_share,
     };
+    // The driver faults if the process exits while the worker's device is still being torn down.
+    worker
+        .finish()
+        .join()
+        .expect("the worker's thread reports its panics instead of ending by one");
     session.print(&path);
     Ok(session)
 }

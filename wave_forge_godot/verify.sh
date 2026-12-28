@@ -9,18 +9,22 @@
 # then `godot/verify_tables.gd`, which gives a pack tables of facts from GDScript, then
 # `godot/verify_decals.gd`, which lays decals along a road, then
 # `godot/verify_continent_kits.gd`, which checks and binds authored town models, then
-# `godot/verify_painted.gd`, which gives a pack a painted map, then
+# `godot/verify_painted.gd`, which gives a pack a painted map, then `godot/verify_paint_map.gd`,
+# which paints a Painted stage's map with strokes, then `godot/verify_wfc.gd`, which
+# lays out rooms with a Wfc stage from a template image, then
 # `godot/verify_noise.gd`, which reads a FastNoiseLite resource through a pack, then
 # `godot/verify_edits.gd`, which fells a tree and raises the ground, then `godot/verify_frozen.gd`,
 # which keeps frozen chunks in a directory while they are out of memory, then `godot/verify_assemble.gd`,
 # which places a village's pieces, then `godot/verify_scenes.gd`, which binds scenes to them, then
 # `godot/verify_variants.gd`, which binds a kind's variants to scenes of their own, then
+# `godot/verify_blocks.gd`, which draws trees far out in few MultiMeshes, then
 # `godot/verify_cave_scenes.gd`, which binds scenes to a cave's rooms and spawns, then
 # `godot/verify_pooling.gd`, which reuses the nodes of scenes that reset themselves, then
 # `godot/verify_ground.gd`, which gives the ground a material per category, then
 # `godot/verify_water.gd`, which draws a valley's lakes and river as water, then
 # `godot/verify_ambience.gd`, which plays the terrain's sounds along a river and at a shore, then
 # `godot/verify_far.gd`, which draws the far ground where the near ground is missing, then
+# `godot/verify_far_levels.gd`, which draws a far ground of three levels, then
 # `godot/verify_volume.gd`, which draws a volume's surface and collides with its cave, then
 # `godot/verify_bake.gd`, which bakes an area into a scene of plain nodes, then
 # `godot/verify_import.gd`, which proposes a module set from a MeshLibrary, then
@@ -37,7 +41,7 @@
 # `godot/verify_typed_maps.gd`, which loads a scene saved with untyped maps into the typed ones, then
 # `godot/verify_presets.gd`, which takes every preset the plugin ships as a new node and checks it
 # stands a lit, walkable world with nothing printed, then `godot/verify_walk.gd`, which walks
-# the default preset with the plugin's walker and no code, then `godot/verify_demo.gd`, which runs
+# every preset with the checks' walker and no code, then `godot/verify_demo.gd`, which runs
 # the addon's demo scene, lit by its sun and sky, with nothing printed, then
 # `godot/verify_scene_paths.gd`, which loads many scenes bound by path with nothing printed, then
 # the editor itself, headless,
@@ -75,18 +79,22 @@ godot_run verify_tables.gd --headless --path "$here/godot" --script verify_table
 godot_run verify_decals.gd --headless --path "$here/godot" --script verify_decals.gd
 godot_run verify_continent_kits.gd --headless --path "$here/godot" --script verify_continent_kits.gd
 godot_run verify_painted.gd --headless --path "$here/godot" --script verify_painted.gd
+godot_run verify_paint_map.gd --headless --path "$here/godot" --script verify_paint_map.gd
+godot_run verify_wfc.gd --headless --path "$here/godot" --script verify_wfc.gd
 godot_run verify_noise.gd --headless --path "$here/godot" --script verify_noise.gd
 godot_run verify_edits.gd --headless --path "$here/godot" --script verify_edits.gd
 godot_run verify_frozen.gd --headless --path "$here/godot" --script verify_frozen.gd
 godot_run verify_assemble.gd --headless --path "$here/godot" --script verify_assemble.gd
 godot_run verify_scenes.gd --headless --path "$here/godot" --script verify_scenes.gd
 godot_run verify_variants.gd --headless --path "$here/godot" --script verify_variants.gd
+godot_run verify_blocks.gd --headless --path "$here/godot" --script verify_blocks.gd
 godot_run verify_cave_scenes.gd --headless --path "$here/godot" --script verify_cave_scenes.gd
 godot_run verify_pooling.gd --headless --path "$here/godot" --script verify_pooling.gd
 godot_run verify_ground.gd --headless --path "$here/godot" --script verify_ground.gd
 godot_run verify_water.gd --headless --path "$here/godot" --script verify_water.gd
 godot_run verify_ambience.gd --headless --path "$here/godot" --script verify_ambience.gd
 godot_run verify_far.gd --headless --path "$here/godot" --script verify_far.gd
+godot_run verify_far_levels.gd --headless --path "$here/godot" --script verify_far_levels.gd
 godot_run verify_volume.gd --headless --path "$here/godot" --script verify_volume.gd
 godot_run verify_bake.gd --headless --path "$here/godot" --script verify_bake.gd
 godot_run verify_import.gd --headless --path "$here/godot" --script verify_import.gd

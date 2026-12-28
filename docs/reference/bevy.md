@@ -52,8 +52,9 @@ nothing blocks.
 
 `WaveForgeStagesPlugin::new(targets, settings, build)` runs a pack of stages
 ([packs.md](packs.md)) on a thread of its own through `StageWorker`. `build` is a closure that makes
-the `Runtime` on that thread, so a town solver builds its GPU device there: a device of its own, not
-Bevy's. Whether towns should share Bevy's device is the same measurement as the solver's
+the `Runtime` on that thread. Solve and [Wfc](packs.md#wfc) stages need a town solver, given with
+`Runtime::with_towns`, which builds its GPU device there: a device of its own, not Bevy's. Whether
+towns should share Bevy's device is the same measurement as the solver's
 ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)). A Region stage's job is registered
 there too, with `Runtime::with_region_job`. To sample a stage, read an atlas or locate a site
 without chunks, a game builds a `Runtime` of the same pack and seed and calls `sample`, `atlas` or
@@ -81,8 +82,8 @@ itself, and holds no shapes for a town's modules: a game adds its towns' collide
   `failure()`. `set_facts(facts)` and `focus(table,
   id)` hand the stages new tables of facts and a focused row ([packs.md](packs.md#tables-of-facts)):
   a game keeps its own `Facts`, gives it rows, and hands a copy here; the runtime `build` makes is
-  given its first facts and focus there. `give_painting(name, painting)` gives the Painted stages
-  that read `name` a map the game paints ([packs.md](packs.md#painted)), which `build` can give its
+  given its first facts and focus there. `give_painting(name, painting)` gives the Painted and Wang
+  stages that read `name` a map the game paints or a sheet of tiles ([packs.md](packs.md#painted)), which `build` can give its
   runtime first too. A location's `Site::name()` is a translation key with
   arguments ([packs.md](packs.md#locations)), for a game's localisation, a Fluent bundle say
   ([Sound and names](#sound-and-names)). The
@@ -107,30 +108,32 @@ itself, and holds no shapes for a town's modules: a game adds its towns' collide
   ([packs.md](packs.md#scatter)), so a game's own models bind as variants as any do. A point's
   entity also gets a `MeshTag` of its look (`Point::look`), which the vegetation shader reads
   ([Wind](#wind)). Insert it before the stages it binds arrive.
-- `.with_ground_materials(stage)` gives the ground the categories of a Rules or Area stage as
-  materials ([Ground materials](#ground-materials)); `WaveForgeStages::ground_materials(chunk)`
+- `.with_ground_materials(stage)` gives the ground the categories of a Rules, Nearest, Painted,
+  Wfc, Wang or Area stage as materials ([Ground materials](#ground-materials)); `WaveForgeStages::ground_materials(chunk)`
   gives them per ground vertex, and `settings()` how chunks and cells sit in Bevy's world.
 - `.with_radius(stage, radius)` generates one target within a radius of its own around every
   `GenerationFocus`, the others keeping each focus's radius.
 - `.with_far_ground(stage, scale)` builds a far ground beyond the ground from a coarse field stage
-  of that scale ([packs.md](packs.md#far-ground)), on square chunks only (the plugin panics when
-  built otherwise), one per coarse chunk, again whenever ground comes
-  or goes on or beside it: `WaveForgeStages::far_ground(chunk)` returns it, `far_ground_mesh` makes
-  it a Bevy mesh to spawn at `far_ground_corner(chunk)`, and `FarGroundReady` and
-  `FarGroundDropped` announce it. Give the stage a radius of its own with `.with_radius`. To
-  colour it as the Godot node does, generate a Rules stage at the same scale with the same radius
-  and give `wave_forge::far_ground_categories` the far ground and that stage's
-  `categories(stage, chunk)`: the category each vertex stands on, for the mesh's colours. To draw
-  it as the near ground is drawn instead, `materials::far_ground_material(stages, chunk, stage,
-  palette_index, base, palette, images)` gives a coarse chunk's far ground a `GroundMaterial`: its
+  of that scale ([packs.md](packs.md#far-ground)), on square chunks only, one mesh per coarse chunk.
+  Give the stage a radius of its own with `.with_radius`; the plugin panics when built without.
+  `FarGroundReady` announces a chunk to draw, again whenever ground comes or goes on or beside it,
+  and `FarGroundDropped` one to take away, both by a `FarChunk`, its level and the chunk of that
+  level's stage: `far_ground_mesh(stages, at)` makes the chunk's mesh to spawn at
+  `far_ground_corner(at)`, and `WaveForgeStages::far_ground(at)` gives what it is made of.
+  `.with_far_ground_materials(stage)` after it names a Rules stage at the same scale with the same
+  radius, which the chunks then wait for, and `materials::far_ground_material(stages, at,
+  palette_index, base, palette, images)` draws a chunk by it as the near ground is drawn: its
   categories per vertex of its grid of coarse columns, each mapped by `palette_index` to a colour of
   the near ground's palette (by category name, as the Godot node maps them), so the near ground's
   ramps and reliefs serve it too, its cells the coarse columns and the noise breaking its borders
-  as coarse ([Ground materials](#ground-materials)). `materials::far_ground_channels(stages, chunk,
+  as coarse ([Ground materials](#ground-materials)). `materials::far_ground_channels(stages, at,
   cavity)` gives it channels to set as `extension.channels`: each vertex's cavity the value of
   `cavity`, a field stage at the same scale and radius, under it, a Horizon stage over the far
   height say ([packs.md](packs.md#horizon)), so its valleys darken as the near ground's hollows do
-  (as Godot's `far_ground_cavity_stage`). `far_ground_scale()` gives the coarse stage's scale.
+  (as Godot's `far_ground_cavity_stage`). A game that colours the mesh's vertices itself gives
+  `wave_forge::far_ground_categories` the far ground and `far_ground_categories(at)`.
+- `.with_far_ground` again adds a coarser level beyond the last, so the ground coarsens with
+  distance and reaches tens of kilometres ([Far ground in levels](#far-ground-in-levels)).
 - `.with_ground(stage)` builds each chunk's ground from a field stage once the fields around it
   have arrived ([packs.md](packs.md#ground)): `WaveForgeStages::ground(chunk)` returns the
   `GroundMesh`, relative to `chunk_corner(chunk)`, `GroundReady(chunk)` and `GroundDropped(chunk)`
@@ -186,23 +189,37 @@ cargo run -p wave_forge_bevy --release --example first_look
 ## Sound and names
 
 `wave_forge_bevy/examples/sound_and_names.rs` is the mapping a game writes from region tags and
-place names to `bevy_kira_audio` and Fluent, neither of which the plugin depends on.
+place names to `bevy_seedling` and Fluent, neither of which the plugin depends on.
 
-- Each of a chunk's emitters becomes an entity with a `SpatialAudioEmitter` playing a looped sound
-  for its key, spawned on `ChunkUpdated` and stopped on `ChunkEvicted` or when the chunk is
-  generated again.
-- A sound on the other side of a wall from the listener, one indoors and the other not, is heard
-  over a quarter of its `SpatialRadius`. Interiors do not reverb or route a room's sounds through
-  a bus of their own yet ([#195](https://github.com/AntonTegnelov/wave_forge/issues/195)).
-  `bevy_kira_audio` 0.27.1 can: a channel added with an `AudioTrack` plays its sounds through that
-  track's effects, kira's reverb among them.
+- Each of a chunk's emitters becomes a looped `SamplePlayer` at its place, for its key, spawned on
+  `ChunkUpdated` and despawned on `ChunkEvicted` or when the chunk is generated again. The example
+  also gives each chunk's first room a hum. A pool plays at most 32 sounds at a time by default and
+  drops the rest for good, looped ones too, so a game with a sound in every room chooses the nearest.
+- A sound in a room plays in a `SamplerPool` of the rooms' own, whose bus goes on to
+  `bevy_seedling`'s `SoundEffectsBus` and to one `FreeverbNode` beside it, so rooms ring and a game
+  sets their volume or effects in one place. A sound outdoors plays in `bevy_seedling`'s
+  `SpatialPool`, dry. For rooms that sound different, a hall and a cave say, give each kind a bus and
+  a reverb: reverbs are dear, so not one per room.
+- A sound on the other side of a wall from the listener, one indoors and the other not, is muffled:
+  its `SpatialBasicNode` takes away what lies above 400 Hz.
+- Four things of `bevy_seedling` 0.9.0 to know, which the example works around
+  ([bevy-seedling.md](../research/bevy-seedling.md) has the cause of each and whether it is a bug):
+  - `EffectsQuery::get_effect_mut` fails for a sound with more than one effect, which every sound in
+    `SpatialPool` has; the example finds a sound's effect by its `EffectOf`.
+  - Without an audio output, starting the stream fails a system, which ends the app under Bevy's
+    default error handler, and a sound played after that panics. The example logs errors instead, and
+    its sound systems run only once the `SampleRate` resource exists.
+  - Only loaded files are resampled; the example makes its tones at the output's `SampleRate`.
+  - An `InterleavedResourceF32` falls silent after its first block, unless it has two channels and
+    plays into at least two: a bug of `firewheel-core` 0.15.0 underneath. The example gives its
+    generated tones as a list of channels.
 - A location's `Site::name()` is formatted by a thread-safe Fluent bundle
   (`fluent::concurrent::FluentBundle`, so it can be a resource) from its key and arguments, the
   isolation marks off, and a key without a translation falls back to the key.
 
-`bevy_kira_audio` links ALSA on Linux, so building the example there needs `libasound2-dev`, as
+`bevy_seedling` links ALSA on Linux, so building the example there needs `libasound2-dev`, as
 the Bevy CI job installs. Its tests run with `cargo test`; running it needs a compute device, and
-without an audio output it warns and still runs.
+without an audio output it logs an error and plays nothing.
 
 ## Far proxies
 
@@ -229,6 +246,39 @@ coarser level is drawn from where its error spans that many pixels, pushed out b
 of the chunk's bounds so no point of the chunk is nearer, and a level's error counts as at least
 every finer level's. A level no distance would draw is left out. Bevy chooses no mesh's level on its
 own, so a game that wants the levels spawns these instead of `ground_mesh`.
+
+## Far ground in levels
+
+Several coarse stages, each a whole multiple of the scale of the one before it, make one far ground
+([packs.md](packs.md#far-ground)), laid around the first `GenerationFocus`:
+
+```rust
+WaveForgeStagesPlugin::new(&["height", "far8", "far8_surface", "far16", "far16_surface"], settings, build)
+    .with_ground("height")
+    .with_far_ground("far8", 8).with_far_ground_materials("far8_surface")
+    .with_far_ground("far16", 16).with_far_ground_materials("far16_surface")
+    // and a radius for each of the four, the same for a level's two stages
+```
+
+The plugin panics when built if the levels leave no room between them, and says what radius would.
+The messages keep every place under one level: a chunk that others take the place of is dropped in
+the frame they are ready.
+
+Each level's vertices move onto the next one's surface before the level ends, so nothing jumps and
+no crack opens. `far_ground_material` does it from two things a game keeps up:
+
+- **`GroundView`**, a resource with the player's place on the ground plane (`focus`), a chunk's
+  width (`span`) and the planet's radius, set every frame. One buffer holds it for every material, so
+  it costs the same however much ground is drawn.
+- **Bounds.** Spawn the chunk with `far_ground_bounds(stages, at, planet_radius)` and Bevy's
+  `NoAutoAabb`, or it is culled by where its vertices were before they moved.
+
+`GroundView::planet_radius` curves the ground, the far ground and the water away from the player, so
+distant land sinks under the horizon: 0, the default, is a flat world, and 7 320 000 m has the
+Earth's look, more than its 6 371 000 because air bends light along the ground. Only what is drawn
+moves, by 7 mm at 320 m and 171 m at 50 km. On a planet of a few kilometres the near
+ground and the water sink by metres too: widen their entities' `Aabb` down by the same square of the
+distance over twice the radius, or Bevy culls them by where they stood.
 
 ## Water
 

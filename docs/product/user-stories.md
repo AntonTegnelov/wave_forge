@@ -205,8 +205,16 @@ order and the reroll are known from community reverse engineering (unverified fr
 - The simulation of materials stays the engine's; the world is handed over as data.
 
 **Needs.** Import (images), Region jobs with retries, Solve with Wang tiles, Apply (stamps), Scatter
-from markers. **Status:** started (2026-10-13): a painted biome map imports through a
-[Painted](../reference/packs.md#painted) stage; painted tiles, markers and pixel scenes do not yet.
+from markers. **Status:** verified by automated checks (2026-12-19). The test pack
+(`tests/fixtures/tiled_caves.world.ron`, `tests/tiled_caves.rs`) generates 4 by 3 biome regions of
+a map imported through a [Painted](../reference/packs.md#painted) stage, each filled with its
+biome's painted tiles laid as Wang tiles by a [Wang](../reference/packs.md#wang) stage, with a
+pixel scene stamped at its place by a second Painted stage and laid over the tiles by a Rules
+stage. A [Passages](../reference/packs.md#passages) stage makes every region passable, which a path
+search checks from each of its entries to every exit. Marker colours in the tiles and the scene
+become a point on each marked column through Scatter stages at spacing 1, with ids that are the
+same whatever order the chunks come in. The world is handed over as categories and points, and the
+simulation of its materials stays the game's.
 
 ### G5. A Caves of Qud-like world of zones
 
@@ -229,21 +237,21 @@ connects every open area, then populations from weighted XML tables and hand-mad
   on first emit.
 
 **Needs.** Import (maps and templates), Region jobs per zone, Filter (segmentation, connectivity),
-Solve inside masks, Scatter from tables, per-stage persistence. **Status:** started (2026-10-13): an
-authored map imports through a [Painted](../reference/packs.md#painted) stage, and a
-[Passages](../reference/packs.md#passages) stage makes every open cell of a zone reachable, its paths
-lining up with the neighbouring zones'. A template image teaches a module set of its patterns
-([constraints.md](../architecture/constraints.md#what-adjacency-can-express)); where a zone's segments
-are solved with them is the owner's decision
-([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)). The test pack
-(`tests/fixtures/zones.world.ron`, `tests/zones.rs`) has everything else of the first two criteria
-over 4 by 3 zones of an authored map: each zone cut into segments along the cells of a jittered
-grid with warped borders (Cellular noise's cell value through a Rules and a Connected stage), every
-open column reaching every other within its zone and across the world, the paths of neighbouring
-zones meeting at their shared edge, each zone's people drawn from its kind's table by weight on
-open ground, the same world whatever order its chunks come in, and a zone frozen on first emit
-coming back from its snapshot unchanged under a changed pack. Not yet: WFC in the segments, and
-stairs between zones, which a world one level deep has none of.
+Solve inside masks, Scatter from tables, per-stage persistence. **Status:** verified by automated checks
+(2026-12-19). The test pack
+(`tests/fixtures/zones.world.ron`, `tests/zones.rs`) generates 4 by 3 zones of an authored map
+imported through a [Painted](../reference/packs.md#painted) stage: each zone cut into segments along
+the cells of a jittered grid with warped borders (Cellular noise's cell value through a Rules and a
+Connected stage), each segment laid out by a [Wfc](../reference/packs.md#wfc) stage from its kind's
+template, learnt as WFC's overlapping model learns ([constraints.md](../architecture/constraints.md#what-adjacency-can-express)),
+every window of a segment one of its template's, every open column reaching every other within its
+zone and across the world through a [Passages](../reference/packs.md#passages) stage, the paths of
+neighbouring zones meeting at their shared edge, each zone's stair down meeting the stair up of the
+caverns below it, which are a level of their own, every stair reached from all the open ground of its
+level, each zone's people drawn from its kind's table by
+weight on open ground, the same world whatever order its chunks come in, and a zone frozen on first
+emit coming back from its snapshot unchanged under a changed pack. Both engines draw a Wfc stage
+(`verify_wfc.gd` on the GPU solver in Godot, and Bevy's stages test).
 
 ### G6. An Elite Dangerous-like galaxy of systems and planets
 
@@ -368,7 +376,7 @@ of five variants, bushes and rocks from the plugin's nature kit
 ([#372](https://github.com/AntonTegnelov/wave_forge/issues/372)), bodies and navigation; given to a fresh node in a lit scene, it starts on its
 own, stands that world and prints no error or warning (`verify_presets.gd`). The node follows the camera
 with no code, and a walker standing in for a game's player (the checks' own, `walker.tscn` in the
-verification project) walks the default preset, standing on its ground, with nothing printed
+verification project) walks every preset, standing on its ground, with nothing printed
 (`verify_walk.gd`). The ground is drawn asset free by the procedural reference shader, its
 materials meeting along broken lines and steep ground turning to rock, on every renderer
 (`render_presets.sh`'s contact sheets, [#322](https://github.com/AntonTegnelov/wave_forge/issues/322)).
@@ -376,7 +384,7 @@ A category can instead be drawn with one of eight CC0 texture sets the addon shi
 own, seen from the sides on steep ground and with no seam between chunks, its grass and far ground
 in the set's mean colour (`verify_ground.gd`, `verify_far.gd`, `render_ground.gd -- textured` on
 both renderers, Bevy's `ground_material_render`, [#323](https://github.com/AntonTegnelov/wave_forge/issues/323)).
-The default preset and the hills, archipelago and small city draw their grass, sand, rock and
+The default preset and the hills, archipelago, mountains and small city draw their grass, sand, rock and
 forest floor with them, each as bright as measured ground of its kind (`verify_presets.gd`), and an
 editor preview starting again keeps the sets it stacked (`verify_ground.gd`,
 [#405](https://github.com/AntonTegnelov/wave_forge/issues/405)).
@@ -388,7 +396,7 @@ ground out to about 1 km, so at eye level its horizon is terrain, not sky; its f
 where the ground does (`tests/presets.rs`, [#358](https://github.com/AntonTegnelov/wave_forge/issues/358)).
 Every preset's ground fills its view, and its colours are as bright as measured ground of their
 kind (`verify_presets.gd`, [#359](https://github.com/AntonTegnelov/wave_forge/issues/359)). The
-islands' and the archipelago's sea is drawn near the player as water tinted by its depth and fading
+islands' and the archipelago's sea and the mountains' lakes are drawn near the player as water tinted by its depth and fading
 in at the shore, with wet banks, the sea's plane leaving those chunks to it (`verify_presets.gd`,
 `render_presets.sh`'s views, [#389](https://github.com/AntonTegnelov/wave_forge/issues/389)).
 Grass grows in clumps that share a height, a lean and a colour between healthy and dry, each
@@ -422,8 +430,10 @@ The water a land drains by darkens and wets its ground along the lines it runs, 
 it: a Droplets stage gives the flow of its droplets as well as the ground they wore
 (`tests/droplets.rs`, [measurements.md](../research/measurements.md) L53,
 [#362](https://github.com/AntonTegnelov/wave_forge/issues/362)).
-Left: the timed walkthrough with five newcomers, near the release
-([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)), and the four other presets.
+An agent with no context reached the default preset's world in its own new project from the README
+in about 6 minutes, and what stopped it is fixed
+([walkthroughs.md](../research/walkthroughs.md)). Left: the timed walkthrough with five newcomers, near the release
+([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)).
 
 ### N2. Pick a preset and tweak it with a live preview
 
@@ -436,13 +446,15 @@ undo works for every change. **Needs.** Tier 0, preview in the editor, P6. **Sta
 (2026-10-04): packs declare parameters with ranges that stages read, and the presets in
 `examples/presets` tune three each: islands its land amount, roughness and tree density; hills and
 forests its relief, woods and meadow grass; canyon desert its canyons' width, its terraces and its
-cacti; the archipelago its islands' size, its reefs and its palms; the cave level, a volume, its
+cacti; the archipelago its islands' size, its reefs and its palms; the mountains, worn by rivers and
+then by ice, their peaks, how low the ice reached and their woods; the cave level, a volume, its
 caves, how often they open to the sky and its crystal; and the small city, solved by WFC from the
 city module set beside the world's centre and drawn from the plugin's city kit with no code, in
 grass that stops at its edge, how much of it is built, its hills and its woods. A sweep of every range over a grid of values and
 seeds finds a sound world at each, more land as `land` or `islands` rises, more trees as `trees` or
 `forest` does, more relief as `hills` does, more sand as `canyons` does, more level ground as
-`strata` does, more shallow water as `reefs` does, more hollow rock, openings and crystal as
+`strata` does, more shallow water as `reefs` does, higher summits as `peaks` does and more of the
+range worn away as `ice` does, more hollow rock, openings and crystal as
 `caves`, `openings` and `crystals` do and more buildings as `density` does, and a changed parameter
 regenerates only what reads it (`tests/presets.rs`, `verify_params.gd`). The hills are shaped
 rather than evenly bumpy: they run along ridgelines over flat valley floors, about a fifth of their
@@ -502,7 +514,9 @@ stage's mask keeps the town inside the painted columns, every other column of th
 ground under air. Erasing part of the mask solves that town again, the site staying where it was,
 while every chunk the eraser does not reach keeps its districts exactly (`tests/masks.rs`). The
 editor's plugin paints with the same brushes, and rings the ground a brush reaches with a decal
-cursor (`verify_paint.gd`); painting with the mouse in the editor is not automated.
+cursor (`verify_paint.gd`); its Map brush paints a Painted stage's map, a district or biome map,
+in the legend's colours, and the scene saves it (`verify_paint_map.gd`). Painting with the mouse
+in the editor is not automated.
 
 ### N5. Understand why nothing spawned
 
@@ -611,6 +625,9 @@ container: one seed gives one history, which ran in 5 ms and made 112 river stre
 for; a road levels the ground; and a history saved to JSON and read back gives the same ground in a
 fresh node. The walk was looked at in rendered pictures only. The afternoon from a clean checkout,
 and extending the history without Rust, still need a person.
+An agent with no context ran the example from its README in 4.5 minutes and added monasteries
+without Rust in about 3 more, and what slowed it is fixed
+([walkthroughs.md](../research/walkthroughs.md)).
 
 ## P: performance
 
@@ -660,7 +677,13 @@ canyon's near square no longer reads as a pit in its oblique view (`tests/far_gr
 measurement flies a camera at 30 m/s over the hills preset generated live with its far levels out
 to 2 km (`measure_view.gd`): in the dev container its near and far levels generate 139 000 and
 155 000 chunks a second of their own time, 40 and 25 a second of the flight (E75), and its frame
-rate on a desktop is the desktop script's `preset` part, not yet run. The continent played back from its bake
+rate is above 60 a second in every frame on a GTX 1080 in the container, 6.0 ms at the median and
+15.5 at most (E84), and on the reference desktop it is the desktop script's `preset` part, not yet
+run. In Godot a
+far ground whose resolution falls with distance reaches 71 km in nine levels, at 2.4 ms a frame at
+the median and about 7 at the 99th percentile on a GTX 1080 (E83,
+[#535](https://github.com/AntonTegnelov/wave_forge/issues/535)).
+The continent played back from its bake
 with its far ground out to about 2 km runs at p99 1.6 to 1.8 ms a frame at 1080p on the reference
 desktop, and the hills preset's far ground costs its GPU about 1.8 ms a frame
 ([measurements.md](../research/measurements.md) D18, D25). Beyond the 100 m Godot's shadows reach by default, the far ground's valleys darken by how much of the sky the land around hides, a Horizon stage over its coarse height given to the far and near ground alike, in both engines (`tests/horizon.rs`, `verify_far.gd`, Bevy's `stages.rs`; 0.155 ms a coarse chunk and no seam where they meet, E72, [#367](https://github.com/AntonTegnelov/wave_forge/issues/367)). Measured so far: a field stage costs 0.02 ms per chunk of 64 columns on the CPU in release (valley pack, dozen on the RTX 3070, [measurements.md](../research/measurements.md) E29), so fields are not what limits view distance.
@@ -703,7 +726,12 @@ The walk reads `/proc`, so it runs on Linux only.
 
 **Acceptance criteria.** On a reference integrated GPU, a reduced preset (smaller view radius,
 fewer stages near the player) keeps 30 frames per second and P1's hitch bars. Mobile is out of
-scope. **Status:** not started (2026-09-23).
+scope. **Status:** in progress (2026-12-19): the reduced preset is the small city preset at a view
+of 3 chunks, navigation 2 and grass 1 out and no far ground, walked at 4.2 m/s into its town as
+P1's measurement walks the full one (`measure_city_preset.gd --reduced`); the desktop script runs
+it on an integrated GPU with `-Only p5 -IntegratedGpu <index>`
+([desktop-measurements.md](../guides/desktop-measurements.md)). Left: that run on a reference
+integrated GPU.
 
 ### P6. Interactive editing
 
@@ -725,7 +753,8 @@ preset draws too (`measure_preview.gd`, E79). The far ground is a known cost out
 which are for the 3 by 3 preview: a changed `land` drops 5 413 chunks out to about 1 km, which
 alone take 1.3 to 1.7 s to generate again on the Proxmox container's CPU, and their far ground is
 then built within 1 ms of Godot's thread a frame, about 0.9 s more there, 2.2 to 2.4 s in all
-(E82). That budget stays because the same code builds far ground during play, inside the node's
+(E82). Drawn there by its GTX 1080 while other containers load the host, the 3 by 3 preview shows
+a changed `land` or `roughness` in 342 to 360 ms at the median and 525 at most (E88). That budget stays because the same code builds far ground during play, inside the node's
 2 ms frame bar (P1). The reference desktop's figures are the desktop script's `preset` part.
 
 ## M: maximal worlds
@@ -818,7 +847,9 @@ one stage thread before (L48 to L54). On the reference desktop that bake took 70
 stage thread, over the 10 minutes, its `rock` stage the costliest at 111 s of L34's part (D23, D24);
 the next desktop run measures it on every core. Played
 back at 1080p it walks and flies at p99 1.6 to 1.8 ms a frame with no stage run, but flying meets
-single frames of 267 ms on Vulkan and 1 124 ms on Direct3D 12, over the 16.7 ms bar (D25).
+single frames of 267 ms on Vulkan and 1 124 ms on Direct3D 12, over the 16.7 ms bar (D25). In the
+Proxmox container, drawn by a GTX 1080 on Vulkan, its slowest frames flying are 10.5 and 14.5 ms
+(E87), so the next desktop run says whether those single frames are still there.
 
 ### M2. Generate a maximal world once before play
 
@@ -852,3 +883,5 @@ and resuming. Made from nothing in the dev container, the history takes 0.5 s an
 world 664 s, holding at most 1.87 GB, and the world then plays with no stage run
 ([measurements.md](../research/measurements.md) L49). On the reference desktop the history takes
 3.1 s and the whole world 645.8 s, over the 10 minutes (D26), and the playback is M1's (D25).
+An agent with no context followed the example's README to a world playing in 28 minutes, and what
+slowed it is fixed ([walkthroughs.md](../research/walkthroughs.md)).

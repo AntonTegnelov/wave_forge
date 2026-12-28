@@ -186,3 +186,25 @@ fn each_target_is_generated_within_its_own_radius() {
     assert!(held("ground", 3) && !held("ground", 4));
     assert!(held("trees", 2) && !held("trees", 3));
 }
+
+/// A far horizon asks for a coarse stage tens of thousands of lattice chunks out, where listing the
+/// lattice's own chunks would never end.
+#[test]
+fn a_coarse_stage_far_out_is_asked_for_by_its_own_chunks() {
+    let pack = Pack::parse(
+        "(version: 1, stages: [(name: \"far\", scale: 65536, kind: Field(Constant(1.0)))])",
+    )
+    .expect("a valid pack");
+    let mut runtime = Runtime::new(Arc::new(pack), 2, [8, 8]);
+    let focus = FocusPoint::new(ChunkCoord::new(-10, 70_000, 0), 1 << 18);
+
+    runtime
+        .request_each(&[focus], &[("far", None)])
+        .expect("the stage");
+    runtime.run_until_idle().expect("the stage runs");
+
+    // Four of its chunks lie between the focus's and the furthest in reach, either way.
+    let held = |x: i32, y: i32| runtime.product("far", ChunkCoord::new(x, y, 0)).is_some();
+    assert!(held(-5, 1) && held(3, 1) && held(-1, -3) && held(-1, 5));
+    assert!(!held(-6, 1) && !held(4, 1) && !held(-1, -4) && !held(-1, 6));
+}

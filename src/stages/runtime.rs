@@ -11,23 +11,26 @@ use super::assemble::Growth;
 use super::brushes::{MAX_BRUSH_RADIUS, MAX_COORDINATE};
 use super::caves::{self, CavePlan, CaveRules};
 use super::connected::connected;
-use super::droplets::{Droplets, drain, droplet_start};
+use super::droplets::{Droplets, drain, region_draw};
 use super::edits::{Edit, Edits};
 use super::erode::{Erosion, erode, fitted_slope};
-use super::evaluate::{Leaves, evaluate, holds};
+use super::evaluate::{Leaves, evaluate, holds, pruned};
 use super::facts::{Facts, Row, RowId, Table};
+use super::glacier::{Glacier, glaciate};
 use super::lakes::lake_surface;
 use super::network::SitePaths;
 use super::pack::{
     Column, DropletsGive, Expr, LocationKind, MAX_APPEARANCE, MAX_CATEGORIES, MAX_SCATTER_SLOTS,
-    Output, Pack, Persist, Profile, Reach, Rule, Stage, StageKind, TableKind, point_stage_id, salt,
+    Output, Pack, Persist, Profile, Reach, Rule, Stage, StageKind, Stairs, TableKind,
+    point_stage_id, salt,
 };
 use super::passages::passages;
 use super::regions::{Attempt, Curve, CurveId, Edge, RegionInput, RegionJob, edge_hash, region_of};
 use super::rivers::DownhillRivers;
 use super::save::{FrozenChunk, Save};
 use super::talus::{Talus, slump};
-use super::town_thread::{Done, Job, Masked, Stopped, TownKey, TownThread};
+use super::town_thread::{Done, Job, Masked, Solved, Stopped, TownKey, TownThread};
+use super::uplift::{Uplift, raise};
 use crate::ambience::chunk_ambience;
 use crate::frozen::{FrozenStore, StoreError};
 use crate::noise::NoiseConfig;
@@ -35,8 +38,9 @@ use crate::products::InstanceId;
 use crate::region_tags::Emitter;
 use crate::scheduler::FocusPoint;
 use crate::towns::{Town, TownSolver};
+use rustc_hash::FxHashMap;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -633,11 +637,12 @@ pub enum StageError {
     /// A stage or a focus reads facts, but the runtime was given none ([`Runtime::set_facts`]).
     #[error("the runtime was given no facts, which a stage or a focus reads")]
     NoFacts,
-    /// A Painted stage reads a painting the runtime was not given ([`Runtime::give_painting`]).
-    #[error("a Painted stage reads painting {0:?}, which the runtime was not given")]
+    /// A Painted or Wang stage reads a painting the runtime was not given
+    /// ([`Runtime::give_painting`]).
+    #[error("a stage reads painting {0:?}, which the runtime was not given")]
     NoPainting(String),
-    /// A painting's pixels do not fill the picture, or hold a colour the legend of a stage
-    /// reading it does not know.
+    /// A painting's pixels do not fill the picture, hold a colour the legend of a stage reading it
+    /// does not know, or do not make a sheet of the tiles a Wang stage reading it lays.
     #[error("painting {painting:?}: {message}")]
     Painting {
         /// The painting's name.
@@ -1029,6 +1034,21 @@ struct Footprint {
     row: RowId,
     min: (i32, i32),
     max: (i32, i32),
+}
+
+/// The chunks of a stage at `scale` that cover the lattice chunks within `radius` of `centre` along
+/// each axis: as many as the stage has there, however many of the lattice they cover.
+pub(super) fn chunks_around(
+    centre: ChunkCoord,
+    [across, along]: [i32; 2],
+    scale: u32,
+) -> impl Iterator<Item = ChunkCoord> {
+    let scale = scale as i32;
+    let range = move |centre: i32, radius: i32| {
+        (centre - radius).div_euclid(scale)..=(centre + radius).div_euclid(scale)
+    };
+    range(centre.y, along)
+        .flat_map(move |y| range(centre.x, across).map(move |x| ChunkCoord::new(x, y, 0)))
 }
 
 impl Runtime {
@@ -1426,13 +1446,14 @@ impl Runtime {
         self.invalidate(stale)
     }
 
-    /// Gives the Painted stages that read painting `name` its pixels, and drops every product that
-    /// read the painting given before, returning them as [`Runtime::set_facts`] does.
+    /// Gives the Painted and Wang stages that read painting `name` its pixels, and drops every
+    /// product that read the painting given before, returning them as [`Runtime::set_facts`] does.
     ///
     /// # Errors
-    /// [`StageError::Painting`] when the pixels do not fill the picture, or for the first pixel
-    /// whose colour the legend of a stage reading it does not know; the runtime keeps the painting
-    /// it had.
+    /// [`StageError::Painting`] when the pixels do not fill the picture, for the first pixel whose
+    /// colour the legend of a stage reading it does not know, and for a Wang stage's sheet that is
+    /// not 4 tiles wide and a whole number of times 4 tiles high; the runtime keeps the painting it
+    /// had.
     pub fn give_painting(
         &mut self,
         name: &str,
@@ -1456,15 +1477,38 @@ impl Runtime {
             .stages
             .iter()
             .enumerate()
-            .filter(|(_, stage)| {
-                matches!(&stage.kind, StageKind::Painted { painting, .. } if painting == name)
+            .filter(|(_, stage)| match &stage.kind {
+                StageKind::Painted { painting, .. } => painting == name,
+                StageKind::Wang { tiles, by, .. } => {
+                    tiles == name
+                        || by
+                            .iter()
+                            .flat_map(|(_, cases)| cases)
+                            .any(|(_, sheet)| sheet == name)
+                }
+                _ => false,
             })
             .map(|(index, _)| index)
             .collect();
         for &reader in &readers {
             let stage = &self.pack.stages[reader];
-            let StageKind::Painted { legend, .. } = &stage.kind else {
-                unreachable!("only Painted stages read paintings");
+            let legend = match &stage.kind {
+                StageKind::Painted { legend, .. } => legend,
+                StageKind::Wang { legend, size, .. } => {
+                    let side = 4 * size;
+                    if painting.width != side
+                        || painting.height == 0
+                        || !painting.height.is_multiple_of(side)
+                    {
+                        return Err(refused(format!(
+                            "{} by {} pixels is no sheet of stage {:?}'s tiles: {side} wide and a \
+                             whole number of times {side} high",
+                            painting.width, painting.height, stage.name
+                        )));
+                    }
+                    legend
+                }
+                _ => unreachable!("only Painted and Wang stages read paintings"),
             };
             let unknown = painting
                 .pixels
@@ -2314,28 +2358,18 @@ impl Runtime {
         focus: &[FocusPoint],
         targets: &[(usize, Option<u32>)],
     ) -> Result<Vec<(String, ChunkCoord)>, StageError> {
-        let around = |radius: Option<u32>| -> BTreeSet<ChunkCoord> {
-            focus
-                .iter()
-                .flat_map(|focus| {
-                    let radius = radius.unwrap_or(focus.radius) as i32;
-                    let centre = focus.chunk;
-                    (-radius..=radius).flat_map(move |x| {
-                        (-radius..=radius)
-                            .map(move |y| ChunkCoord::new(centre.x + x, centre.y + y, 0))
-                    })
-                })
-                .collect()
-        };
         // Focus points are in the WFC lattice's chunks; a coarser target's chunks cover several. A
         // target's chunk wholly outside the world's bound is never asked for.
         let mut needed: BTreeMap<usize, BTreeSet<ChunkCoord>> = targets
             .iter()
             .map(|&(target, radius)| {
-                let scale = self.pack.stages[target].scale as i32;
-                let chunks = around(radius)
+                let scale = self.pack.stages[target].scale;
+                let chunks = focus
                     .iter()
-                    .map(|c| ChunkCoord::new(c.x.div_euclid(scale), c.y.div_euclid(scale), 0))
+                    .flat_map(|focus| {
+                        let radius = radius.unwrap_or(focus.radius) as i32;
+                        chunks_around(focus.chunk, [radius, radius], scale)
+                    })
                     .filter(|&chunk| self.within_bound(target, chunk))
                     .collect();
                 (target, chunks)
@@ -2565,6 +2599,13 @@ impl Runtime {
             None => self.queue_missing(),
         };
         let mut generated = Vec::new();
+        // A stage reading a Wfc stage waits until the planes it reads are back from the town
+        // thread; without one, every input is generated before its readers.
+        let waits_on_planes = self
+            .pack
+            .stages
+            .iter()
+            .any(|stage| matches!(stage.kind, StageKind::Wfc { .. }));
         for &index in &self.pack.order.clone() {
             if generated.len() >= budget {
                 break;
@@ -2595,7 +2636,11 @@ impl Runtime {
                     None
                 };
                 if frozen.is_none() {
+                    if waits_on_planes && !self.inputs_held(index, chunk) {
+                        continue;
+                    }
                     self.request_town_of(index, chunk)?;
+                    self.request_plane_of(index, chunk)?;
                     if self.waits_for_town(index, chunk) {
                         continue;
                     }
@@ -2801,10 +2846,10 @@ impl Runtime {
 
     /// A stage's value at a point in WFC cells without generating any chunk: a field's value, or a
     /// category's index, at the column of the stage the point lies in. It equals what the chunk
-    /// holding that column would hold. Only Field, Rules, Nearest, Painted, Blur, Delta, Horizon,
-    /// Erode and Area stages, and Lakes, Droplets, Talus, Connected and Passages stages, whose
+    /// holding that column would hold. Only Field, Rules, Nearest, Painted, Wang, Blur, Delta, Horizon,
+    /// Erode and Area stages, and Lakes, Droplets, Talus, Uplift, Glacier, Connected and Passages stages, whose
     /// inputs are too can be sampled; the pack's other kinds need neighbouring chunks. A Lakes,
-    /// Droplets, Talus, Connected or Passages stage is computed over the whole region a sample
+    /// Droplets, Talus, Uplift, Glacier, Connected or Passages stage is computed over the whole region a sample
     /// lies in, once, from samples of its input. A runtime made only to sample
     /// never holds a product, so a game can keep one on any thread.
     ///
@@ -2821,7 +2866,7 @@ impl Runtime {
             (at[0] / scale).floor() as i64,
             (at[1] / scale).floor() as i64,
         ];
-        self.sample_column(index, column, &RefCell::new(HashMap::new()))
+        self.sample_column(index, column, &Sampled::default())
     }
 
     /// The site of Sites stage `stage` nearest `at`, in cells on the lattice's plane, found without
@@ -2869,7 +2914,7 @@ impl Runtime {
             libm::hypotf(dx, dy)
         };
         let height_index = self.pack.index(height).expect("linked when loaded");
-        let memo = RefCell::new(HashMap::new());
+        let memo = Sampled::default();
         let mut best: Option<(f32, Site)> = None;
         for ring in 0..=within as i32 {
             // Every site of a ring's regions is at least this far from `at`, which lies in the
@@ -2917,7 +2962,7 @@ impl Runtime {
             .pack
             .index(stage)
             .ok_or_else(|| StageError::UnknownStage(stage.to_owned()))?;
-        let memo = RefCell::new(HashMap::new());
+        let memo = Sampled::default();
         let stage = &self.pack.stages[index];
         // A stage over a square of its input reads the input once over the area and the radius,
         // not once per column of every square: the same sums in the same order, without a search
@@ -2936,6 +2981,9 @@ impl Runtime {
             }
             _ => None,
         };
+        if let StageKind::Field(expr) = &stage.kind {
+            return self.field_atlas(index, expr, min, size, &memo);
+        }
         let mut values = Vec::with_capacity((size[0] * size[1]) as usize);
         for y in 0..i64::from(size[1]) {
             for x in 0..i64::from(size[0]) {
@@ -2956,6 +3004,47 @@ impl Runtime {
         Ok(values)
     }
 
+    /// An atlas of stage `index`, a Field of `expr`, as `sample_column` gives each column, in tiles
+    /// of `ATLAS_TILE` columns a side, each with the terms of a wide Max that cannot win in it
+    /// pruned.
+    fn field_atlas(
+        &self,
+        index: usize,
+        expr: &Expr,
+        min: [i64; 2],
+        size: [u32; 2],
+        memo: &Sampled,
+    ) -> Result<Vec<f32>, StageError> {
+        let stage = &self.pack.stages[index];
+        let read = self.sampled_read(stage, memo);
+        let [width, depth] = [i64::from(size[0]), i64::from(size[1])];
+        let mut values = vec![0.0; (size[0] * size[1]) as usize];
+        for tile_y in (0..depth).step_by(ATLAS_TILE) {
+            for tile_x in (0..width).step_by(ATLAS_TILE) {
+                let last = [
+                    (tile_x + ATLAS_TILE as i64).min(width) - 1,
+                    (tile_y + ATLAS_TILE as i64).min(depth) - 1,
+                ];
+                let tile = pruned_over(
+                    expr,
+                    [min[0] + tile_x, min[1] + tile_y],
+                    [min[0] + last[0], min[1] + last[1]],
+                    stage.scale,
+                );
+                let tile = tile.as_ref().unwrap_or(expr);
+                for y in tile_y..=last[1] {
+                    for x in tile_x..=last[0] {
+                        let column = [min[0] + x, min[1] + y];
+                        values[(y * width + x) as usize] =
+                            evaluate(tile, &self.place(index, column, &read))?
+                                + self.raised_by(index, column);
+                    }
+                }
+            }
+        }
+        Ok(values)
+    }
+
     /// How much the player has raised stage `index`'s `column`.
     fn raised_by(&self, index: usize, column: [i64; 2]) -> f32 {
         self.edits
@@ -2965,20 +3054,40 @@ impl Runtime {
             .unwrap_or(0.0)
     }
 
-    /// How `stage` reads its inputs when sampled: each input's value at one of `stage`'s columns,
-    /// brought to `stage`'s scale, each column computed once for `memo`.
+    /// How `stage` reads its inputs when sampled: each input's value at one of `stage`'s columns, by
+    /// its name ([`Self::sampled_input`]).
     fn sampled_read<'a>(
         &'a self,
         stage: &'a Stage,
-        memo: &'a RefCell<HashMap<(usize, [i64; 2]), f32>>,
+        memo: &'a Sampled,
     ) -> impl Fn(&str, i64, i64) -> Result<f32, StageError> + 'a {
-        move |name: &str, x: i64, y: i64| {
-            let input = self.pack.index(name).expect("linked when loaded");
-            let ratio = self.pack.stages[input].scale / stage.scale;
-            let categorical = self.pack.stages[input].kind.output() == Output::Categories;
-            between(ratio, categorical, x, y, |x, y| {
+        move |name: &str, x: i64, y: i64| self.sampled_input(stage, name, memo)(x, y)
+    }
+
+    /// How `stage` reads its input `name` when sampled: the input's value at one of `stage`'s
+    /// columns, brought to `stage`'s scale, each column computed and brought once for `memo`.
+    fn sampled_input<'a>(
+        &'a self,
+        stage: &'a Stage,
+        name: &str,
+        memo: &'a Sampled,
+    ) -> impl Fn(i64, i64) -> Result<f32, StageError> + 'a {
+        let input = self.pack.index(name).expect("linked when loaded");
+        let ratio = self.pack.stages[input].scale / stage.scale;
+        let categorical = self.pack.stages[input].kind.output() == Output::Categories;
+        move |x: i64, y: i64| {
+            if ratio == 1 {
+                return self.sample_column(input, [x, y], memo);
+            }
+            let key = (input, ratio, [x, y]);
+            if let Some(&value) = memo.brought.borrow().get(&key) {
+                return Ok(value);
+            }
+            let value = between(ratio, categorical, x, y, |x, y| {
                 self.sample_column(input, [x, y], memo)
-            })
+            })?;
+            memo.brought.borrow_mut().insert(key, value);
+            Ok(value)
         }
     }
 
@@ -2988,9 +3097,9 @@ impl Runtime {
         &self,
         index: usize,
         column: [i64; 2],
-        memo: &RefCell<HashMap<(usize, [i64; 2]), f32>>,
+        memo: &Sampled,
     ) -> Result<f32, StageError> {
-        if let Some(&value) = memo.borrow().get(&(index, column)) {
+        if let Some(&value) = memo.columns.borrow().get(&(index, column)) {
             return Ok(value);
         }
         let stage = &self.pack.stages[index];
@@ -3017,28 +3126,39 @@ impl Runtime {
             | StageKind::Assemble { .. }
             | StageKind::Region { .. }
             | StageKind::Rivers { .. }
-            | StageKind::Network { .. } => {
+            | StageKind::Network { .. }
+            | StageKind::Wfc { .. } => {
                 return Err(StageError::NotSampled(stage.name.clone()));
             }
-            StageKind::Rules { .. } | StageKind::Nearest { .. } | StageKind::Painted { .. } => {
-                f32::from(self.categorise(index, column, &read)?)
+            StageKind::Rules { .. }
+            | StageKind::Nearest { .. }
+            | StageKind::Painted { .. }
+            | StageKind::Wang { .. } => f32::from(self.categorise(index, column, &read)?),
+            StageKind::Blur { input, radius } => {
+                blur(*radius, column, self.sampled_input(stage, input, memo))?
             }
-            StageKind::Blur { input, radius } => blur(*radius, column, |x, y| read(input, x, y))?,
-            StageKind::Delta { input, radius } => delta(*radius, column, |x, y| read(input, x, y))?,
+            StageKind::Delta { input, radius } => {
+                delta(*radius, column, self.sampled_input(stage, input, memo))?
+            }
             StageKind::Horizon {
                 input,
                 reach,
                 directions,
             } => horizon(input, *reach, *directions, stage.scale, column, &read)?,
-            StageKind::Erode { input, .. } => {
-                eroded(self.seed, stage, column, |x, y| read(input, x, y))?
-            }
+            StageKind::Erode { input, .. } => eroded(
+                self.seed,
+                stage,
+                column,
+                self.sampled_input(stage, input, memo),
+            )?,
             StageKind::Area { input, distance } => {
                 f32::from(area(input, *distance, column, &read)?)
             }
             StageKind::Lakes { .. }
             | StageKind::Droplets { .. }
             | StageKind::Talus { .. }
+            | StageKind::Glacier { .. }
+            | StageKind::Uplift { .. }
             | StageKind::Connected { .. }
             | StageKind::Passages { .. } => {
                 let size = stage.kind.field_region().expect("a region field stage");
@@ -3055,7 +3175,7 @@ impl Runtime {
         };
         // A sample is what the chunk holds, raises included.
         let value = value + self.raised_by(index, column);
-        memo.borrow_mut().insert((index, column), value);
+        memo.columns.borrow_mut().insert((index, column), value);
         Ok(value)
     }
 
@@ -3397,6 +3517,8 @@ impl Runtime {
             StageKind::Lakes { height, .. }
             | StageKind::Droplets { height, .. }
             | StageKind::Talus { height, .. }
+            | StageKind::Glacier { height, .. }
+            | StageKind::Uplift { height, .. }
             | StageKind::Connected { input: height, .. }
             | StageKind::Passages { open: height, .. },
         ) = (stage.kind.field_region(), &stage.kind)
@@ -3414,27 +3536,40 @@ impl Runtime {
             i64::from(region.1) * side * sy,
         ];
         let (width, depth) = (side * sx, side * sy);
-        let input = self.pack.index(height).expect("linked when loaded");
-        let view = self.view_over(
-            index,
-            input,
-            (min, [min[0] + width - 1, min[1] + depth - 1]),
-            0,
-        );
-        let mut heights = Vec::with_capacity((width * depth) as usize);
-        for y in 0..depth {
-            for x in 0..width {
-                heights.push(view.get(min[0] + x, min[1] + y)?);
+        let over_region = |name: &str| -> Result<Vec<f32>, StageError> {
+            let input = self.pack.index(name).expect("linked when loaded");
+            let view = self.view_over(
+                index,
+                input,
+                (min, [min[0] + width - 1, min[1] + depth - 1]),
+                0,
+            );
+            let mut values = Vec::with_capacity((width * depth) as usize);
+            for y in 0..depth {
+                for x in 0..width {
+                    values.push(view.get(min[0] + x, min[1] + y)?);
+                }
             }
-        }
-        let field = self.region_field(index, region, &heights);
+            Ok(values)
+        };
+        let heights = over_region(height)?;
+        let second = stage.kind.second_region_input().map(over_region);
+        let second = second.transpose()?;
+        let field = self.region_field(index, region, &heights, second.as_deref());
         self.region_fields.insert((index, region), Arc::from(field));
         Ok(())
     }
 
     /// The field of stage `index`, computed a region at a time, over `region` from `heights`, its
-    /// input's values over the region's columns row by row.
-    fn region_field(&self, index: usize, region: (i32, i32), heights: &[f32]) -> Vec<f32> {
+    /// input's values over the region's columns row by row, and `second`, those of the field it reads
+    /// beside it ([`StageKind::second_region_input`]).
+    fn region_field(
+        &self,
+        index: usize,
+        region: (i32, i32),
+        heights: &[f32],
+        second: Option<&[f32]>,
+    ) -> Vec<f32> {
         let stage = &self.pack.stages[index];
         let size = stage.kind.field_region().expect("a region field stage");
         let columns = [
@@ -3472,7 +3607,7 @@ impl Runtime {
                 };
                 let world = (self.seed as u32) ^ ((self.seed >> 32) as u32);
                 let drained = drain(heights, columns, stage.scale as f32, &settings, |droplet| {
-                    droplet_start(world, stage.salt, region, droplet)
+                    region_draw(world, stage.salt, region, droplet)
                 });
                 match gives {
                     DropletsGive::Height => drained.worn,
@@ -3496,6 +3631,61 @@ impl Runtime {
                     fade,
                 },
             ),
+            StageKind::Uplift {
+                wear,
+                source,
+                steps,
+                ..
+            } => {
+                let world = (self.seed as u32) ^ ((self.seed >> 32) as u32);
+                let sea = self
+                    .pack
+                    .water()
+                    .map_or(f32::NEG_INFINITY, |water| water.level);
+                let settings = Uplift {
+                    wear,
+                    source,
+                    steps,
+                };
+                raise(
+                    heights,
+                    columns,
+                    stage.scale as f32,
+                    sea,
+                    &settings,
+                    second,
+                    |at, step| {
+                        // Three hashed words make eight numbers of twelve bits each.
+                        let index = step
+                            .wrapping_mul(heights.len() as u32)
+                            .wrapping_add(at as u32);
+                        let [a, b, c] = region_draw(world, stage.salt, region, index);
+                        let spare = (a >> 24) << 4 | (b >> 28);
+                        let last = ((b >> 24) & 0xF) << 8 | (c >> 24);
+                        [a, a >> 12, b, b >> 12, c, c >> 12, spare, last]
+                            .map(|bits| f64::from(bits & 0xFFF) / 4095.0)
+                    },
+                )
+            }
+            StageKind::Glacier {
+                metres,
+                snowline,
+                depth,
+                width,
+                fade,
+                ..
+            } => glaciate(
+                heights,
+                columns,
+                stage.scale as f32,
+                &Glacier {
+                    metres,
+                    snowline,
+                    depth,
+                    width,
+                    fade,
+                },
+            ),
             // A category's index is a small whole number, read as a field's value.
             StageKind::Connected { .. } => connected(
                 &heights
@@ -3505,10 +3695,18 @@ impl Runtime {
                 columns,
             ),
             StageKind::Passages { above, .. } => {
-                passages(heights, columns, above, &self.crossings(index, region))
+                // A stair is dug to as a crossing is, then marked.
+                let stairs = self.stairs(index, region);
+                let mut crossings = self.crossings(index, region);
+                crossings.extend(stairs.iter().map(|&(column, _)| column));
+                let mut field = passages(heights, columns, above, &crossings);
+                for (column, value) in stairs {
+                    field[column] = value;
+                }
+                field
             }
             _ => unreachable!(
-                "only Lakes, Droplets, Talus, Connected and Passages stages compute a region's field"
+                "only Lakes, Droplets, Talus, Uplift, Glacier, Connected and Passages stages compute a region's field"
             ),
         }
     }
@@ -3558,6 +3756,52 @@ impl Runtime {
         .collect()
     }
 
+    /// The columns of `region` where Passages stage `index` has its stairs, by their index in the
+    /// region row by row, each with its value: 2 for the stair up and 3 for the stair down. The
+    /// shaft between level `l` and the level below lies where a hash of the world, the region and
+    /// `l` puts it, so both levels find it. An even shaft lies in the region's west half and an odd
+    /// one in its east half, so a level's two stairs never share a column.
+    fn stairs(&self, index: usize, region: (i32, i32)) -> Vec<(usize, f32)> {
+        // Which hash a shaft's column comes from.
+        const SHAFT: u32 = 0x7368_6166;
+        let stage = &self.pack.stages[index];
+        let StageKind::Passages {
+            stairs: Some(Stairs { level, levels }),
+            ..
+        } = stage.kind
+        else {
+            return Vec::new();
+        };
+        let size = stage.kind.field_region().expect("a region field stage");
+        let [width, depth] = [
+            (size * self.size[0]) as usize,
+            (size * self.size[1]) as usize,
+        ];
+        let world = (self.seed as u32) ^ ((self.seed >> 32) as u32);
+        let west = width / 2;
+        let column = |shaft: u32| {
+            let [x, y, _] = pcg3d([
+                world ^ SHAFT,
+                (region.0 as u32) ^ shaft.wrapping_mul(0x9E37_79B9),
+                region.1 as u32,
+            ]);
+            let (start, span) = if shaft.is_multiple_of(2) {
+                (0, west)
+            } else {
+                (west, width - west)
+            };
+            y as usize % depth * width + start + x as usize % span
+        };
+        let mut out = Vec::new();
+        if level > 0 {
+            out.push((column(level - 1), 2.0));
+        }
+        if level + 1 < levels {
+            out.push((column(level), 3.0));
+        }
+        out
+    }
+
     /// The field of stage `index`, computed a region at a time, over `region`, for sampling: the
     /// one generation computed if it is held, or else one computed from samples of the stage's
     /// input, which equal what its chunks hold, and kept for later samples.
@@ -3585,38 +3829,38 @@ impl Runtime {
             StageKind::Lakes { height, .. }
             | StageKind::Droplets { height, .. }
             | StageKind::Talus { height, .. }
+            | StageKind::Glacier { height, .. }
+            | StageKind::Uplift { height, .. }
             | StageKind::Connected { input: height, .. }
             | StageKind::Passages { open: height, .. },
         ) = (stage.kind.field_region(), &stage.kind)
         else {
             unreachable!("only region field stages are sampled a region at a time")
         };
-        let input = self.pack.index(height).expect("linked when loaded");
-        let ratio = self.pack.stages[input].scale / stage.scale;
-        // A Connected stage reads categories, which take the covering column's, as generation does.
-        let categorical = self.pack.stages[input].kind.output() == Output::Categories;
         let [sx, sy] = [i64::from(self.size[0]), i64::from(self.size[1])];
         let side = i64::from(size);
         let min = [
             i64::from(region.0) * side * sx,
             i64::from(region.1) * side * sy,
         ];
-        let mut heights = Vec::with_capacity((side * sx * side * sy) as usize);
-        for y in 0..side * sy {
-            // A memo a row long: the region's whole input memoised at once would hold every
-            // column of every stage it reads.
-            let memo = RefCell::new(HashMap::new());
-            for x in 0..side * sx {
-                heights.push(between(
-                    ratio,
-                    categorical,
-                    min[0] + x,
-                    min[1] + y,
-                    |x, y| self.sample_column(input, [x, y], &memo),
-                )?);
+        let over_region = |name: &str| -> Result<Vec<f32>, StageError> {
+            let mut values = Vec::with_capacity((side * sx * side * sy) as usize);
+            for y in 0..side * sy {
+                // A memo a row long: the region's whole input memoised at once would hold every
+                // column of every stage it reads.
+                let memo = Sampled::default();
+                let read = self.sampled_input(stage, name, &memo);
+                for x in 0..side * sx {
+                    values.push(read(min[0] + x, min[1] + y)?);
+                }
             }
-        }
-        let field: Arc<[f32]> = Arc::from(self.region_field(index, region, &heights));
+            Ok(values)
+        };
+        let heights = over_region(height)?;
+        let second = stage.kind.second_region_input().map(over_region);
+        let second = second.transpose()?;
+        let field: Arc<[f32]> =
+            Arc::from(self.region_field(index, region, &heights, second.as_deref()));
         {
             let mut sampled = self
                 .sampled_fields
@@ -4184,7 +4428,7 @@ impl Runtime {
                 site: site.id.clone(),
                 ticket: self.ticket,
             },
-            rules,
+            rules: vec![rules],
             seed: (u64::from(high) << 32) | u64::from(low),
             size: (
                 (site.max.0 - site.min.0) as u32,
@@ -4193,6 +4437,7 @@ impl Runtime {
             bottom: bottom.clone(),
             top: top.clone(),
             outside,
+            flat: false,
         });
         self.solving
             .insert((index, site.id.clone()), (self.ticket, site));
@@ -4218,10 +4463,189 @@ impl Runtime {
     /// Whether `chunk` of stage `index` lies in a site whose town is not back from the town
     /// thread yet.
     fn waits_for_town(&self, index: usize, chunk: ChunkCoord) -> bool {
-        matches!(self.pack.stages[index].kind, StageKind::Solve { .. })
-            && self
+        match &self.pack.stages[index].kind {
+            StageKind::Solve { .. } => self
                 .site_of(index, chunk)
-                .is_some_and(|site| !self.solved.contains_key(&(index, site.id)))
+                .is_some_and(|site| !self.solved.contains_key(&(index, site.id))),
+            StageKind::Wfc { region, .. } => !self
+                .region_fields
+                .contains_key(&(index, region_of(chunk, *region))),
+            _ => false,
+        }
+    }
+
+    /// Whether every chunk of every input that `chunk` of stage `index` reads is generated, as
+    /// [`Runtime::request`] counts them needed.
+    fn inputs_held(&self, index: usize, chunk: ChunkCoord) -> bool {
+        let scale = self.pack.stages[index].scale;
+        self.pack.stages[index]
+            .inputs
+            .iter()
+            .all(|&(input, reach)| {
+                (matches!(reach, Reach::Region { .. }) && self.region_held(index, chunk)) || {
+                    let (min, max) = self.needed_box(chunk, reach);
+                    self.covering(scale, input, min, max)
+                        .iter()
+                        .all(|&at| self.products.contains_key(&(input, at)))
+                }
+            })
+    }
+
+    /// Asks the town thread for the plane of the region `chunk` lies in for Wfc stage `index`,
+    /// unless it is held or asked for already.
+    fn request_plane_of(&mut self, index: usize, chunk: ChunkCoord) -> Result<(), StageError> {
+        let stage = &self.pack.stages[index];
+        let StageKind::Wfc { region, .. } = &stage.kind else {
+            return Ok(());
+        };
+        let at = region_of(chunk, *region);
+        let id = SiteId::Region(at.0, at.1);
+        if self.region_fields.contains_key(&(index, at))
+            || self.solving.contains_key(&(index, id.clone()))
+        {
+            return Ok(());
+        }
+        let towns = self
+            .towns
+            .as_ref()
+            .ok_or_else(|| StageError::NoTownSolver(stage.name.clone()))?;
+        let side = *region as i32;
+        let site = Site {
+            id: id.clone(),
+            kind: None,
+            min: (at.0 * side, at.1 * side),
+            max: (at.0 * side + side, at.1 * side + side),
+            height: 0.0,
+        };
+        let [high, low, _] = site_hash(self.seed, stage.salt, &id);
+        self.ticket += 1;
+        towns.send(Job {
+            key: TownKey {
+                stage: index,
+                site: id.clone(),
+                ticket: self.ticket,
+            },
+            rules: self.plane_rules(index),
+            seed: (u64::from(high) << 32) | u64::from(low),
+            size: (*region, *region),
+            bottom: None,
+            top: None,
+            outside: None,
+            flat: true,
+        });
+        self.solving.insert((index, id), (self.ticket, site));
+        Ok(())
+    }
+
+    /// The rule sets Wfc stage `index` solves each region with, in the order the town thread
+    /// solves them: its `rules`, then each other one its `by` names, once each.
+    fn plane_rules(&self, index: usize) -> Vec<String> {
+        let StageKind::Wfc { rules, by, .. } = &self.pack.stages[index].kind else {
+            unreachable!("only Wfc stages solve planes")
+        };
+        let mut all = vec![rules.clone()];
+        for (_, rules) in by.iter().flat_map(|(_, cases)| cases) {
+            if !all.contains(rules) {
+                all.push(rules.clone());
+            }
+        }
+        all
+    }
+
+    /// The categories of Wfc stage `index` over `region`, row by row with x fastest, from its
+    /// planes, one per rule set as [`Runtime::plane_rules`] lists them: each column takes the
+    /// lowest layer's tile of the plane its `by` category chooses, and the category that tile's
+    /// template value stands for in the stage's legend.
+    fn plane_categories(&self, index: usize, region: (i32, i32), planes: &[Solved]) -> Vec<f32> {
+        let StageKind::Wfc {
+            by,
+            legend,
+            otherwise,
+            region: size,
+            ..
+        } = &self.pack.stages[index].kind
+        else {
+            unreachable!("only Wfc stages solve planes")
+        };
+        let names = &self.categories[index];
+        let category = |name: &str| {
+            f32::from(
+                u8::try_from(
+                    names
+                        .iter()
+                        .position(|known| **known == *name)
+                        .expect("listed"),
+                )
+                .expect("at most 256 categories"),
+            )
+        };
+        let by_tile: Vec<Vec<f32>> = planes
+            .iter()
+            .map(|plane| {
+                plane
+                    .values
+                    .iter()
+                    .map(|value| {
+                        let name = value
+                            .and_then(|value| legend.iter().find(|(known, _)| *known == value))
+                            .map_or(otherwise.as_str(), |(_, name)| name.as_str());
+                        category(name)
+                    })
+                    .collect()
+            })
+            .collect();
+        let [sx, sy] = self.size.map(|size| size as usize);
+        let side = *size as usize;
+        let (width, depth) = (side * sx, side * sy);
+        let min = [
+            i64::from(region.0) * width as i64,
+            i64::from(region.1) * depth as i64,
+        ];
+        // Which plane each column takes, by its category in `by`'s stage.
+        let rules = self.plane_rules(index);
+        let chosen: Option<(FieldView<'_>, Vec<usize>)> = by.as_ref().map(|(input, cases)| {
+            let input = self.pack.index(input).expect("linked when loaded");
+            let view = self.view_over(
+                index,
+                input,
+                (min, [min[0] + width as i64 - 1, min[1] + depth as i64 - 1]),
+                0,
+            );
+            let slots = self.categories[input]
+                .iter()
+                .map(|name| {
+                    let named = cases
+                        .iter()
+                        .find(|(case, _)| case == name)
+                        .map(|(_, rules)| rules);
+                    named.map_or(0, |named| {
+                        rules
+                            .iter()
+                            .position(|known| known == named)
+                            .expect("listed")
+                    })
+                })
+                .collect();
+            (view, slots)
+        });
+        let mut field = vec![0.0; width * depth];
+        for y in 0..depth {
+            for x in 0..width {
+                let slot = match &chosen {
+                    Some((view, slots)) => {
+                        let category = view
+                            .get(min[0] + x as i64, min[1] + y as i64)
+                            .expect("a column of the region");
+                        slots[category as usize]
+                    }
+                    None => 0,
+                };
+                let plane = &planes[slot].town;
+                let chunk = &plane.chunks[(y / sy) * side + x / sx];
+                field[y * width + x] = by_tile[slot][usize::from(chunk[(y % sy) * sx + x % sx])];
+            }
+        }
+        field
     }
 
     /// Takes the towns the town thread has solved, waiting up to `wait` for the first, and keeps
@@ -4251,7 +4675,17 @@ impl Runtime {
             let timing = &mut self.timings[at.0];
             timing.ms += ms;
             timing.slowest_ms = timing.slowest_ms.max(ms);
-            self.solved.insert(at, (site, Arc::new(town)));
+            if let StageKind::Wfc { region, .. } = self.pack.stages[at.0].kind {
+                let region = region_of(ChunkCoord::new(site.min.0, site.min.1, 0), region);
+                let field = self.plane_categories(at.0, region, &town);
+                self.region_fields.insert((at.0, region), Arc::from(field));
+            } else {
+                let Solved { town, .. } = town
+                    .into_iter()
+                    .next()
+                    .expect("a town's job has one rule set");
+                self.solved.insert(at, (site, Arc::new(town)));
+            }
         }
         Ok(())
     }
@@ -4400,8 +4834,11 @@ impl Runtime {
             StageKind::Lakes { region, .. }
             | StageKind::Droplets { region, .. }
             | StageKind::Talus { region, .. }
+            | StageKind::Glacier { region, .. }
+            | StageKind::Uplift { region, .. }
             | StageKind::Connected { region, .. }
-            | StageKind::Passages { region, .. } => self.region_fields.contains_key(&key(*region)),
+            | StageKind::Passages { region, .. }
+            | StageKind::Wfc { region, .. } => self.region_fields.contains_key(&key(*region)),
             StageKind::Locations { region, .. } => self.placed.contains_key(&key(*region)),
             StageKind::Region { region, .. }
             | StageKind::Rivers { region, .. }
@@ -4589,12 +5026,18 @@ impl Runtime {
             );
             let values = (0..sy as usize)
                 .flat_map(|y| (0..sx as usize).map(move |x| (x, y)))
-                .map(|(x, y)| surface[(oy + y) * side + ox + x])
-                .collect();
+                .map(|(x, y)| surface[(oy + y) * side + ox + x]);
+            if let StageKind::Wfc { .. } = stage.kind {
+                return Ok(Product::Categories(Categories {
+                    chunk,
+                    size: self.size,
+                    values: values.map(|category| category as u8).collect(),
+                }));
+            }
             return Ok(Product::Field(Field {
                 chunk,
                 size: self.size,
-                values,
+                values: values.collect(),
             }));
         }
         if let StageKind::Cave { region, rooms, .. } = &stage.kind {
@@ -4923,7 +5366,8 @@ impl Runtime {
         if let StageKind::Rules { .. }
         | StageKind::Area { .. }
         | StageKind::Nearest { .. }
-        | StageKind::Painted { .. } = &stage.kind
+        | StageKind::Painted { .. }
+        | StageKind::Wang { .. } = &stage.kind
         {
             let [sx, sy] = self.size;
             let mut values = Vec::with_capacity((sx * sy) as usize);
@@ -4983,6 +5427,20 @@ impl Runtime {
             .collect::<Result<Vec<_>, _>>()?;
         // A stage reading one input around each column reads it from that input's window.
         let windowed = |x: i64, y: i64| Ok(windows[0].within(x, y));
+        let first = [
+            i64::from(chunk.x) * i64::from(sx),
+            i64::from(chunk.y) * i64::from(sy),
+        ];
+        // A wide Max's terms that cannot win anywhere in the chunk are not evaluated.
+        let pruned = match &stage.kind {
+            StageKind::Field(expr) => pruned_over(
+                expr,
+                first,
+                [first[0] + i64::from(sx) - 1, first[1] + i64::from(sy) - 1],
+                stage.scale,
+            ),
+            _ => None,
+        };
         let mut values = Vec::with_capacity((sx * sy) as usize);
         for y in 0..sy {
             for x in 0..sx {
@@ -4992,7 +5450,7 @@ impl Runtime {
                 ];
                 let value = match &stage.kind {
                     StageKind::Field(expr) => evaluate(
-                        expr,
+                        pruned.as_ref().unwrap_or(expr),
                         &ColumnPlace {
                             windows: &windows,
                             ..self.place(index, column, &read)
@@ -5026,6 +5484,7 @@ impl Runtime {
                     StageKind::Sites { .. }
                     | StageKind::Nearest { .. }
                     | StageKind::Painted { .. }
+                    | StageKind::Wang { .. }
                     | StageKind::Volume { .. }
                     | StageKind::Carve { .. }
                     | StageKind::Top { .. }
@@ -5050,8 +5509,11 @@ impl Runtime {
                     | StageKind::Lakes { .. }
                     | StageKind::Droplets { .. }
                     | StageKind::Talus { .. }
+                    | StageKind::Glacier { .. }
+                    | StageKind::Uplift { .. }
                     | StageKind::Connected { .. }
-                    | StageKind::Passages { .. } => {
+                    | StageKind::Passages { .. }
+                    | StageKind::Wfc { .. } => {
                         unreachable!("handled above")
                     }
                 };
@@ -6048,14 +6510,26 @@ impl<'n> InputWindow<'n> {
     }
 }
 
+/// A column's centre along one axis in WFC cells, so a formula means the same at every scale: what
+/// `X` and `Y` read.
+fn centre(column: i64, scale: u32) -> f32 {
+    (column as f32 + 0.5) * scale as f32
+}
+
+/// `expr` pruned for the columns from `min` to `max`, ends included, of a stage at `scale`, if any
+/// term can be dropped there: what a Field evaluates over a chunk or an atlas tile.
+fn pruned_over(expr: &Expr, min: [i64; 2], max: [i64; 2], scale: u32) -> Option<Expr> {
+    pruned(
+        expr,
+        [centre(min[0], scale), centre(max[0], scale)],
+        [centre(min[1], scale), centre(max[1], scale)],
+    )
+}
+
 impl Leaves for ColumnPlace<'_, '_> {
     fn leaf(&self, expr: &Expr) -> Result<f32, StageError> {
         let (column, read, pack) = (self.column, self.read, &self.runtime.pack);
-        // The column's centre in WFC cells, so a formula means the same at every scale.
-        let centre = [
-            (column[0] as f32 + 0.5) * self.scale as f32,
-            (column[1] as f32 + 0.5) * self.scale as f32,
-        ];
+        let centre = [centre(column[0], self.scale), centre(column[1], self.scale)];
         Ok(match expr {
             Expr::Noise {
                 frequency,
@@ -6237,7 +6711,63 @@ impl Runtime {
                     .expect("a painting's colours are checked when it is given");
                 Ok(index_of(name))
             }
-            _ => unreachable!("only Rules, Nearest and Painted stages categorise"),
+            StageKind::Wang {
+                tiles,
+                size,
+                legend,
+                by,
+            } => {
+                // Which hash an edge's colour and a tile's variant come from.
+                const EDGE: u32 = 0x7761_6E67;
+                const VARIANT: u32 = 0x7661_7269;
+                let sheet_name = match by {
+                    Some((input, cases)) => {
+                        let at = read(input, column[0], column[1])? as usize;
+                        let input_index = self.pack.index(input).expect("checked when loaded");
+                        let category = &self.categories[input_index][at];
+                        cases
+                            .iter()
+                            .find(|(name, _)| name == category)
+                            .map_or(tiles, |(_, sheet)| sheet)
+                    }
+                    None => tiles,
+                };
+                let sheet = self
+                    .paintings
+                    .get(sheet_name)
+                    .ok_or_else(|| StageError::NoPainting(sheet_name.clone()))?;
+                let side = i64::from(*size);
+                let tile = (
+                    column[0].div_euclid(side) as i32,
+                    column[1].div_euclid(side) as i32,
+                );
+                let world = (self.seed as u32) ^ ((self.seed >> 32) as u32);
+                let colour = |edge: Edge| edge_hash(world, stage.salt, tile, edge, EDGE) & 1;
+                // A slot's edges, a bit each: its top (towards -y) first, then its right, bottom
+                // and left, a set bit for the second colour.
+                let slot = colour(Edge::South)
+                    | colour(Edge::East) << 1
+                    | colour(Edge::North) << 2
+                    | colour(Edge::West) << 3;
+                let block = 4 * size;
+                let variants = sheet.height / block;
+                let [variant, ..] =
+                    pcg3d([world ^ stage.salt ^ VARIANT, tile.0 as u32, tile.1 as u32]);
+                let x = (slot % 4) * size + column[0].rem_euclid(side) as u32;
+                let y = (variant % variants) * block
+                    + (slot / 4) * size
+                    + column[1].rem_euclid(side) as u32;
+                let [r, g, b, _] = sheet.pixels[(y * sheet.width + x) as usize];
+                let (_, name) = legend
+                    .iter()
+                    .find(|(colour, _)| *colour == [r, g, b])
+                    .expect("a painting's colours are checked when it is given");
+                Ok(self.categories[index]
+                    .iter()
+                    .position(|known| known == name)
+                    .expect("every category is named") as u8)
+            }
+            _ => unreachable!("only Rules, Nearest, Painted and Wang stages categorise"),
         }
     }
 }
@@ -6400,6 +6930,24 @@ fn barrier_value(pools: &[Pool; 2], half: f32, z: f32) -> f32 {
     let from_plane = (next.distance - near.distance) / (2.0 * apart);
     (half - from_plane).min(near.level.max(next.level) - z)
 }
+
+/// The side, in columns, of the tiles over which an atlas of a Field prunes a wide Max: small enough
+/// that most terms of a Max of ridges or blobs fall away, large enough that pruning costs little
+/// beside evaluating the tile's columns.
+const ATLAS_TILE: usize = 16;
+
+/// What a call that samples stages has computed so far, so it computes nothing twice.
+#[derive(Default)]
+struct Sampled {
+    /// The values of stages at their own columns, by the stage's index.
+    columns: RefCell<FxHashMap<(usize, [i64; 2]), f32>>,
+    /// The values of coarser stages at the columns of the finer ones that read them.
+    brought: RefCell<FxHashMap<Brought, f32>>,
+}
+
+/// A coarser stage's index, how many of the finer stage's columns one of its own spans, and the
+/// finer stage's column it is read at.
+type Brought = (usize, u32, [i64; 2]);
 
 /// How many region fields computed for sampling a runtime keeps, the latest first to stay: enough for
 /// a history sampling the regions around a spot, bounded for one sampling a whole unbounded map.

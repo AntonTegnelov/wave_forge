@@ -9,7 +9,8 @@
 ## through it, at 4.2 m/s for `--seconds`, at eye height over the ground. It prints one line of
 ## `key=value` fields (the window's size, frames, median, 99th percentile and slowest frame in
 ## milliseconds, and the node's own time per frame of the walk at the median, the 99th percentile
-## and its slowest), appended to `--out` as well when it is given.
+## and its slowest), appended to `--out` as well when it is given. With `--reduced`, P5's reduced
+## preset: a view of 3 chunks with navigation 2 out, grass 1 out and no far ground.
 extends SceneTree
 
 const SPEED := 4.2
@@ -20,6 +21,7 @@ var stages: Node
 var camera: Camera3D
 var seconds := 20.0
 var out := ""
+var reduced := false
 var position := Vector3.ZERO
 var heading := Vector3.ZERO
 var ground := 0.0
@@ -32,6 +34,10 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var i := 0
 	while i < args.size():
+		if args[i] == "--reduced":
+			reduced = true
+			i += 1
+			continue
 		if i + 1 >= args.size():
 			_fail("%s needs a value" % args[i])
 			return
@@ -48,6 +54,18 @@ func _initialize() -> void:
 	stages = (load("res://addons/wave_forge/presets/city.tscn") as PackedScene).instantiate()
 	stages.view_radius = 6
 	stages.navigation_radius = 4
+	if reduced:
+		stages.view_radius = 3
+		stages.navigation_radius = 2
+		stages.grass_radius = 1
+		stages.far_ground_stage = ""
+		stages.far_ground_material_stage = ""
+		stages.far_ground_cavity_stage = ""
+		var near := PackedStringArray()
+		for target in stages.targets:
+			if not target.begins_with("far_"):
+				near.append(target)
+		stages.targets = near
 	root.add_child(stages)
 	stages.generation_failed.connect(func(reason: String) -> void: _fail(reason))
 	camera = Camera3D.new()
@@ -69,10 +87,17 @@ func _initialize() -> void:
 	started_usec = Time.get_ticks_usec()
 
 ## The middle of the city's site on the ground plane, once its site is generated and every chunk
-## of it has navigation; null before.
+## of it has navigation; null before. Reduced, whose navigation reaches only 2 chunks, once the site
+## is generated in any chunk of the view, its navigation built as the camera walks.
 func _city_middle() -> Variant:
 	var navigable: Array[Vector3i] = stages.navigation_chunks()
-	for chunk in navigable:
+	var looked := navigable
+	if reduced:
+		looked = []
+		for y in range(-stages.view_radius, stages.view_radius + 1):
+			for x in range(-stages.view_radius, stages.view_radius + 1):
+				looked.append(Vector3i(x, y, 0))
+	for chunk in looked:
 		for site: Dictionary in stages.sites("places", chunk):
 			if site["kind"] != "city":
 				continue
@@ -80,7 +105,7 @@ func _city_middle() -> Variant:
 			var high: Vector2i = site["max"]
 			for y in range(low.y, high.y):
 				for x in range(low.x, high.x):
-					if not navigable.has(Vector3i(x, y, 0)):
+					if not reduced and not navigable.has(Vector3i(x, y, 0)):
 						return null
 			# The lattice's x and y run along Godot's x and z.
 			var chunk_size := Vector2(stages.chunk_cells.x * stages.cell_size.x, stages.chunk_cells.y * stages.cell_size.z)
@@ -122,9 +147,9 @@ func _at(values: PackedFloat64Array, fraction: float) -> float:
 
 func _report() -> void:
 	var size := root.get_visible_rect().size
-	var line := "measure_city_preset adapter=\"%s\" driver=%s method=%s size=%dx%d speed=%s frames=%d p50_ms=%.2f p99_ms=%.2f max_ms=%.2f node_p50_ms=%.2f node_p99_ms=%.2f node_max_ms=%.2f" % [
+	var line := "measure_city_preset adapter=\"%s\" driver=%s method=%s size=%dx%d reduced=%s speed=%s frames=%d p50_ms=%.2f p99_ms=%.2f max_ms=%.2f node_p50_ms=%.2f node_p99_ms=%.2f node_max_ms=%.2f" % [
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(),
-		RenderingServer.get_current_rendering_method(), size.x, size.y, SPEED, frames.size(),
+		RenderingServer.get_current_rendering_method(), size.x, size.y, reduced, SPEED, frames.size(),
 		_at(frames, 0.5), _at(frames, 0.99), _at(frames, 1.0),
 		_at(node_frames, 0.5), _at(node_frames, 0.99), _at(node_frames, 1.0)]
 	print(line)

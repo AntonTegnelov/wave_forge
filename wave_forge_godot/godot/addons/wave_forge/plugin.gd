@@ -1,7 +1,8 @@
 @tool
 extends EditorPlugin
 ## Wave Forge in the editor (docs/reference/godot.md, "Editor"): a dock of brushes that paint the
-## selected WaveForgeStages node's world as edits, one undo action per stroke, and a preview that
+## selected WaveForgeStages node's world as edits, and a Painted stage's map with the Map brush
+## (`paint_map`, the colour of the category named), one undo action per stroke, and a preview that
 ## follows the editor's camera while the node's `preview_in_editor` is on. What a stroke does is the
 ## node's `paint`, so the editor and a game paint the same way; the plugin only turns the mouse into
 ## a path along the ground, and shows the brush's reach there as a ring (`brush_cursor.gd`). While
@@ -35,6 +36,7 @@ const BRUSHES := {
 	"Dig": "dig",
 	"Fill": "fill",
 	"Remove": "remove",
+	"Map": "map",
 }
 ## Each shortcut's path in the editor settings, what it is called there, and its default key: Paint
 ## toggles painting, and each brush's picks it.
@@ -46,6 +48,7 @@ const SHORTCUTS := {
 	"wave_forge/brush_dig": ["Dig brush", KEY_4],
 	"wave_forge/brush_fill": ["Fill brush", KEY_5],
 	"wave_forge/brush_remove": ["Remove brush", KEY_6],
+	"wave_forge/brush_map": ["Map brush", KEY_7],
 }
 
 var dock: EditorDock
@@ -55,6 +58,7 @@ var brush_choice: OptionButton
 var stage_edit: LineEdit
 var radius_spin: SpinBox
 var strength_spin: SpinBox
+var category_edit: LineEdit
 var world_run: VBoxContainer
 var candidate: VBoxContainer
 var kit_import: VBoxContainer
@@ -62,13 +66,14 @@ var rules_box: VBoxContainer
 var translation_parser: EditorTranslationParserPlugin
 ## The node being edited, while one is selected.
 var stages: Node
-## The stroke under way: its path along the ground, and the edits before it, for undo.
+## The stroke under way: its path along the ground, and the edits or, for the Map brush, the
+## paintings before it, for undo.
 var stroking := false
 ## The ring showing the brush's reach, an internal child of the node being edited, so it is never
 ## saved with the scene.
 var cursor: Decal
 var path := PackedVector3Array()
-var before := ""
+var before: Variant = ""
 
 func _enter_tree() -> void:
 	var settings := EditorInterface.get_editor_settings()
@@ -135,7 +140,7 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> int:
 		if event.pressed:
 			stroking = true
 			path = PackedVector3Array()
-			before = stages.edits_log()
+			before = stages.paintings if _brush()["brush"] == "map" else stages.edits_log()
 			_add_point(_ground_under(camera, event.position))
 		elif stroking:
 			# A release whose press painting did not see, painting turned on while held, has no
@@ -163,12 +168,19 @@ func _ground_under(camera: Camera3D, screen: Vector2) -> Variant:
 
 ## Paints the stroke and records it as one undo action.
 func _finish_stroke() -> void:
-	if path.is_empty() or not stages.paint(_brush(), path):
+	var brush := _brush()
+	var map: bool = brush["brush"] == "map"
+	if path.is_empty():
 		return
+	if map and not stages.paint_map(brush["stage"], category_edit.text.strip_edges(), brush["radius"], path):
+		return
+	if not map and not stages.paint(brush, path):
+		return
+	var property := "paintings" if map else "edits_text"
 	var undo := get_undo_redo()
 	undo.create_action("Wave Forge: %s stroke" % brush_choice.get_item_text(brush_choice.selected))
-	undo.add_do_property(stages, "edits_text", stages.edits_log())
-	undo.add_undo_property(stages, "edits_text", before)
+	undo.add_do_property(stages, property, stages.get(property))
+	undo.add_undo_property(stages, property, before)
 	undo.commit_action(false)
 
 ## Toggles painting or picks a brush if `event` is one of their shortcuts; whether it was.
@@ -232,6 +244,9 @@ func _make_dock() -> VBoxContainer:
 	box.add_child(_labelled("Radius (cells)", radius_spin))
 	strength_spin = _spin(0.0, 16.0, 1.0)
 	box.add_child(_labelled("Strength", strength_spin))
+	category_edit = LineEdit.new()
+	category_edit.placeholder_text = "a category of the stage's legend"
+	box.add_child(_labelled("Map category", category_edit))
 	box.add_child(HSeparator.new())
 	candidate = CandidatePanel.new()
 	box.add_child(candidate)

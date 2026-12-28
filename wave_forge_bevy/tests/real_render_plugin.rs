@@ -1,7 +1,7 @@
 //! The plugin in a Bevy app whose own render plugin created the device.
 //!
 //! ```text
-//! cargo test -p wave_forge_bevy --release --test real_render_plugin -- --ignored --nocapture
+//! cargo test -p wave_forge_bevy --release --test real_render_plugin -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `#[ignore]`d: it needs a compute device. `tests/shared_device.rs` checks what comes out of the

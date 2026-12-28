@@ -1,14 +1,19 @@
 //! A world of zones (docs/product/user-stories.md, G5): `tests/fixtures/zones.world.ron`, its map
 //! of 4 by 3 zones painted here. Every open column reaches every other, within its zone and across
 //! the world, the paths of neighbouring zones meet at their shared edge, every zone is cut into
-//! segments, each zone's people are drawn from its kind's table by weight and stand on open ground,
+//! segments each laid out by WFC from its kind's template, each zone's people are drawn from its
+//! kind's table by weight and stand on open ground,
 //! the world is the same whatever order its chunks come in, and a zone frozen on first emit comes
 //! back from its snapshot even under a changed pack.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
+use wave_forge::loader::{RuleFile, parse_rule_file};
 use wave_forge::stages::{Pack, Painting, Runtime};
-use wave_forge::{ChunkCoord, FocusPoint, FrozenStore, StoreError};
+use wave_forge::template::{Template, learn};
+use wave_forge::towns::WfcTowns;
+use wave_forge::{ChunkCoord, ChunkShape, FocusPoint, FrozenStore, StoreError};
+use wfc_core::reference::ReferenceSolver;
 
 const SIZE: [u32; 2] = [8, 8];
 /// Columns along a zone's side: 4 chunks of 8.
@@ -17,10 +22,12 @@ const ZONES: [i64; 2] = [4, 3];
 const JUNGLE: [u8; 4] = [40, 140, 40, 255];
 const DESERT: [u8; 4] = [200, 180, 90, 255];
 const RUINS: [u8; 4] = [120, 120, 130, 255];
-const STAGES: [&str; 6] = [
+const STAGES: [&str; 8] = [
     "zone",
     "segments",
+    "layout",
     "open",
+    "depths",
     "jungle_folk",
     "desert_folk",
     "ruins_folk",
@@ -57,8 +64,76 @@ fn runtime() -> Runtime {
     runtime_of(pack())
 }
 
+/// The segments' templates, by the rule set's name, each `side` cells a side of wall (0) and
+/// floor (1).
+const TEMPLATES: [(&str, usize, &[u32]); 3] = [
+    (
+        "warrens",
+        8,
+        &[
+            0, 0, 0, 0, 0, 0, 0, 0, //
+            0, 1, 1, 1, 0, 1, 1, 0, //
+            0, 1, 1, 1, 1, 1, 1, 0, //
+            0, 1, 1, 1, 0, 1, 1, 0, //
+            0, 0, 1, 0, 0, 0, 0, 0, //
+            0, 1, 1, 0, 1, 1, 1, 0, //
+            0, 1, 1, 1, 1, 1, 1, 0, //
+            0, 0, 0, 0, 0, 0, 0, 0, //
+        ],
+    ),
+    (
+        "pillars",
+        4,
+        &[
+            1, 1, 1, 1, //
+            1, 0, 1, 1, //
+            1, 1, 1, 1, //
+            1, 1, 1, 1, //
+        ],
+    ),
+    (
+        "caverns",
+        6,
+        &[
+            0, 0, 1, 1, 1, 0, //
+            0, 1, 1, 1, 1, 0, //
+            1, 1, 1, 1, 1, 1, //
+            1, 1, 1, 1, 0, 0, //
+            0, 1, 1, 1, 0, 0, //
+            0, 0, 1, 1, 0, 0, //
+        ],
+    ),
+];
+
+fn template_file(side: usize, cells: &[u32]) -> RuleFile {
+    let template = Template {
+        width: side,
+        height: side,
+        cells,
+    };
+    parse_rule_file(&learn(template, 2, true).expect("a template")).expect("a module set")
+}
+
 fn runtime_of(pack: Arc<Pack>) -> Runtime {
-    let mut runtime = Runtime::new(pack, 9, SIZE);
+    // The zones' planes are solved one layer deep on the CPU reference solver, so the test needs no
+    // GPU.
+    let towns = TEMPLATES.iter().fold(
+        WfcTowns::new(ChunkShape {
+            x: SIZE[0],
+            y: SIZE[1],
+            z: 1,
+        }),
+        |towns, &(name, side, cells)| {
+            towns
+                .with_rules(name, template_file(side, cells), |ruleset| {
+                    Ok(ReferenceSolver::new(ruleset))
+                })
+                .expect("the rules compile")
+        },
+    );
+    let mut runtime = Runtime::new(pack, 9, SIZE)
+        .with_towns(Box::new(towns))
+        .expect("matching chunks");
     runtime
         .give_painting("map", painting())
         .expect("a map its legend reads");
@@ -147,10 +222,24 @@ fn areas(members: &BTreeSet<Column>) -> Vec<BTreeSet<Column>> {
     out
 }
 
-fn open(runtime: &Runtime) -> BTreeSet<Column> {
-    field(runtime, "open")
+/// The open columns of a level, stairs among them.
+fn open_of(runtime: &Runtime, level: &str) -> BTreeSet<Column> {
+    field(runtime, level)
         .into_iter()
-        .filter(|&(_, value)| value == 1.0)
+        .filter(|&(_, value)| value > 0.5)
+        .map(|(column, _)| column)
+        .collect()
+}
+
+fn open(runtime: &Runtime) -> BTreeSet<Column> {
+    open_of(runtime, "open")
+}
+
+/// The columns of a level whose value is `value`, a stair's.
+fn stairs_of(runtime: &Runtime, level: &str, value: f32) -> BTreeSet<Column> {
+    field(runtime, level)
+        .into_iter()
+        .filter(|&(_, at)| at == value)
         .map(|(column, _)| column)
         .collect()
 }
@@ -203,6 +292,22 @@ fn the_paths_of_neighbouring_zones_meet_at_their_shared_edge() {
 }
 
 #[test]
+fn each_zones_stair_down_meets_the_stair_up_of_the_level_below_reached_from_both() {
+    let runtime = generated();
+    let down = stairs_of(&runtime, "open", 3.0);
+    let up = stairs_of(&runtime, "depths", 2.0);
+    let (open, depths) = (open(&runtime), open_of(&runtime, "depths"));
+
+    assert_eq!(down, up, "the stairs down and up");
+    for zone in zones() {
+        let stairs: Vec<&Column> = down.iter().filter(|&&c| zone_of(c) == zone).collect();
+        assert_eq!(stairs.len(), 1, "zone {zone:?}: {stairs:?}");
+    }
+    assert_eq!(areas(&open).len(), 1, "the zones, stairs among them");
+    assert_eq!(areas(&depths).len(), 1, "the depths, stairs among them");
+}
+
+#[test]
 fn every_zone_is_cut_into_segments_each_one_area() {
     let runtime = generated();
     let segments = field(&runtime, "segments");
@@ -223,6 +328,83 @@ fn every_zone_is_cut_into_segments_each_one_area() {
             assert_eq!(areas(&members).len(), 1, "zone {zone:?}, segment {id}");
         }
     }
+}
+
+#[test]
+fn each_segment_is_laid_out_from_its_kinds_template() {
+    let runtime = generated();
+    let kinds = categories(&runtime, "segment_kind");
+    let layout = categories(&runtime, "layout");
+    // As the pack's `by` gives them: the two change together.
+    let template_of = |kind: &str| match kind {
+        "low" => "warrens",
+        "middle" => "pillars",
+        _ => "caverns",
+    };
+
+    // Every 2 by 2 window wholly in one segment kind and one zone is one of that kind's template's.
+    let mut checked: BTreeMap<&str, usize> = BTreeMap::new();
+    for (&(x, y), kind) in &kinds {
+        let window = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)];
+        let whole = window
+            .iter()
+            .all(|column| kinds.get(column) == Some(kind) && zone_of(*column) == zone_of((x, y)));
+        if !whole {
+            continue;
+        }
+        let name = template_of(kind);
+        let values = window.map(|column| u32::from(layout[&column] == "floor"));
+        assert!(
+            template_windows(name).contains(&values),
+            "{values:?} at ({x}, {y}), a {kind} segment, is no window of {name}"
+        );
+        *checked.entry(name).or_default() += 1;
+    }
+    for (name, ..) in TEMPLATES {
+        assert!(
+            checked.get(name).is_some_and(|&n| n > 100),
+            "{name}'s windows checked: {checked:?}"
+        );
+    }
+}
+
+/// Every 2 by 2 window of template `name`, wrapping, as wall (0) and floor (1).
+fn template_windows(name: &str) -> BTreeSet<[u32; 4]> {
+    let &(_, side, cells) = TEMPLATES
+        .iter()
+        .find(|(known, ..)| *known == name)
+        .expect("a template");
+    (0..side)
+        .flat_map(|y| (0..side).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let at = |dx: usize, dy: usize| cells[(y + dy) % side * side + (x + dx) % side];
+            [at(0, 0), at(1, 0), at(0, 1), at(1, 1)]
+        })
+        .collect()
+}
+
+/// A categories stage's category at every column of the world, by its name.
+fn categories(runtime: &Runtime, stage: &str) -> BTreeMap<Column, String> {
+    let names: Vec<String> = pack()
+        .kind(stage)
+        .expect("a stage")
+        .categories()
+        .iter()
+        .map(|n| (*n).to_owned())
+        .collect();
+    let mut out = BTreeMap::new();
+    for chunk in world() {
+        let categories = runtime.categories(stage, chunk).expect("generated");
+        for y in 0..SIZE[1] {
+            for x in 0..SIZE[0] {
+                out.insert(
+                    column_of(chunk, x, y),
+                    names[usize::from(categories.get(x, y))].clone(),
+                );
+            }
+        }
+    }
+    out
 }
 
 #[test]
@@ -337,12 +519,12 @@ fn a_zone_frozen_on_first_emit_comes_back_from_its_snapshot_under_a_changed_pack
     let mut first = runtime().with_store(Box::new(store.clone()));
     let open = visit(&mut first, &home, "open");
     let folk = visit(&mut first, &home, "jungle_folk");
-    let rock = visit(&mut first, &home, "rock");
+    let layout = visit(&mut first, &home, "layout");
     // Walking away drops the zone, and its frozen chunks go to the store.
     visit(&mut first, &away, "open");
     let changed = text().replace(
-        "Noise(frequency: 0.12, octaves: 2)",
-        "Noise(frequency: 0.2, octaves: 2)",
+        r#"[("low", "warrens"), ("middle", "pillars")]"#,
+        r#"[("low", "pillars"), ("middle", "warrens")]"#,
     );
     let mut second = runtime_of(Arc::new(Pack::parse(&changed).expect("a valid pack")))
         .with_store(Box::new(store));
@@ -360,8 +542,8 @@ fn a_zone_frozen_on_first_emit_comes_back_from_its_snapshot_under_a_changed_pack
         "its people as first emitted"
     );
     assert_ne!(
-        visit(&mut second, &home, "rock"),
-        rock,
-        "the changed pack's rock"
+        visit(&mut second, &home, "layout"),
+        layout,
+        "the changed pack's layout"
     );
 }

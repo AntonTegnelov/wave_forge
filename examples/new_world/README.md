@@ -16,15 +16,22 @@ folder.
    minutes the first time, installs it here with the Wave Forge addon, and copies in the
    continent's scene, pack and cultures.
 2. Open this folder in Godot and press play. The screen shows how many of the continent's 65 536
-   chunks are done and which stages have cost the most so far; the whole run takes about ten
-   minutes, the first chunks after a minute or two.
+   chunks are done and which stages have cost the most so far; the whole run takes five to ten
+   minutes, the first chunks after a minute or two. Each change of phase (`history`, `generating`,
+   `stopped`, `playing`) is also printed, for a run without a screen.
 3. Press Stop, or close the game, at any time. Press Resume, or start the game again, and the run
    goes on from what it wrote.
 4. Once every chunk is there, the game plays the world from the folder, generating nothing: walk
    with W, A, S and D, click to look around, jump with Space and press Escape to free the mouse.
 
-The world lives in Godot's user folder for the project, in `new_world/`. Delete that folder for a
-new world.
+The world lives in Godot's user folder for the project, in `new_world/` (Project, Open User Data
+Folder in the editor; on Linux `~/.local/share/godot/app_userdata/Wave Forge- a new world/`). Delete
+that folder for a new world.
+
+The towns are drawn from the continent's town models, which a fresh checkout does not have yet
+([#310](https://github.com/AntonTegnelov/wave_forge/issues/310)): until `tools/make_continent_kits.gd`
+has bound some, the towns are generated but not drawn ([godot.md](../../docs/reference/godot.md),
+the continent's kits).
 
 ## How it fits together
 

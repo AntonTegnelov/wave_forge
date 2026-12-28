@@ -51,6 +51,10 @@ impl TownSolver for Recorder {
             chunks: vec![chunk; (request.size.0 * request.size.1) as usize],
         })
     }
+
+    fn tile_values(&self, _rules: &str) -> Result<Vec<Option<u32>>, TownError> {
+        Ok(Vec::new())
+    }
 }
 
 fn village(id: u64, at: (f32, f32), size: f32, fate: &str) -> GivenRow {

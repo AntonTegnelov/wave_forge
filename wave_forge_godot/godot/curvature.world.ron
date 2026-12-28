@@ -1,0 +1,17 @@
+// The pack of the curvature check (render_curvature.gd): a plain 20 cells over a sea, near and out
+// to 64 km.
+(
+    version: 1,
+    water: Some((level: 0.0)),
+    params: {"plain": (default: 20.0, range: (-20.0, 20.0))},
+    stages: [
+        (name: "height", kind: Field(Param("plain"))),
+        (name: "surface", kind: Rules(rules: [], otherwise: "low")),
+        (name: "far8", scale: 8, kind: Field(Param("plain"))),
+        (name: "far8_surface", scale: 8, kind: Rules(rules: [], otherwise: "low")),
+        (name: "far64", scale: 64, kind: Field(Param("plain"))),
+        (name: "far64_surface", scale: 64, kind: Rules(rules: [], otherwise: "low")),
+        (name: "far512", scale: 512, kind: Field(Param("plain"))),
+        (name: "far512_surface", scale: 512, kind: Rules(rules: [], otherwise: "low")),
+    ],
+)

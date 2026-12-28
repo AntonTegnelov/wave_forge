@@ -4,7 +4,7 @@
 //! shallow colour toward its deep one toward the river's middle and fades into the bank.
 //!
 //! ```text
-//! cargo test -p wave_forge_bevy --release --test water_render -- --ignored --nocapture
+//! cargo test -p wave_forge_bevy --release --test water_render -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `#[ignore]`d: it needs a device. The app is headless and renders into an image, which it reads

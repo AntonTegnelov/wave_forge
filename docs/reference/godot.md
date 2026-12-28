@@ -9,6 +9,28 @@ The extension adds two nodes. `WaveForgeWorld` streams one WFC world, the infini
 their own, with a GPU device of their own, so nothing on Godot's thread waits for the device and the
 extension needs none of godot-rust's thread-safety features.
 
+## Getting started
+
+On Linux, with Godot 4.8 and Rust (<https://rustup.rs>; `rust-toolchain.toml` pins the version):
+
+1. Make a Godot 4.8 project in Godot's project manager, if you have none.
+2. From the repository root, run `bash wave_forge_godot/install.sh <your project folder> release`.
+   It builds the extension, which takes a few minutes the first time, and copies into the project
+   the library (`bin/`), the `wave_forge.gdextension` that loads it, and the Wave Forge addon
+   (`addons/wave_forge`, with its presets and nature kit).
+3. Open the project and turn the addon on in Project Settings, Plugins. The Wave Forge dock
+   appears.
+4. Add a `WaveForgeStages` node to a 3D scene and select it: a node with nothing set takes the
+   default preset, islands. Pick another in the dock's Preset list.
+5. Add a camera, and press the node's "Add sun and sky" in the inspector if the scene has no light.
+   Press play: the world generates around the camera, which the node follows.
+
+The node lists what is missing in the scene tree's warnings: a sun or sky, or Jolt Physics, which
+the bodies it builds need (Project Settings, Physics, 3D, Physics Engine). A game script hears of
+the world through `stage_ready` and reads `stats()`. godot-rust's start-up line names API 4.7: that is
+the API its bindings were generated from, the newest godot-rust has, while the extension itself asks
+for Godot 4.8 (`compatibility_minimum`) ([#271](https://github.com/AntonTegnelov/wave_forge/issues/271)).
+
 ## WaveForgeWorld
 
 ### Properties
@@ -61,7 +83,9 @@ extension needs none of godot-rust's thread-safety features.
   an `Image`'s patterns of `n` by `n` pixels, as WFC's overlapping model does
   ([constraints.md](../architecture/constraints.md#what-adjacency-can-express)), as text for
   `load_rules`: each module carries its first pixel's colour as a tag, `value <n>`, `n` the colour
-  as the RGBA32 integer `Color.hex` reads. Mipmaps are not read; a VRAM-compressed image, a pattern
+  as the RGBA32 integer `Color.hex` reads. Saved to a file named in `WaveForgeStages`'
+  `rules_files`, it is what a [Wfc](packs.md#wfc) stage solves, whose legend gives each colour's
+  integer a category (`verify_wfc.gd`). Mipmaps are not read; a VRAM-compressed image, a pattern
   larger than the image and more than 256 patterns are refused with an error and an empty result.
   `mesh_library_from_scenes(directory)` makes a `MeshLibrary` of a kit that comes as a folder of
   scenes: an item per `.tscn`, `.scn`, `.glb` or `.gltf` file, named as the file, whose mesh is
@@ -79,7 +103,8 @@ extension needs none of godot-rust's thread-safety features.
   `tile_basis(tile)`, `tiles_named(name)`, `tiles_tagged(tag)`. `import_tiles(chunk, tiles)` puts
   tiles in `tiles_at`'s order in place of a chunk's own, taken as they are: another peer's when two
   disagree about the chunk's hash, or a chunk the game kept. `chunk_updated` then fires for it, and
-  its bodies, navigation, proxies, occluders and sound are built again from them; tiles of another
+  its bodies, navigation, proxies, occluders and sound are built again from them. A neighbour
+  repaired later may rewrite the cells next to it, as in any chunk, and the signal fires again. Tiles of another
   count than a chunk's cells, a tile the rule set lacks, a chunk outside the world and a node that
   has not started are refused with an error and change nothing. `chunk_hash(chunk)` is a 64-bit hash
   of a generated chunk's tiles as 16 hexadecimal digits, empty before it is generated
@@ -195,12 +220,13 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 |---|---|---|
 | Pack | `pack_file` | the pack, a `*.world.ron` file |
 | | `stack` | the pack as a stack of stages the inspector edits, a `WaveForgeStack` ([Stacks](#stacks)), generated instead of `pack_file` when set |
-| | `rules_files` | the rule sets Solve stages name, as name to rule file path |
+| | `rules_files` | the rule sets Solve and Wfc stages name, as name to rule file path |
 | | `targets` | the stages to generate; what they read comes with them |
 | | `params/<name>` | a slider per parameter of the pack over its range, listed from `pack_file`, which the scene saves, `start` gives the stages and moving it changes them while they run; reverting gives the pack's default ([packs.md](packs.md#parameters)). From code, `params` is the same values as name to number |
 | | `start_on_ready` | start when the node enters the tree, when the game runs |
 | | `preview_in_editor` | start in the editor too, as a preview the editor plugin follows with the editor's camera and brushes paint on ([Editor](#editor)) |
 | | `edits_text` | the edits of the world as text, `edits_log`'s, which the scene saves and `start` applies: what brushes painted in the editor |
+| | `paintings` | painting names to `Image`s, which the scene saves and `start` gives the stages that read them, as `give_painting` does: the maps the Map brush painted in the editor; setting it while the world runs gives each again, and one taken away starts the world again |
 | World | `seed` | every choice derives from it |
 | | `chunk_cells` | columns per chunk along the lattice's x and y, and a town chunk's height along z |
 | | `cell_size` | one cell in Godot's world units, positive along every axis, which `start` checks |
@@ -208,7 +234,7 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 | | `follow_camera` | follow the viewport's current camera each frame while the game runs (the default), so a world generates around the player with no code; a script that calls `follow` takes over, turning it off. In the editor the plugin follows the editor's camera instead |
 | Ground | `ground_stage` | the field stage the ground is built from, a height in cells per column; empty for none |
 | | `ground_material` | the material the ground is drawn with |
-| | `ground_material_stage` | a Rules, Nearest, Painted or Area stage whose categories are the ground's materials ([Ground and colliders](#ground-and-colliders)); empty for none |
+| | `ground_material_stage` | a Rules, Nearest, Painted, Wfc, Wang or Area stage whose categories are the ground's materials ([Ground and colliders](#ground-and-colliders)); empty for none |
 | | `ground_palette` | a colour per category of `ground_material_stage`, for the reference ground shader |
 | | `ground_ramp_colours`, `ground_ramp_drivers`, `ground_ramp_heights` | a ramp per category, by index as `ground_palette`, along which the reference ground shader moves the category's colour: the colour it runs toward, and a `Vector4` of how far the ground's height (0 to 1 over `ground_ramp_heights`, in world units), its slope (0 flat to 1 sheer), its cavity and its wetness each move it, from -1 to 1, summed and clamped to the ramp. A category past either array's end has none. Handed to the shader as `wave_forge_ramps` and `ramp_heights` |
 | | `ground_relief` | a micro-height per category, by index as `ground_palette`: a `Vector4` of how much of it is pebbles, cracks and tufts, and how wide one feature is in world units (`wave_forge::GroundRelief`); a category past its end has fine tufts. The reference ground shader bumps the ground near the camera by it and lets the material standing higher win where materials meet. Handed to the shader as `wave_forge_relief` |
@@ -219,6 +245,9 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
 | | `far_ground_stage` | a coarse field stage the far ground beyond the ground is drawn from ([packs.md](packs.md#far-ground)), with `ground_material`; give it a radius of its own in `target_radii`, as far as the ground should reach. It needs square chunks, as many `chunk_cells` along x as along y, which `start` checks. Each group of 4 by 4 of its coarse chunks is drawn as one mesh with one material, so a far ground out to 2 km is a few hundred draws rather than thousands ([measurements.md](../research/measurements.md) L51). Empty for none |
 | | `far_ground_material_stage` | a Rules stage at `far_ground_stage`'s scale whose categories colour the far ground, each vertex by the coarse column under it: in the colour `ground_palette` gives the category of `ground_material_stage` of the same name, or in a colour of its own for a category that stage does not name. With `ground_material_stage` set too, the far ground is drawn with copies of the ground material, the reference ground shader say, holding its categories per vertex of its grid of coarse columns and each category's ramp and relief from the near category of the same name, so its colours, borders, variation and rock meet the near ground's; the noise breaking its borders is as coarse as its columns. Without it, the far ground takes the colours per vertex. It has to be a target with the far ground's radius in `target_radii`, which `start` checks, since a far chunk is drawn only once its colours are there. Empty to draw the far ground with `ground_material` alone |
 | | `far_ground_cavity_stage` | a field stage at `far_ground_stage`'s scale whose values, 0 to 1, darken the far ground as `ground_cavity_stage`'s darken the ground: with `far_ground_material_stage` and a ground material, each far group's copy of it takes them per vertex of its grid, the coarse column's under each, as the cavity in red of its `wave_forge_channels`, with no wetness or cover. A Horizon stage over the far height ([packs.md](packs.md#horizon)) shades its valleys and the feet of its slopes, which Godot's shadows, ending at 100 m by default, leave flat. Like the material stage it has to be a target with the far ground's radius in `target_radii`. Empty for none |
+| | `far_ground_coarser_stages`, `far_ground_coarser_material_stages` | coarser height stages the far ground goes on from beyond `far_ground_stage`, finest first, each at a scale a whole multiple of the one before it, and the Rules stage colouring each as `far_ground_material_stage` does the first: the ground coarsens with distance, so it reaches tens of kilometres ([packs.md](packs.md#far-ground)). Each has to be a target with a radius in `target_radii`, the same for its two stages, and a level ends one of its own chunks and one of the next level's short of it; `start` says what does not fit. The reference ground shader moves each level's vertices onto the next one's surface by their distance from the followed position, so nothing jumps and no crack opens; a ground shader of a game's own needs its `vertex()`, which reads the next level's height and normal from `CUSTOM0`. Needs `ground_material_stage` and `far_ground_material_stage`. Set the camera's `far` to the distance drawn. Empty for one level |
+| | `canopy_heights`, `canopy_stage` | how high the trees stand, in world units, on each category of the far ground's material stages that a forest covers, by its name, and the Scatter stage whose trees the canopy goes on from: the far ground rises into a forest where those trees end ([Trees that reach far](#trees-that-reach-far)). Needs `ground_material_stage` and `far_ground_material_stage`; `start` refuses a category no far stage has and a `canopy_stage` that is no Scatter stage among the targets. Empty for none |
+| | `planet_radius` | the planet's radius in world units, for a view long enough to show it: the ground, the far ground, the water and the sea drop below the flat world by the square of the distance from the camera over twice the radius, so distant land sinks under the horizon. 0, the default, is a flat world. The Earth's look has 7 320 000 m, more than its 6 371 000 because air bends light along the ground: 7 mm at 320 m, 15 m at 15 km, 171 m at 50 km. Only what is drawn moves: bodies, navigation and `ground_height` stay on the flat world, and the node's scattered things and buildings are not dropped, which shows only on a planet of a few kilometres. Drawn by the reference ground and water shaders, so the ground needs `ground_material_stage`, and a far ground `far_ground_material_stage`; a ground shader of a game's own takes the uniform `wave_forge_curvature`, one over twice the radius, a water shader the same as an `instance uniform`, and both drop their vertices as `vertex()` in the reference ones does |
 | Volume | `volume_stage` | a Volume or Carve stage at scale 1 whose surface is drawn and collided with, for overhangs and caves ([packs.md](packs.md#volume)); empty for none |
 | | `volume_material` | the material the volume's surface is drawn with; empty for Godot's default, or for a stage with materials one that takes its albedo from the vertices' colours |
 | | `volume_budget_ms` | how long a frame may spend drawing volume surfaces, which are meshed on a thread of their own; one is drawn a frame whatever it costs (default 2 ms) |
@@ -321,10 +350,13 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   object on; NaN until the fields around it have arrived. Without a `ground_stage` it is the
   highest point of `volume_stage`'s surface there (`volume_height`, [packs.md](packs.md#volume)),
   the top of the ground over a cave, NaN until the surfaces within a cell of it are built.
+- `ground_under(from, along)`: where a ray from `from` along `along` first meets the ground
+  `ground_height` gives, within 2 000 units, or null; what the editor's brushes paint at, from the
+  camera through the mouse.
 - `sample(stage, position)` and `atlas(stage, min, size)`: a stage's value at a position on the
   ground plane, and a world map of its own columns, computed on Godot's thread without chunks, for
-  Field, Rules, Nearest, Painted, Blur, Delta, Horizon, Erode, Area, Lakes, Droplets, Talus, Connected
-  and Passages stages (a Lakes, Droplets, Talus, Connected or Passages stage computed once over the
+  Field, Rules, Nearest, Painted, Blur, Delta, Horizon, Erode, Area, Lakes, Droplets, Talus, Uplift, Glacier,
+  Connected and Passages stages (a Lakes, Droplets, Talus, Uplift, Glacier, Connected or Passages stage computed once over the
   region a position lies in). An error, and NaN or an empty array, for another stage.
 - `locate(stage, position, within)`: the site of a Sites stage nearest a position, as `sites`
   gives a site, found on Godot's thread without chunks ([packs.md](packs.md#sites)); empty if none
@@ -338,12 +370,22 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   a stage that reads a row with none focused stops generation. A refused give or focus is reported
   as an error, returns false and changes nothing; the stages that read a changed table are
   generated again, with `stage_dropped` and `stage_ready` for their chunks.
-- `give_painting(name, image)` gives the Painted stages that read `name` a map the game paints, an
-  `Image` in any uncompressed format ([packs.md](packs.md#painted)), laid on the ground as the top
+- `give_painting(name, image)` gives the Painted and Wang stages that read `name` a map the game
+  paints or a sheet of tiles, an `Image` in any uncompressed format ([packs.md](packs.md#painted),
+  [Wang](packs.md#wang)), laid on the ground as the top
   view shows it: the image's x along +x and its rows along +z. Mipmaps are not read, and a
   VRAM-compressed import is refused, since compression changes the colours the legend names. Give it
   after `start` and before `follow`, as a table; a refused painting is reported as an error, returns
   false and changes nothing.
+- `paint_map(stage, category, radius, path)` paints a stroke into the map of Painted stage `stage`,
+  in the colour its legend gives `category`, with a round hard brush of `radius` cells along `path`,
+  points in Godot's world space: each pixel whose centre lies within the radius of the path takes
+  the colour whole, so the map keeps to the legend's colours. The map is `paintings`' image of the
+  stage's painting; when there is none, one is made to cover the pack's bound in the colour of
+  `otherwise`, or the legend's first colour if `otherwise` has none. The stages that read it are
+  generated again, and an editor undoes a stroke by setting `paintings` back. A category the legend
+  does not name, a stage that is not Painted, or no map and no bound is reported as an error,
+  returns false and changes nothing.
 - `curves(stage, chunk)`: a Region or TableCurves stage's curves through a chunk, each with what
   names it (its `region` and `index`, or its `row`), `points` on the ground plane in Godot's world
   space, and `values`.
@@ -352,7 +394,8 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   generated again, after a raise say, every ground that reads it is built again, its grass and
   body too.
 - `ground_chunks()` and `collider_chunks()` list the chunks with ground and with a body,
-  `far_ground_chunks()` the chunks of `far_ground_stage` whose far ground is drawn, with
+  `far_ground_chunks()` the chunks of `far_ground_stage` whose far ground is drawn,
+  `far_ground_level_chunks(level)` those of a coarser level from 1, with
   `far_ground_surface(chunk)` one's vertex `positions` and their `colours` and
   `far_ground_material_of(chunk)` the copy of the ground material its group is drawn with, null
   without one, and
@@ -402,7 +445,9 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   every second while a block generates, with what each stage has generated so far in the form of
   `stats()["stages"]`, `world_run_finished(done, total)` the end, and `cancel_world_run()` stops
   it within about a second, which running again resumes. A run that fails, its thread's panic
-  included, logs why and finishes with `world_run_finished(0, 0)`. The process waits for a run under way,
+  included, logs why and finishes with `world_run_finished(0, 0)`. `is_world_running()` says
+  whether a run is under way, from `run_world` until `world_run_finished`. The process waits for a
+  run under way,
   and for the node's generating thread, before it exits. It runs as the node generates, with the tables given, the edits made and the parameters set since it started, so the node has to have started; in the editor,
   with `preview_in_editor`, it is the bake of M1. A node whose `play_directory` is that directory
   then plays the world with nothing generated.
@@ -507,7 +552,7 @@ under the key `wave_forge`, on the right by default:
   placing it on that category, standing on `ground_stage`, at least 2 cells apart and off steep
   ground, named after the scene (a number added if taken), bound to the scene in `scenes` and
   added to `targets`, as one undo action that makes the node's pack a stack if it was a file and
-  starts a preview again (`rule_drop.gd`, N3). The hills, islands and city bind their trees,
+  starts a preview again (`rule_drop.gd`, N3). The hills, islands, mountains and city bind their trees,
   undergrowth and rocks to the plugin's nature kit, several variants a kind
   ([Scenes](#scenes)): `pine` and `broadleaf` trees of five variants each, `bush` of two, `fern` of
   three and `rock` of three, a curated subset of Quaternius's Stylized Nature MegaKit (CC0,
@@ -516,20 +561,22 @@ under the key `wave_forge`, on the right by default:
   shrunk to 512 texels a side and kept losslessly compressed in resources of their own, and its
   colour scaled to the measured brightness of its class
   ([terrain-look.md](../research/terrain-look.md#measured-albedo)); `tools/make_nature_kit.gd`
-  writes the kit from the kit's Standard download. The kit is 2.4 MB; a game that binds its own
+  writes the kit from the kit's Standard download, and `tools/level_nature_kit.gd` gives its meshes
+  levels of detail: trunks and rocks simplified, and crowns of many small leaves drawn with fewer,
+  larger ones. The kit is 2.9 MB; a game that binds its own
   models can leave it out of an export with `addons/wave_forge/nature/*` in the export preset's
   filters to exclude, as long as it uses none of the presets that bind it. The canyon and the
   archipelago bind `cactus` and `palm` to the plugin's built-in props (`addons/wave_forge/cactus.tscn`
   and `palm.tscn`, each one vertex-coloured mesh written by `tools/make_props.gd`), the cave its
   trees to the kit's as the hills do, and the presets draw the sea with
-  `addons/wave_forge/sea.tres`, or the archipelago's clearer `lagoon.tres`, both the reference water
+  `addons/wave_forge/sea.tres`, or the archipelago's and the mountains' clearer `lagoon.tres`, both the reference water
 shader, and draw their sea near the player as water by its depth through a water stage at the sea's
 level. The small city binds
   the city module set's modules to the plugin's city kit (`addons/wave_forge/city/`, the module set
   and a lone-mesh scene per module, written from its models by `tools/make_city_kit.gd`), so its
   city is drawn and collided with no code ([Scenes](#scenes)). Every preset but the cave draws a far
 ground from its pack's `far_height` and `far_surface` out to about 1 km beyond the view, so its
-horizon is terrain, and the islands' and archipelago's sea reaches as far. The presets' colours are
+horizon is terrain, and the islands' and archipelago's sea and the mountains' lakes reach as far. The presets' colours are
 measured ground's ([terrain-look.md](../research/terrain-look.md#measured-albedo)); they darken
 their hollows through a cavity channel, wet their shores and tint covered ground toward the grass.
 The hills' and islands' meadows dry toward a measured dry grass up the hills and on slopes, and
@@ -538,13 +585,17 @@ stepped in rock bands that shed scree, and darken with wetness where the land dr
 flow over their far height). The islands rise from shallow shelves through a narrow beach and
 coastal plains to rough hills, gullied, their spines shedding scree, and wet where they drain as
 along their shores. The archipelago's islands are gullied, shedding scree from their crags, and the
-canyon's floors carry dry washes of gravel where the desert drains. The small city's countryside lies
+canyon's floors carry dry washes of gravel where the desert drains. The mountains are
+massifs an Uplift and a Glacier stage wear over their far height
+([packs.md](packs.md#glacier)): troughs and cirques between snowy crests, scree under their walls,
+lakes in the troughs' mouths and pines on the low ground. The woods of the hills and of the mountains
+stand as trees out to 160 m and go on as a canopy on the far ground. The small city's countryside lies
 on valley floors between gullied hills, wet where it drains, and the cave level's hills rise from
-valley floors over its caves. The hills, islands, canyon and
-small city darken their
+valley floors over its caves. The hills, islands, canyon, mountains
+and small city darken their
 valleys near and far by how much of the sky the land around hides, a Horizon stage over their far
-height given as the far ground's cavity and to the near ground's (`far_ground_cavity_stage`). The hills, islands, archipelago and small city draw their
-grass, sand, rock and forest floor with the plugin's texture sets
+height given as the far ground's cavity and to the near ground's (`far_ground_cavity_stage`). The hills, islands, archipelago, mountains and small city draw their
+grass, sand, rock, snow and forest floor with the plugin's texture sets
 ([Ground and colliders](#ground-and-colliders)), their ramps tinting them; the canyon keeps its
 colours, since no set is red rock. The node follows the current camera,
   so a game's own player, or any camera, sees the world come in around it; a player is the game's
@@ -590,7 +641,7 @@ with the scene on Godot's main thread as the small city preset's kit does. The t
 refused model was refused and which modules still have no model.
 
 Paint and each brush have a shortcut under `wave_forge/` in the editor settings, which a user
-rebinds there: P toggles Paint, and 1 to 6 pick Raise, Lower, Smooth, Dig, Fill and Remove, while
+rebinds there: P toggles Paint, and 1 to 7 pick Raise, Lower, Smooth, Dig, Fill, Remove and Map, while
 the 3D viewport has focus and a `WaveForgeStages` node is selected.
 
 With Paint on and the node selected, a ring on the ground under the mouse shows how far the brush
@@ -603,6 +654,12 @@ renderer. The ground comes from `ground_height`, so painting needs `ground_stage
 
 It adds the edits `stages::brushes::stroke` gives ([packs.md](packs.md#edits)), so a game's own
 tools paint the same way.
+
+The Map brush paints a Painted stage's map instead, a biome or zone map: the dock's Stage names the
+stage and Map category the legend's category to paint, and a stroke is the node's
+`paint_map(stage, category, radius, path)`, one undo action that restores `paintings`. The map
+paints in the legend's exact colours on the CPU (`Painting::paint_stroke`), so the stage never
+refuses a stroke's pixels, and the scene saves the maps with the node.
 
 ### Place names in translation templates
 
@@ -689,7 +746,8 @@ the process when loaded on a loader thread
 Each scene is drawn one of two ways, chosen when it is bound:
 
 - **A lone mesh:** a scene whose root is a `MeshInstance3D` without children or a script is drawn as
-  one `RenderingServer` MultiMesh per chunk and kind, never as nodes, with the instance's material
+  one `RenderingServer` MultiMesh per chunk and kind, never as nodes (per block of 8 by 8 chunks
+  for a stage that reaches 16 chunks or more, [Trees that reach far](#trees-that-reach-far)), with the instance's material
   override or surface override materials on a copy of its mesh. A point's MultiMesh takes no
   global illumination, as a prop's; an Assemble piece's, Cave room's or town module's is static, as a building's, so
   SDFGI and baked lighting take it in ([Global illumination](#global-illumination)).
@@ -705,6 +763,35 @@ many chunks of the followed position. Farther out it is drawn as a MultiMesh of 
 depth first, where that mesh sits in the scene, or not at all if it has none, which suits a spawner
 that should act only near the player. A chunk that crosses the radius as the player moves is placed
 again, under the same budget, and `instance_spawned` names its nodes again.
+
+#### Trees that reach far
+
+A Scatter stage reaches as far as its radius in `target_radii` says, a few hundred metres for trees
+in a view of open land. From 16 chunks on its MultiMeshes are drawn per block of 8 by 8 chunks, so
+trees 320 m out on chunks of 8 m take some dozens of draws a kind rather than thousands; a block is
+made again when a chunk of it arrives or goes. `stats()` counts them as `placed_draws`.
+
+The reference vegetation shader shrinks a plant into the ground over the last quarter of its
+stage's reach, measured on the ground plane from the followed position, so none appears or vanishes
+at once and a camera high above sees the same trees as the player. It shrinks a vertex toward its
+mesh's origin, which belongs at the plant's root. The node draws a plant whose shader has the uniform
+`wave_forge_shrinks` with copies of its mesh and that material, on which it sets the two distances and
+the followed position, `wave_forge_focus`; a material changed after a plant is first drawn does not
+change the copy. A plant's own shader that wants it declares both and scales its vertices the same
+way; without them a plant appears and goes with its chunk.
+
+Beyond the trees the far ground draws the forest itself. `canopy_heights` gives a category that woods
+cover a height, `{"forest_floor": 5.0}` say, and `canopy_stage` names the trees' stage. Over the
+distance those trees shrink, the far ground rises to that height wherever its own category is one of
+them, and takes the colour and the crowns of a canopy, `canopy_colour` in the reference ground shader.
+So a forest reaches the horizon for no measurable frame time beyond the far ground's own
+([measurements.md](../research/measurements.md), E86). Every level of the far ground
+rises by its own categories and moves onto the next one's height, so no crack opens between them.
+The canopy comes down to the ground along the edge of near ground, which carries none. It is a tone and
+an outline, without single trees or a shadow on the ground beside it, so give the trees a reach at
+which a tree is small on the screen: the hills and mountains presets use 20 chunks, 160 m. A ground
+shader of a game's own reads the height from `CUSTOM1`, its own level's and the next one's, and the
+uniforms `wave_forge_canopy` and `wave_forge_focus`.
 
 **Pooling.** A scene whose root script defines `_wave_forge_reset()` is pooled. When its chunk is
 dropped or crosses the promotion radius, each of its nodes is reset by that method, while still in
@@ -847,7 +934,7 @@ of the height named `around`. Without either, the texture is black and changes n
 refuses a channel stage that is no field.
 `ground_shader_code()` gives its code, to start a game's own shader from; a game's
 `ground_material` has to be a `ShaderMaterial` taking the same parameters. `ground_material_of(chunk)` gives a chunk's copy. Loading refuses a
-`ground_material_stage` that is no Rules, Nearest, Painted or Area stage, and a `ground_material` that is no
+`ground_material_stage` that is no Rules, Nearest, Painted, Wfc, Wang or Area stage, and a `ground_material` that is no
 `ShaderMaterial` beside it.
 
 ### Navigation
@@ -926,7 +1013,7 @@ the reference vegetation shader, which `vegetation_shader_code()` gives: on a pl
 `scenes`, it bends the plant downwind, more the higher up a vertex is (up to `bend_height`) and the
 less stiff the plant, keeping each vertex's distance from the root, and flutters its outer parts
 along their normals, after GPU Gems 3, chapter 16. Every MultiMesh the node places, one per chunk,
-kind and variant, carries each instance's custom data: its phase in the wind, as a fraction of a turn
+kind and variant or per block of them, carries each instance's custom data: its phase in the wind, as a fraction of a turn
 hashed from its id, and its stiffness, a point's scale, so every plant's top sways by about the
 wind's strength in world units, a larger plant leaning less, and no two move alike; then the
 point's random and its first appearance value, as floats, since Compatibility keeps custom data at
@@ -939,7 +1026,8 @@ brighter and warmer or darker and cooler, as far as `variation` (0.15), and take
 `wave_forge_godot/verify.sh` builds the extension and runs `godot/verify.gd` (the WFC world, with
 colliders and navigation), `godot/verify_stages.gd` (the valley pack, its ground, and a walk
 through a town), `godot/verify_tables.gd` (tables of facts given from GDScript),
-`godot/verify_painted.gd` (a painted map given from GDScript) and
+`godot/verify_painted.gd` (a painted map given from GDScript), `godot/verify_wfc.gd` (a Wfc stage
+solving a template learnt from an image) and
 `godot/verify_noise.gd` (a `FastNoiseLite` resource read through a pack), `godot/verify_edits.gd`
 (a felled tree and raised ground through an edits log and a save, and cut grass growing back) and
 `godot/verify_assemble.gd` (a village's pieces placed by their transforms) and

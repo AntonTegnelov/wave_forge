@@ -346,6 +346,15 @@ pub struct StageDef {
     pub kind: StageKind,
 }
 
+/// Which level of a stack of Passages stages a stage is (docs/reference/packs.md, "Passages").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Stairs {
+    /// The stage's level, 0 at the top.
+    pub level: u32,
+    /// How many levels the stack has, at least 2.
+    pub levels: u32,
+}
+
 /// What a save keeps of a stage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Persist {
@@ -579,6 +588,42 @@ pub enum StageKind {
         #[serde(default = "sixteen_columns")]
         fade: u32,
     },
+    /// The `height` field as ground raised to it while rivers wore it
+    /// (docs/reference/packs.md, "Uplift"): in every square region of `region` chunks the ground
+    /// rises from the region's lowest height to `height` in `steps` steps, and in each the water of
+    /// every column runs down to the region's edge or the pack's sea, wearing its bed `wear`
+    /// times its slope times the square root of the cells of ground it drains, over the whole rise,
+    /// a hillside as if it drained `source` cells, and each column `softness` times as much, a field of
+    /// how soft its rock is, 1 without one. The edge and the sea floor rise unworn, so regions
+    /// never read each other. The product is the worn field, at most `height`.
+    Uplift {
+        height: String,
+        region: u32,
+        wear: f32,
+        #[serde(default = "sixteen_cells")]
+        source: f32,
+        #[serde(default = "sixty_steps")]
+        steps: u32,
+        #[serde(default)]
+        softness: Option<String>,
+    },
+    /// The `height` field worn by valley glaciers (docs/reference/packs.md, "Glacier"): in every
+    /// square region of `region` chunks, snow gathers above `snowline` cells of height and runs
+    /// down the ground as ice until it has melted, and every column that carries ice wears a trough
+    /// that deepens and widens with the snowfield feeding it: `depth` cells deep and `width` wide
+    /// under a square kilometre of snow. A cell spans `metres` metres. The change fades in over
+    /// `fade` columns from the region's edges, so regions never read each other. The product is the
+    /// worn field.
+    Glacier {
+        height: String,
+        region: u32,
+        metres: f32,
+        snowline: f32,
+        depth: f32,
+        width: f32,
+        #[serde(default = "sixteen_columns")]
+        fade: u32,
+    },
     /// The connected areas of `input`'s categories (docs/reference/packs.md, "Connected"): in every
     /// square region of `region` chunks, each column takes the id of the area of columns of its
     /// category joined to it edge to edge, counting up from 0 in the order each area's first column
@@ -588,11 +633,33 @@ pub enum StageKind {
     /// `open`'s columns above `above` with passages dug between them (docs/reference/packs.md,
     /// "Passages"): 1 at every open column and 0 elsewhere. In every square region of `region`
     /// chunks, passages one column wide join every open column to every other and to a crossing on
-    /// each of the region's edges, which the neighbour across the edge digs to too.
+    /// each of the region's edges, which the neighbour across the edge digs to too. With `stairs`,
+    /// the stage is one level of a stack, and each region also has a stair up (2) and a stair down
+    /// (3) at the columns where the levels above and below put theirs.
     Passages {
         open: String,
         above: f32,
         region: u32,
+        #[serde(default)]
+        stairs: Option<Stairs>,
+    },
+    /// A plane solved by WFC a square region of `region` chunks at a time
+    /// (docs/reference/packs.md, "Wfc"): every region solved whole, one cell per column, with the
+    /// rule set the runtime's town solver was given as `rules`, from a seed of the region's own, so
+    /// regions touch and each is a pure function of where it lies. Each column takes the category
+    /// its tile's `value <n>` tag stands for in `legend`, as a module set learnt from a template
+    /// tags every module with its pattern's value; a tile with no value in the legend takes
+    /// `otherwise`. Tiles meet across a region's border without regard to each other. With `by`, a
+    /// categories stage and a rule set per category, each column takes its tile from the plane of
+    /// its category's rule set, `rules` for a category the list does not give: a template per
+    /// segment of a zone, each region solved once per rule set.
+    Wfc {
+        rules: String,
+        #[serde(default)]
+        by: Option<(String, Vec<(String, String)>)>,
+        region: u32,
+        legend: Vec<(u32, String)>,
+        otherwise: String,
     },
     /// The categories of a map a game paints (docs/reference/packs.md, "Painted"): each column takes
     /// the category its pixel's colour stands for in `legend`, from the painting named `painting`
@@ -605,6 +672,20 @@ pub enum StageKind {
         cell: f32,
         legend: Vec<([u8; 3], String)>,
         otherwise: String,
+    },
+    /// Painted tiles laid as Wang tiles (docs/reference/packs.md, "Wang"): the lattice is cut into
+    /// tiles of `size` columns a side, each edge between two tiles takes one of two colours from a
+    /// hash of the edge, which the tiles on both sides compute, and each tile is the one of the
+    /// painting `tiles` whose edges have its edges' colours, its variant drawn by a hash of the
+    /// tile. Each column takes the category its pixel's colour stands for in `legend`. With `by`, a
+    /// column of a category that categories stage names takes its tiles from the painting named
+    /// beside it.
+    Wang {
+        tiles: String,
+        size: u32,
+        legend: Vec<([u8; 3], String)>,
+        #[serde(default)]
+        by: Option<(String, Vec<(String, String)>)>,
     },
     /// A location table: sites of several kinds, placed once per square region of `region` chunks,
     /// the kinds in order of their `priority`, highest first. Each kind tries `tries` hashed
@@ -1175,6 +1256,14 @@ const fn a_hundred_passes() -> u32 {
     100
 }
 
+const fn sixteen_cells() -> f32 {
+    16.0
+}
+
+const fn sixty_steps() -> u32 {
+    60
+}
+
 const fn one_each() -> (u32, u32) {
     (1, 1)
 }
@@ -1297,7 +1386,7 @@ pub(crate) enum Output {
 }
 
 impl StageKind {
-    /// The categories a Rules, Nearest, Painted or Area stage names, or a Volume stage's materials,
+    /// The categories a Rules, Nearest, Painted, Wfc or Area stage names, or a Volume stage's materials,
     /// in the order of their indices; none for other kinds.
     #[must_use]
     pub fn categories(&self) -> Vec<&str> {
@@ -1314,19 +1403,11 @@ impl StageKind {
             Self::Area { .. } => return vec!["median", "edge"],
             Self::Painted {
                 legend, otherwise, ..
-            } => {
-                let mut names: Vec<&str> = Vec::new();
-                for name in legend
-                    .iter()
-                    .map(|(_, name)| name.as_str())
-                    .chain([otherwise.as_str()])
-                {
-                    if !names.contains(&name) {
-                        names.push(name);
-                    }
-                }
-                return names;
-            }
+            } => return legend_names(legend, Some(otherwise)),
+            Self::Wfc {
+                legend, otherwise, ..
+            } => return legend_names(legend, Some(otherwise)),
+            Self::Wang { legend, .. } => return legend_names(legend, None),
             Self::Nearest { biomes, .. } => {
                 return biomes.iter().map(|biome| biome.category.as_str()).collect();
             }
@@ -1362,8 +1443,19 @@ impl StageKind {
             Self::Lakes { region, .. }
             | Self::Droplets { region, .. }
             | Self::Talus { region, .. }
+            | Self::Glacier { region, .. }
+            | Self::Uplift { region, .. }
             | Self::Connected { region, .. }
-            | Self::Passages { region, .. } => Some(*region),
+            | Self::Passages { region, .. }
+            | Self::Wfc { region, .. } => Some(*region),
+            _ => None,
+        }
+    }
+
+    /// The field a stage computed over its region reads beside its heights, if it reads one.
+    pub(crate) fn second_region_input(&self) -> Option<&str> {
+        match self {
+            Self::Uplift { softness, .. } => softness.as_deref(),
             _ => None,
         }
     }
@@ -1380,6 +1472,8 @@ impl StageKind {
             | Self::Lakes { .. }
             | Self::Droplets { .. }
             | Self::Talus { .. }
+            | Self::Glacier { .. }
+            | Self::Uplift { .. }
             | Self::Connected { .. }
             | Self::Passages { .. }
             | Self::Top { .. } => Output::Field,
@@ -1387,7 +1481,9 @@ impl StageKind {
             Self::Rules { .. }
             | Self::Area { .. }
             | Self::Nearest { .. }
-            | Self::Painted { .. } => Output::Categories,
+            | Self::Painted { .. }
+            | Self::Wfc { .. }
+            | Self::Wang { .. } => Output::Categories,
             Self::Region { .. }
             | Self::Rivers { .. }
             | Self::Network { .. }
@@ -1624,7 +1720,8 @@ pub const MAX_REGION: u32 = 256;
 /// The most levels a Volume stage spans, each a layer of voxels in every chunk.
 pub const MAX_LEVELS: i64 = 4096;
 
-/// The most passes a Talus stage runs over its region and steps a droplet lives.
+/// The most passes a Talus stage runs over its region, steps a droplet lives and steps an Uplift
+/// stage's ground rises in.
 pub const MAX_PASSES: u32 = 1024;
 
 /// The most droplets a Droplets stage starts per column of its region.
@@ -2955,6 +3052,65 @@ impl Pack {
                     // It reads the game's painting, no stage.
                     Vec::new()
                 }
+                StageKind::Wfc {
+                    region, legend, by, ..
+                } => {
+                    if *region == 0 {
+                        return Err(invalid("a region of 0 chunks".to_owned()));
+                    }
+                    let count = def.kind.categories().len();
+                    if count > MAX_CATEGORIES {
+                        return Err(invalid(format!(
+                            "{count} categories; at most {MAX_CATEGORIES} are allowed"
+                        )));
+                    }
+                    if let Some((value, _)) = legend
+                        .iter()
+                        .enumerate()
+                        .find(|(at, (value, _))| legend[..*at].iter().any(|(v, _)| v == value))
+                        .map(|(_, entry)| entry)
+                    {
+                        return Err(invalid(format!("the legend gives value {value} twice")));
+                    }
+                    // It reads the rule sets the town solver holds, and with `by` which rule set
+                    // each column of the region takes.
+                    match by {
+                        Some(by) => {
+                            check_by(by, &categories, &by_name).map_err(invalid)?;
+                            vec![(by.0.as_str(), Reach::region(*region), Output::Categories)]
+                        }
+                        None => Vec::new(),
+                    }
+                }
+                StageKind::Wang {
+                    size, legend, by, ..
+                } => {
+                    if *size == 0 {
+                        return Err(invalid("tiles of 0 columns".to_owned()));
+                    }
+                    let count = def.kind.categories().len();
+                    if count > MAX_CATEGORIES {
+                        return Err(invalid(format!(
+                            "{count} categories; at most {MAX_CATEGORIES} are allowed"
+                        )));
+                    }
+                    if let Some((colour, _)) = legend
+                        .iter()
+                        .enumerate()
+                        .find(|(at, (colour, _))| legend[..*at].iter().any(|(c, _)| c == colour))
+                        .map(|(_, entry)| entry)
+                    {
+                        return Err(invalid(format!("the legend gives colour {colour:?} twice")));
+                    }
+                    // It reads the game's paintings, and with `by` which one each column takes.
+                    match by {
+                        Some(by) => {
+                            check_by(by, &categories, &by_name).map_err(invalid)?;
+                            vec![(by.0.as_str(), Reach::Cells(0), Output::Categories)]
+                        }
+                        None => Vec::new(),
+                    }
+                }
                 StageKind::Sites {
                     height,
                     region,
@@ -3072,6 +3228,63 @@ impl Pack {
                     // The debris settles over the whole region, from its heights alone.
                     vec![(height.as_str(), Reach::region(*region), Output::Field)]
                 }
+                StageKind::Uplift {
+                    height,
+                    region,
+                    wear,
+                    source,
+                    steps,
+                    softness,
+                } => {
+                    if *region == 0
+                        || !((1..=MAX_PASSES).contains(steps)
+                            && *wear >= 0.0
+                            && wear.is_finite()
+                            && *source >= 0.0
+                            && source.is_finite())
+                    {
+                        return Err(invalid(format!(
+                            "a region of {region} chunks raised in {steps} steps, worn {wear} \
+                             times by rivers gathering from {source} cells; 1 to {MAX_PASSES} \
+                             steps are allowed"
+                        )));
+                    }
+                    // The water runs over the whole region, from its heights and its rock.
+                    std::iter::once(height)
+                        .chain(softness)
+                        .map(|input| (input.as_str(), Reach::region(*region), Output::Field))
+                        .collect()
+                }
+                StageKind::Glacier {
+                    height,
+                    region,
+                    metres,
+                    snowline,
+                    depth,
+                    width,
+                    fade,
+                } => {
+                    if *fade == 0 {
+                        return Err(invalid(
+                            "a fade of 0 columns, which leaves a step at every region border"
+                                .to_owned(),
+                        ));
+                    }
+                    let positive = |value: f32| value > 0.0 && value.is_finite();
+                    if *region == 0
+                        || !(positive(*metres)
+                            && positive(*depth)
+                            && positive(*width)
+                            && snowline.is_finite())
+                    {
+                        return Err(invalid(format!(
+                            "a region of {region} chunks of {metres} m cells, worn {depth} cells \
+                             deep and {width} wide below a snowline at {snowline}"
+                        )));
+                    }
+                    // The ice runs over the whole region, from its heights alone.
+                    vec![(height.as_str(), Reach::region(*region), Output::Field)]
+                }
                 StageKind::Connected { input, region } => {
                     if *region == 0 {
                         return Err(invalid("a region of 0 chunks".to_owned()));
@@ -3083,11 +3296,17 @@ impl Pack {
                     open,
                     above,
                     region,
+                    stairs,
                 } => {
                     if *region == 0 || !above.is_finite() {
                         return Err(invalid(format!(
                             "a region of {region} chunks, open above {above}"
                         )));
+                    }
+                    if let Some(Stairs { level, levels }) = stairs
+                        && (*levels < 2 || level >= levels)
+                    {
+                        return Err(invalid(format!("level {level} of {levels}")));
                     }
                     // The passages are dug over the whole region, from its open columns alone.
                     vec![(open.as_str(), Reach::region(*region), Output::Field)]
@@ -4021,9 +4240,13 @@ impl Pack {
                 | StageKind::Lakes { .. }
                 | StageKind::Droplets { .. }
                 | StageKind::Talus { .. }
+                | StageKind::Glacier { .. }
+                | StageKind::Uplift { .. }
                 | StageKind::Connected { .. }
                 | StageKind::Passages { .. }
                 | StageKind::Painted { .. }
+                | StageKind::Wfc { .. }
+                | StageKind::Wang { .. }
                 | StageKind::Carve { .. }
                 | StageKind::Top { .. }
                 | StageKind::Aquifer { .. }
@@ -4050,6 +4273,45 @@ impl Pack {
                 kind: def.kind,
                 inputs,
             });
+        }
+        // A pack's levels make one stack, each level once, whose stairs lie at the same columns
+        // of the same regions.
+        let levels: Vec<(&Stage, Stairs)> = stages
+            .iter()
+            .filter_map(|stage| match stage.kind {
+                StageKind::Passages {
+                    stairs: Some(stairs),
+                    ..
+                } => Some((stage, stairs)),
+                _ => None,
+            })
+            .collect();
+        if let Some(&(first, Stairs { levels: count, .. })) = levels.first() {
+            let refused = |stage: &Stage, message: String| PackError::Invalid {
+                stage: stage.name.clone(),
+                message,
+            };
+            if let Some((other, _)) = levels.iter().find(|(stage, stairs)| {
+                stage.scale != first.scale
+                    || stage.kind.field_region() != first.kind.field_region()
+                    || stairs.levels != count
+            }) {
+                return Err(refused(
+                    other,
+                    format!(
+                        "its stairs' regions or levels are not those of {:?}, another level",
+                        first.name
+                    ),
+                ));
+            }
+            let mut held: Vec<u32> = levels.iter().map(|(_, stairs)| stairs.level).collect();
+            held.sort_unstable();
+            if held != (0..count).collect::<Vec<u32>>() {
+                return Err(refused(
+                    first,
+                    format!("its stack of {count} levels holds the levels {held:?}"),
+                ));
+            }
         }
         let mut point_ids: BTreeMap<u16, &str> = BTreeMap::new();
         for stage in &stages {
@@ -4218,8 +4480,11 @@ impl Pack {
                 | StageKind::Lakes { region, .. }
                 | StageKind::Droplets { region, .. }
                 | StageKind::Talus { region, .. }
+                | StageKind::Glacier { region, .. }
+                | StageKind::Uplift { region, .. }
                 | StageKind::Connected { region, .. }
                 | StageKind::Passages { region, .. }
+                | StageKind::Wfc { region, .. }
                 | StageKind::Locations { region, .. }
                 | StageKind::Region { region, .. }
                 | StageKind::Rivers { region, .. }
@@ -4250,6 +4515,41 @@ impl Pack {
 /// their ids: 15 bits of its salt, never 0, which is the tiles'.
 pub(crate) const fn point_stage_id(salt: u32) -> u16 {
     (salt % 0x7FFF) as u16 + 1
+}
+
+/// A legend's category names in the order of their indices, `otherwise` last unless the legend
+/// names it, each once.
+fn legend_names<'a, K>(legend: &'a [(K, String)], otherwise: Option<&'a str>) -> Vec<&'a str> {
+    let mut names: Vec<&str> = Vec::new();
+    for name in legend
+        .iter()
+        .map(|(_, name)| name.as_str())
+        .chain(otherwise)
+    {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// Why `by`, a categories stage and a case per category, cannot be read: a category given twice,
+/// or one its stage lacks.
+fn check_by(
+    (input, cases): &(String, Vec<(String, String)>),
+    categories: &[Vec<String>],
+    by_name: &BTreeMap<String, usize>,
+) -> Result<(), String> {
+    if let Some((name, _)) = cases.iter().enumerate().find_map(|(at, case)| {
+        cases[..at]
+            .iter()
+            .any(|(known, _)| *known == case.0)
+            .then_some(case)
+    }) {
+        return Err(format!("`by` gives category {name:?} twice"));
+    }
+    let names = cases.iter().map(|(name, _)| name.as_str()).collect();
+    check_categories(categories, by_name, &[(input.as_str(), names)])
 }
 
 /// Each stage an expression reads, once for each kind it reads it as, at the widest reach any part

@@ -59,74 +59,17 @@ pub fn far_ground<'a>(
         scale > 0,
         "a coarse stage's scale is a whole number of cells"
     );
-    let own = field(chunk)?;
-    // A lattice chunk's far squares are counted, spaced and read along x and used along z too.
-    assert_eq!(
-        own.size[0], own.size[1],
-        "the far ground is built for square chunks"
-    );
-    let [columns_x, columns_y] = own.size.map(i64::from);
-    let mut around = [[None; 3]; 3];
-    for (dy, row) in around.iter_mut().enumerate() {
-        for (dx, slot) in row.iter_mut().enumerate() {
-            let at = ChunkCoord::new(chunk.x + dx as i32 - 1, chunk.y + dy as i32 - 1, chunk.z);
-            let neighbour = field(at)?;
-            assert_eq!(
-                neighbour.size, own.size,
-                "the fields of one stage share a size"
-            );
-            *slot = Some(neighbour);
-        }
-    }
-    // A coarse column's height, in columns relative to this chunk's first.
-    let coarse = |x: i64, y: i64| -> f32 {
-        let (cx, cy) = (x.div_euclid(columns_x), y.div_euclid(columns_y));
-        around[(cy + 1) as usize][(cx + 1) as usize]
-            .expect("every neighbour was looked up above")
-            .get(
-                x.rem_euclid(columns_x) as u32,
-                y.rem_euclid(columns_y) as u32,
-            )
-    };
-    // The height at the centre of a fine column, in columns of the WFC lattice relative to this
-    // chunk's first, as a fine stage reads a coarser field: linearly between the four coarse
-    // columns around it.
-    let ratio = f64::from(scale);
-    let height = |x: i64, y: i64| -> f32 {
-        let place = |column: i64| (column as f64 + 0.5) / ratio - 0.5;
-        let (u, v) = (place(x), place(y));
-        let (i, j) = (u.floor() as i64, v.floor() as i64);
-        let (s, t) = ((u - i as f64) as f32, (v - j as f64) as f32);
-        let bottom = coarse(i, j) + (coarse(i + 1, j) - coarse(i, j)) * s;
-        let top = coarse(i, j + 1) + (coarse(i + 1, j + 1) - coarse(i, j + 1)) * s;
-        bottom + (top - bottom) * t
-    };
-    let [cell_x, cell_up, cell_z] = cell_size;
+    let coarse = CoarseHeights::around(chunk, scale, field)?;
+    let columns = i64::from(coarse.size[0]);
+    let [cell_x, _, cell_z] = cell_size;
     // A lattice chunk has as many columns as a coarse one, and `steps` far squares along each side.
-    let steps = far_steps(own.size[0], scale);
-    let (span_x, span_z) = (columns_x as f32 * cell_x, columns_x as f32 * cell_z);
-    let (step_x, step_z) = (span_x / steps as f32, span_z / steps as f32);
-    let stride = columns_x / i64::from(steps);
+    let steps = far_steps(coarse.size[0], scale);
+    let (span_x, span_z) = (columns as f32 * cell_x, columns as f32 * cell_z);
+    let stride = columns / i64::from(steps);
     let side = scale * steps + 1;
     let first = ChunkCoord::new(chunk.x * scale as i32, chunk.y * scale as i32, chunk.z);
-    // The height of the far ground's vertex `i`, `j`, which may lie a step outside the chunk for
-    // a normal at its edge: the coarse neighbours cover that.
-    let corner_height = |i: i64, j: i64| height(i * stride, j * stride) * cell_up;
-    let mut positions = Vec::new();
-    let mut normals = Vec::new();
-    for j in 0..i64::from(side) {
-        for i in 0..i64::from(side) {
-            positions.push([
-                i as f32 * step_x + 0.5 * cell_x,
-                corner_height(i, j),
-                j as f32 * step_z + 0.5 * cell_z,
-            ]);
-            let slope_x = (corner_height(i + 1, j) - corner_height(i - 1, j)) / (2.0 * step_x);
-            let slope_z = (corner_height(i, j + 1) - corner_height(i, j - 1)) / (2.0 * step_z);
-            let length = (slope_x * slope_x + 1.0 + slope_z * slope_z).sqrt();
-            normals.push([-slope_x / length, 1.0 / length, -slope_z / length]);
-        }
-    }
+    let (mut positions, mut normals) = coarse.grid(side, stride, cell_size);
+    let mut indices = Vec::new();
     // Where a far vertex stands on a near ground's vertex it takes that vertex's height and normal,
     // so the far ground meets the near ground's edge with no wall between them and the step between
     // the two spreads over the far squares beside it. Every far chunk does the same, so neighbours
@@ -134,7 +77,7 @@ pub fn far_ground<'a>(
     for j in 0..i64::from(side) {
         for i in 0..i64::from(side) {
             let (column, row) = (i * stride, j * stride);
-            if let Some((height, normal)) = near_vertex(&near, first, own.size, column, row) {
+            if let Some((height, normal)) = near_vertex(&near, first, coarse.size, column, row) {
                 let vertex = (j * i64::from(side) + i) as usize;
                 positions[vertex][1] = height;
                 normals[vertex] = normal;
@@ -143,7 +86,6 @@ pub fn far_ground<'a>(
     }
     let lattice = |i: u32, j: u32| ChunkCoord::new(first.x + i as i32, first.y + j as i32, first.z);
     let vertex = |i: u32, j: u32| j * side + i;
-    let mut indices = Vec::new();
     for j in 0..scale {
         for i in 0..scale {
             if near(lattice(i, j)).is_some() {
@@ -240,6 +182,99 @@ pub fn far_ground<'a>(
         normals,
         indices,
     })
+}
+
+/// The heights of a coarse stage's chunk and the eight around it, in cells.
+pub(crate) struct CoarseHeights<'a> {
+    around: [[&'a Field; 3]; 3],
+    /// The columns of a chunk along x and y.
+    pub(crate) size: [u32; 2],
+    scale: u32,
+}
+
+impl<'a> CoarseHeights<'a> {
+    /// Those of `chunk` of a stage of `scale`, or `None` until all nine have arrived.
+    ///
+    /// # Panics
+    /// If the fields do not all have one size, or if that size is not square.
+    pub(crate) fn around(
+        chunk: ChunkCoord,
+        scale: u32,
+        field: impl Fn(ChunkCoord) -> Option<&'a Field>,
+    ) -> Option<Self> {
+        let own = field(chunk)?;
+        // A lattice chunk's far squares are counted, spaced and read along x and used along z too.
+        assert_eq!(
+            own.size[0], own.size[1],
+            "the far ground is built for square chunks"
+        );
+        let mut around = [[own; 3]; 3];
+        for (dy, row) in around.iter_mut().enumerate() {
+            for (dx, slot) in row.iter_mut().enumerate() {
+                let at = ChunkCoord::new(chunk.x + dx as i32 - 1, chunk.y + dy as i32 - 1, chunk.z);
+                *slot = field(at)?;
+                assert_eq!(slot.size, own.size, "the fields of one stage share a size");
+            }
+        }
+        Some(Self {
+            around,
+            size: own.size,
+            scale,
+        })
+    }
+
+    /// A coarse column's height, in columns relative to the chunk's first.
+    fn column(&self, x: i64, y: i64) -> f32 {
+        let [columns_x, columns_y] = self.size.map(i64::from);
+        let (cx, cy) = (x.div_euclid(columns_x), y.div_euclid(columns_y));
+        self.around[(cy + 1) as usize][(cx + 1) as usize].get(
+            x.rem_euclid(columns_x) as u32,
+            y.rem_euclid(columns_y) as u32,
+        )
+    }
+
+    /// The height at the centre of a fine column, in columns of the WFC lattice relative to the
+    /// chunk's first, as a fine stage reads a coarser field: linearly between the four coarse
+    /// columns around it.
+    fn height(&self, x: i64, y: i64) -> f32 {
+        let place = |column: i64| (column as f64 + 0.5) / f64::from(self.scale) - 0.5;
+        let (u, v) = (place(x), place(y));
+        let (i, j) = (u.floor() as i64, v.floor() as i64);
+        let (s, t) = ((u - i as f64) as f32, (v - j as f64) as f32);
+        let along = |j: i64| self.column(i, j) + (self.column(i + 1, j) - self.column(i, j)) * s;
+        along(j) + (along(j + 1) - along(j)) * t
+    }
+
+    /// A grid of `side` by `side` vertices, `stride` fine columns apart from the chunk's first, row by
+    /// row, x fastest: their positions and normals in a Y-up engine's axes.
+    pub(crate) fn grid(
+        &self,
+        side: u32,
+        stride: i64,
+        [cell_x, cell_up, cell_z]: [f32; 3],
+    ) -> (Vec<[f32; 3]>, Vec<[f32; 3]>) {
+        let (step_x, step_z) = (stride as f32 * cell_x, stride as f32 * cell_z);
+        // A vertex's height, which may lie a step outside the chunk for a normal at its edge: the
+        // coarse neighbours cover that.
+        let height = |i: i64, j: i64| self.height(i * stride, j * stride) * cell_up;
+        let mut positions = Vec::with_capacity((side * side) as usize);
+        let mut normals = Vec::with_capacity((side * side) as usize);
+        for j in 0..i64::from(side) {
+            for i in 0..i64::from(side) {
+                positions.push([
+                    i as f32 * step_x + 0.5 * cell_x,
+                    height(i, j),
+                    j as f32 * step_z + 0.5 * cell_z,
+                ]);
+                normals.push(unit([
+                    (height(i - 1, j) - height(i + 1, j)) / (2.0 * step_x),
+                    1.0,
+                    (height(i, j - 1) - height(i, j + 1)) / (2.0 * step_z),
+                ]));
+            }
+        }
+        (positions, normals)
+    }
 }
 
 /// The coarse chunks at `scale` whose far ground reads the near ground of the lattice chunk `fine`,
@@ -365,7 +400,7 @@ fn near_vertex<'a>(
 }
 
 /// `v` scaled to unit length.
-fn unit(v: [f32; 3]) -> [f32; 3] {
+pub(crate) fn unit(v: [f32; 3]) -> [f32; 3] {
     let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     v.map(|axis| axis / length)
 }

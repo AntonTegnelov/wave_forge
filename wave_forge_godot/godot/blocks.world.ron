@@ -1,0 +1,8 @@
+// The pack of the check of trees that reach far (verify_blocks.gd): trees on level ground.
+(
+    version: 1,
+    stages: [
+        (name: "ground", kind: Field(Constant(0.0))),
+        (name: "trees", kind: Scatter(kind: "tree", height: "ground", spacing: 2)),
+    ],
+)

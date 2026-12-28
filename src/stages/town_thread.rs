@@ -21,13 +21,16 @@ pub(crate) struct TownKey {
 /// One town to solve, owned so it can cross to the thread.
 pub(crate) struct Job {
     pub(crate) key: TownKey,
-    pub(crate) rules: String,
+    /// The rule set of a town, or of each of a plane's templates in turn.
+    pub(crate) rules: Vec<String>,
     pub(crate) seed: u64,
     pub(crate) size: (u32, u32),
     pub(crate) bottom: Option<Selector>,
     pub(crate) top: Option<Selector>,
     /// The columns a mask leaves out, with the tiles and ground they hold.
     pub(crate) outside: Option<Masked>,
+    /// A plane for a Wfc stage rather than a town ([`TownRequest::flat`]).
+    pub(crate) flat: bool,
 }
 
 /// The columns of a town a mask leaves out, as [`Outside`] names them, owned for the thread.
@@ -37,11 +40,19 @@ pub(crate) struct Masked {
     pub(crate) ground: Option<Selector>,
 }
 
-/// A town the thread solved, and the milliseconds solving it took.
+/// What the thread solved for a job, and the milliseconds solving it took.
 pub(crate) struct Done {
     pub(crate) key: TownKey,
-    pub(crate) town: Result<Town, TownError>,
+    /// A town, or a plane per rule set of the job in its order.
+    pub(crate) town: Result<Vec<Solved>, TownError>,
     pub(crate) ms: f64,
+}
+
+/// One town or plane, and for a plane the template value each tile of its rule set stands for
+/// ([`TownSolver::tile_values`]); none for a town.
+pub(crate) struct Solved {
+    pub(crate) town: Town,
+    pub(crate) values: Vec<Option<u32>>,
 }
 
 /// The runtime's end of the town thread, which solves the jobs it is sent in order, skipping those
@@ -75,18 +86,11 @@ impl TownThread {
                         continue;
                     }
                     let started = Instant::now();
-                    let town = solver.solve(&TownRequest {
-                        rules: &job.rules,
-                        seed: job.seed,
-                        size: job.size,
-                        bottom: job.bottom.as_ref(),
-                        top: job.top.as_ref(),
-                        outside: job.outside.as_ref().map(|masked| Outside {
-                            columns: &masked.columns,
-                            tiles: &masked.tiles,
-                            ground: masked.ground.as_ref(),
-                        }),
-                    });
+                    let town = job
+                        .rules
+                        .iter()
+                        .map(|rules| solve(solver.as_mut(), &job, rules))
+                        .collect();
                     let ms = started.elapsed().as_secs_f64() * 1000.0;
                     if sent
                         .send(Done {
@@ -180,3 +184,26 @@ impl Drop for TownThread {
 /// The town thread stopped, which only a panic in the solver makes it do.
 #[derive(Debug)]
 pub(crate) struct Stopped;
+
+/// Solves `job` with the rule set `rules`, with the template values of its tiles for a plane.
+fn solve(solver: &mut dyn TownSolver, job: &Job, rules: &str) -> Result<Solved, TownError> {
+    let town = solver.solve(&TownRequest {
+        rules,
+        seed: job.seed,
+        size: job.size,
+        bottom: job.bottom.as_ref(),
+        top: job.top.as_ref(),
+        outside: job.outside.as_ref().map(|masked| Outside {
+            columns: &masked.columns,
+            tiles: &masked.tiles,
+            ground: masked.ground.as_ref(),
+        }),
+        flat: job.flat,
+    })?;
+    let values = if job.flat {
+        solver.tile_values(rules)?
+    } else {
+        Vec::new()
+    };
+    Ok(Solved { town, values })
+}

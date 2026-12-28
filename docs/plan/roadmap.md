@@ -1,7 +1,7 @@
 # Roadmap
 
-Where Wave Forge is heading, and in what order. This page is the only place the order of work is
-kept; design pages say what and why, and link here for when. Phases come from
+Where Wave Forge is heading, and in what order. The order of tasks is kept in [todo.md](todo.md);
+design pages say what and why, and link here for the phases. Phases come from
 [vision.md](../product/vision.md), where things stand now is in [status.md](status.md), and a phase
 is done when its exit criteria hold, not when its task list is empty.
 
@@ -54,38 +54,25 @@ so far:
   ([#98](https://github.com/AntonTegnelov/wave_forge/issues/98)), with N11's example project
   (`examples/history`); its first town arrives in about 5 to 6 s, most of it compiling the town's
   kernels ([measurements.md](../research/measurements.md) E39, E42). With region jobs
-  ([#69](https://github.com/AntonTegnelov/wave_forge/issues/69)) the strategy game is possible.
+  ([#69](https://github.com/AntonTegnelov/wave_forge/issues/69)) the strategy game is possible;
+- zones and 2D worlds ([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)): a Wfc stage
+  solving a plane a region at a time with a template per segment, Passages levels with stairs, and
+  a Wang stage laying painted tiles; the zone test pack verifies G5 and the tiled caves verify G4.
 
 [story-coverage.md](story-coverage.md) has what each story still lacks.
 
-## Open work, in order
+## Open work
 
-Each step is a verified pull request that updates the stories it moves.
-
-1. **Engine depth.** Built in both engines: ground materials, grass from a cover field,
-   plants in a global wind, and ground levels of detail with skirts
-   ([#46](https://github.com/AntonTegnelov/wave_forge/issues/46)); region tags for sound and
-   place names as translation keys ([#43](https://github.com/AntonTegnelov/wave_forge/issues/43));
-   far proxies, occluders and GI by content class
-   ([#47](https://github.com/AntonTegnelov/wave_forge/issues/47)); a far ground from a coarse
-   height stage ([#183](https://github.com/AntonTegnelov/wave_forge/issues/183)); Bevy's sound and
-   place names through `bevy_kira_audio` and Fluent
-   ([#174](https://github.com/AntonTegnelov/wave_forge/issues/174)); density volumes with
-   Godot's 3D noise, materials, carved tunnels and rooms, surfaces and colliders, and digs and fills
-   through the edits log ([#71](https://github.com/AntonTegnelov/wave_forge/issues/71)); fluid
-   from aquifers drawn beside the rock ([#231](https://github.com/AntonTegnelov/wave_forge/issues/231))
-   and scenes bound to cave rooms ([#233](https://github.com/AntonTegnelov/wave_forge/issues/233)).
-   Left: reverb and buses for interiors
-   in Bevy, once a crate exposes them on the tracked Bevy
-   ([#195](https://github.com/AntonTegnelov/wave_forge/issues/195)).
-2. **Authoring:** presets, the stage stack, viewers, brushes and bake, in Godot first because Bevy
-   has no editor ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)).
-3. **Maximal worlds** (M1, M2): a whole finite world generated ahead of time with nearly every
-   technique, then played from what it wrote. It needs the bake, and a whole-world run
-   with progress, cancelling and resuming, with baked content streamed from disk
-   ([#197](https://github.com/AntonTegnelov/wave_forge/issues/197)), over the store for chunks
-   outside memory that is built ([#142](https://github.com/AntonTegnelov/wave_forge/issues/142));
-   then the maximal preset.
+The order of open work is the queue in [todo.md](todo.md), which a continuous run works from the
+top. Since 2026-12-19 the owner has delegated the open decisions to that run, which records each
+with the path not taken in [decisions.md](decisions.md). In outline: G5's and G4's WFC regions
+([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)), the maximal continent's look, time
+and playback ([#310](https://github.com/AntonTegnelov/wave_forge/issues/310),
+[#319](https://github.com/AntonTegnelov/wave_forge/issues/319),
+[#442](https://github.com/AntonTegnelov/wave_forge/issues/442)), the editor's remaining authoring
+pieces ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)), the stories still in
+progress, approachability ([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)) and
+release candidates that are prepared and never published.
 
 **Waiting on other hardware:** the frame-time measurement of own against shared devices on a GPU
 of another vendor than NVIDIA ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)), which
@@ -94,7 +81,9 @@ device policy in both engines and whether a backend over Godot's `RenderingDevic
 building. The desktop script takes it ([desktop-measurements.md](../guides/desktop-measurements.md)).
 
 **Before any release:** builds for every desktop platform the Godot Asset Store expects (Windows,
-macOS, Linux), and a note in the extension on where godot-rust's MPL-2.0 source can be obtained.
+macOS, Linux), packaged by a manual workflow the owner runs. CI builds the extension for Windows and
+macOS on each push to `develop` ([environment.md](../guides/environment.md#ci)). The note on where godot-rust's MPL-2.0 source can be obtained is in the addon
+(`addons/wave_forge/LICENSE_godot-rust.txt`).
 
 ## Games, packs and repositories
 
@@ -103,9 +92,9 @@ grow.
 
 | Game | Engine | What it needs from Wave Forge | Repository |
 |---|---|---|---|
-| Parkour hide-and-seek and tag in an infinite WFC city, in the style of marian42's city | Godot | the streamed city with colliders and navigation | possible now ([#76](https://github.com/AntonTegnelov/wave_forge/issues/76)) |
-| Survival and crafting on a generated island with biome rings (G7) | Godot | the stages, with ground meshes and colliders; then G7 | possible for a first version ([#89](https://github.com/AntonTegnelov/wave_forge/issues/89)) |
-| Grand strategy inspired by Europa Universalis, on a world and history generated once per new game in the manner of Dwarf Fortress | Bevy | region jobs, levels, the atlas and tables of facts ([#69](https://github.com/AntonTegnelov/wave_forge/issues/69), [#93](https://github.com/AntonTegnelov/wave_forge/issues/93), [#100](https://github.com/AntonTegnelov/wave_forge/issues/100), [#72](https://github.com/AntonTegnelov/wave_forge/issues/72)); the history simulation is the game's, given as facts | possible now ([#129](https://github.com/AntonTegnelov/wave_forge/issues/129)) |
+| Parkour hide-and-seek and tag in an infinite WFC city, in the style of marian42's city | Godot | the streamed city with colliders and navigation | `city-tag`, private |
+| Survival and crafting on a generated island with biome rings (G7) | Godot | the stages, with ground meshes and colliders; then G7 | `island-survival`, private |
+| Grand strategy inspired by Europa Universalis, on a world and history generated once per new game in the manner of Dwarf Fortress | Bevy | region jobs, levels, the atlas and tables of facts ([#69](https://github.com/AntonTegnelov/wave_forge/issues/69), [#93](https://github.com/AntonTegnelov/wave_forge/issues/93), [#100](https://github.com/AntonTegnelov/wave_forge/issues/100), [#72](https://github.com/AntonTegnelov/wave_forge/issues/72)); the history simulation is the game's, given as facts | `grand-strategy`, private |
 
 **Each game lives in its own private repository.** They are not open source. They depend on Wave
 Forge by a pinned commit, and moving the pin is a deliberate change in the game's repository, which

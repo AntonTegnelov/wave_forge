@@ -1,0 +1,44 @@
+// A 2D cave world from painted tiles (docs/product/user-stories.md, G4): an authored biome map, a
+// pixel per biome region of 32 by 32 columns, says what each region is; each region is filled with
+// its biome's tiles, laid as Wang tiles; a pixel scene is stamped over them at its place; the open
+// ground is joined so that every region is passable from each of its entries to every exit; and
+// marker colours in the tiles and the scene become points. Painted by the test
+// (tests/tiled_caves.rs), which also paints the tiles and the scene.
+(
+    version: 1,
+    bound: Some(Rect(min: (0.0, 0.0), max: (127.0, 95.0))),
+    stages: [
+        (name: "biome", kind: Painted(painting: "map", origin: (0.0, 0.0), cell: 32.0,
+            legend: [((60, 140, 60), "fungal"), ((150, 200, 230), "ice")], otherwise: "fungal")),
+        // Each biome's tiles: rock or ice around rooms of air, with bats and crystals marked.
+        (name: "caves", kind: Wang(tiles: "fungal tiles", size: 8,
+            legend: [((0, 0, 0), "rock"), ((255, 255, 255), "air"), ((90, 160, 255), "ice"),
+                ((220, 30, 30), "bat"), ((30, 220, 220), "crystal")],
+            by: Some(("biome", [("ice", "ice tiles")])))),
+        // A temple painted once, laid at its place; magenta shows what lies beneath.
+        (name: "temple", kind: Painted(painting: "temple", origin: (38.0, 40.0), cell: 1.0,
+            legend: [((255, 0, 255), "none"), ((0, 0, 0), "rock"), ((255, 255, 255), "air"),
+                ((240, 200, 40), "altar")], otherwise: "none")),
+        // The scene over the tiles.
+        (name: "world", kind: Rules(rules: [
+            (category: "rock", when: [Greater(Is("temple", ["rock"]), Constant(0.5))]),
+            (category: "air", when: [Greater(Is("temple", ["air"]), Constant(0.5))]),
+            (category: "altar", when: [Greater(Is("temple", ["altar"]), Constant(0.5))]),
+            (category: "rock", when: [Greater(Is("caves", ["rock"]), Constant(0.5))]),
+            (category: "ice", when: [Greater(Is("caves", ["ice"]), Constant(0.5))]),
+            (category: "bat", when: [Greater(Is("caves", ["bat"]), Constant(0.5))]),
+            (category: "crystal", when: [Greater(Is("caves", ["crystal"]), Constant(0.5))]),
+        ], otherwise: "air")),
+        (name: "ground", kind: Field(Is("world", ["air", "altar", "bat", "crystal"]))),
+        // Each biome region joined to itself and to its neighbours.
+        (name: "passable", kind: Passages(open: "ground", above: 0.5, region: 4)),
+        (name: "floor", kind: Field(Constant(0.0))),
+        // A point on every marker.
+        (name: "bats", kind: Scatter(kind: "bat", height: "floor", spacing: 1,
+            when: [Greater(Is("world", ["bat"]), Constant(0.5))])),
+        (name: "crystals", kind: Scatter(kind: "crystal", height: "floor", spacing: 1,
+            when: [Greater(Is("world", ["crystal"]), Constant(0.5))])),
+        (name: "altars", kind: Scatter(kind: "altar", height: "floor", spacing: 1,
+            when: [Greater(Is("world", ["altar"]), Constant(0.5))])),
+    ],
+)

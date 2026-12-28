@@ -11,12 +11,12 @@ name = "wave_forge"
 path = "src/lib.rs"
 
 [dependencies]
-wfc-core = { path = "wfc-core", features = ["serde"] }
-wfc-rules = { path = "wfc-rules" }
-wfc-gpu = { path = "wfc-gpu", default-features = false }
+wfc-core = { version = "0.1.0", path = "wfc-core", features = ["serde"] }
+wfc-rules = { version = "0.1.0", path = "wfc-rules" }
+wfc-gpu = { version = "0.1.0", path = "wfc-gpu", default-features = false }
 thiserror = "2.0.20"
 # Packs are RON files read into serde types; the same versions wfc-rules reads rule files with.
-serde = { version = "1.0.229", features = ["derive", "rc"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 ron = "0.12.2"
 # Products kept in a store: postcard is the compact binary serde format, so a product is kept
 # exactly; flate2 compresses it, in pure Rust, and is already in the tree through the tools.
@@ -26,6 +26,8 @@ flate2 = "1.1.10"
 # platform, where the platform's C library would differ in the last bit; already in the tree
 # through naga.
 libm = "0.2.16"
+# A quick hash for the many small keys sampling a stage looks up; already in the tree through wgpu.
+rustc-hash = "1.1.0"
 # Only for the types `build_on` takes from an engine; the backend itself lives in wfc-gpu.
 wgpu = { version = "30.0.1", optional = true }
 # Reflection of the noise configuration, so a Bevy game edits it as it edits its own components;
@@ -37,7 +39,7 @@ bevy_reflect = { version = "0.20.0", optional = true }
 wfc-core = { path = "wfc-core", features = ["reference"] }
 # Reads Godot's golden noise values (tests/fixtures/fastnoise), which Godot writes as JSON; the
 # version wfc-rules already reads JSON with.
-serde_json = "1.0.151"
+serde_json = "1.0.157"
 
 [features]
 default = ["wgpu"]
@@ -54,6 +56,7 @@ members = [
     "wfc-rules",
     "wfc-gpu",
     "wfc-devtools",
+    "examples/screensaver",
 ]
 # The engine integrations are their own workspaces. An engine brings hundreds of crates with it, and
 # nothing in the library depends on one, so `cargo test --workspace` stays about the library.

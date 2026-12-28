@@ -52,6 +52,7 @@ pub mod ambience;
 pub mod cell_boxes;
 pub mod decals;
 pub mod far_ground;
+pub mod far_levels;
 pub mod frozen;
 pub mod generator;
 pub mod grass;
@@ -74,6 +75,10 @@ pub mod worker;
 pub use cell_boxes::CellBox;
 pub use far_ground::{
     FarGround, far_chunks_reading, far_ground, far_ground_categories, far_ground_values, far_steps,
+};
+pub use far_levels::{
+    FarLevel, far_chunks_drawn, far_ground_coarser, far_level_ground, far_levels, far_morphs,
+    far_skirt,
 };
 pub use frozen::{DirectoryStore, FrozenStore, StoreError};
 pub use generator::{ChunkEvent, GeneratorStats, REPAIR_REACH, WorldGenerator};

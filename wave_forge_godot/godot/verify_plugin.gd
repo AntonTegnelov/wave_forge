@@ -8,8 +8,8 @@ extends Node
 
 const PATHS := ["wave_forge/paint", "wave_forge/brush_raise", "wave_forge/brush_lower",
 	"wave_forge/brush_smooth", "wave_forge/brush_dig", "wave_forge/brush_fill",
-	"wave_forge/brush_remove"]
-const KEYS := [KEY_P, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
+	"wave_forge/brush_remove", "wave_forge/brush_map"]
+const KEYS := [KEY_P, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7]
 ## Frames to wait for the editor to load the plugin.
 const WAIT_FRAMES := 60
 
@@ -36,4 +36,4 @@ func _process(_delta: float) -> void:
 		if not settings.has_shortcut(PATHS[i]) or not settings.is_shortcut(PATHS[i], key):
 			push_error("verify_plugin: %s is not a shortcut taking its key" % PATHS[i])
 			return
-	print("verify_plugin: the dock is an EditorDock, and Paint and the six brushes have shortcuts in the editor settings")
+	print("verify_plugin: the dock is an EditorDock, and Paint and the seven brushes have shortcuts in the editor settings")

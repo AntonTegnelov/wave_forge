@@ -1,0 +1,10 @@
+// The pack of the map painting check (verify_paint_map.gd): a map painted in the editor, two cells
+// a pixel, over a bound of two chunks by two.
+(
+    version: 1,
+    bound: Some(Rect(min: (0.0, 0.0), max: (16.0, 16.0))),
+    stages: [
+        (name: "biome", kind: Painted(painting: "map", origin: (0.0, 0.0), cell: 2.0,
+            legend: [((0, 128, 0), "forest"), ((0, 0, 255), "sea")], otherwise: "sea")),
+    ],
+)

@@ -229,3 +229,31 @@ fn an_atlas_holds_the_raises_a_sample_holds() {
         }
     }
 }
+
+#[test]
+#[ignore = "a measurement: run in release with --ignored --nocapture"]
+fn what_a_sample_of_a_presets_height_costs() {
+    for preset in ["islands", "canyon", "mountains"] {
+        let sampler = Runtime::new(pack(&format!("presets/{preset}.world.ron")), 1, SIZE);
+        let sample = |x: usize, y: usize| {
+            let started = Instant::now();
+            sampler
+                .sample("height", [x as f32 + 0.5, y as f32 + 0.5])
+                .expect("a sample");
+            started.elapsed().as_secs_f64() * 1000.0
+        };
+
+        // The first sample wears the regions of the world map and the debris around it, the second
+        // only another region of debris, and the rest read what those hold.
+        let world = sample(5, 5);
+        let debris = sample(37, 5);
+        let mut each: Vec<f64> = (0..100).map(|at| sample(at % 10, at / 10)).collect();
+
+        each.sort_by(f64::total_cmp);
+        println!(
+            "{preset}: the first {world:.1} ms, the first of another region of debris \
+             {debris:.1} ms, each after that {:.3} ms at the median",
+            each[each.len() / 2]
+        );
+    }
+}

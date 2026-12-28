@@ -214,3 +214,141 @@ fn loading_refuses_a_region_of_no_chunks_and_an_input_that_is_no_field() {
     assert!(Pack::parse(&none).is_err(), "a region of 0 chunks");
     assert!(Pack::parse(&categories).is_err(), "categories as the input");
 }
+
+/// Three levels of caves, each a Passages stage with stairs to the levels beside it.
+const LEVELS: &str = r#"(
+    version: 1,
+    stages: [
+        (name: "caves", kind: Field(Noise(frequency: 0.15, octaves: 2))),
+        (name: "top", kind: Passages(open: "caves", above: 0.6, region: 2,
+            stairs: Some((level: 0, levels: 3)))),
+        (name: "middle", kind: Passages(open: "caves", above: 0.5, region: 2,
+            stairs: Some((level: 1, levels: 3)))),
+        (name: "bottom", kind: Passages(open: "caves", above: 0.4, region: 2,
+            stairs: Some((level: 2, levels: 3)))),
+    ],
+)"#;
+
+const UP: f32 = 2.0;
+const DOWN: f32 = 3.0;
+
+/// Each level's value of every column of `area()`, by level name.
+fn levels(pack: &str) -> BTreeMap<&'static str, BTreeMap<Column, f32>> {
+    let mut runtime = Runtime::new(Arc::new(Pack::parse(pack).expect("a valid pack")), 6, SIZE);
+    let focus: Vec<FocusPoint> = area().iter().map(|&c| FocusPoint::new(c, 0)).collect();
+    runtime
+        .request(&focus, &["top", "middle", "bottom"])
+        .expect("the stages");
+    runtime.run_until_idle().expect("the stages run");
+    let mut out = BTreeMap::new();
+    for level in ["top", "middle", "bottom"] {
+        let mut values = BTreeMap::new();
+        for chunk in area() {
+            let field = runtime.field(level, chunk).expect("a level");
+            for y in 0..SIZE[1] {
+                for x in 0..SIZE[0] {
+                    let column = (
+                        i64::from(chunk.x) * i64::from(SIZE[0]) + i64::from(x),
+                        i64::from(chunk.y) * i64::from(SIZE[1]) + i64::from(y),
+                    );
+                    values.insert(column, field.get(x, y));
+                }
+            }
+        }
+        out.insert(level, values);
+    }
+    out
+}
+
+/// The columns of each region whose value is `value`.
+fn stairs(values: &BTreeMap<Column, f32>, value: f32) -> BTreeMap<Column, Vec<Column>> {
+    let mut out: BTreeMap<Column, Vec<Column>> = BTreeMap::new();
+    for (&column, _) in values.iter().filter(|(_, v)| **v == value) {
+        out.entry(region_of(column)).or_default().push(column);
+    }
+    out
+}
+
+#[test]
+fn each_region_has_one_stair_down_where_the_level_below_has_its_stair_up() {
+    let levels = levels(LEVELS);
+
+    for (upper, lower) in [("top", "middle"), ("middle", "bottom")] {
+        let down = stairs(&levels[upper], DOWN);
+        let up = stairs(&levels[lower], UP);
+        assert_eq!(down.len(), 16, "{upper}'s regions with a stair down");
+        for (region, columns) in &down {
+            assert_eq!(columns.len(), 1, "{upper}, region {region:?}: {columns:?}");
+            assert_eq!(up.get(region), Some(columns), "{lower}, region {region:?}");
+        }
+    }
+}
+
+#[test]
+fn the_top_has_no_stair_up_and_the_bottom_no_stair_down() {
+    let levels = levels(LEVELS);
+
+    assert!(stairs(&levels["top"], UP).is_empty());
+    assert!(stairs(&levels["bottom"], DOWN).is_empty());
+}
+
+#[test]
+fn a_level_between_two_has_its_stair_up_in_the_west_half_and_its_stair_down_in_the_east() {
+    let levels = levels(LEVELS);
+
+    let up = stairs(&levels["middle"], UP);
+    let down = stairs(&levels["middle"], DOWN);
+
+    assert_eq!((up.len(), down.len()), (16, 16));
+    for (region, columns) in up.iter().chain(&down) {
+        assert_eq!(columns.len(), 1, "region {region:?}: {columns:?}");
+    }
+    for (region, columns) in &up {
+        assert!(
+            columns[0].0 - region.0 * REGION < REGION / 2,
+            "up {columns:?}"
+        );
+    }
+    for (region, columns) in &down {
+        assert!(
+            columns[0].0 - region.0 * REGION >= REGION / 2,
+            "down {columns:?}"
+        );
+    }
+}
+
+#[test]
+fn every_stair_is_reached_from_every_open_column_of_its_level() {
+    let levels = levels(LEVELS);
+
+    for (level, values) in &levels {
+        let open: BTreeSet<Column> = values
+            .iter()
+            .filter(|(_, v)| **v > 0.5)
+            .map(|(&column, _)| column)
+            .collect();
+        assert_eq!(areas(&open).len(), 1, "{level}");
+    }
+}
+
+#[test]
+fn loading_refuses_a_level_past_the_last_a_single_level_and_levels_of_other_regions() {
+    let past = LEVELS.replace("level: 2, levels: 3", "level: 3, levels: 3");
+    let single = LEVELS.replace("level: 0, levels: 3", "level: 0, levels: 1");
+    let other = LEVELS.replace("above: 0.4, region: 2", "above: 0.4, region: 4");
+
+    assert!(Pack::parse(&past).is_err(), "a level past the last");
+    assert!(Pack::parse(&single).is_err(), "a single level");
+    assert!(Pack::parse(&other).is_err(), "levels of other regions");
+}
+
+#[test]
+fn loading_refuses_levels_of_stacks_of_other_heights_a_level_twice_and_a_missing_level() {
+    let heights = LEVELS.replace("level: 1, levels: 3", "level: 1, levels: 2");
+    let twice = LEVELS.replace("level: 2, levels: 3", "level: 1, levels: 3");
+    let missing = LEVELS.replace("levels: 3", "levels: 4");
+
+    assert!(Pack::parse(&heights).is_err(), "stacks of other heights");
+    assert!(Pack::parse(&twice).is_err(), "a level twice");
+    assert!(Pack::parse(&missing).is_err(), "level 3 of 4 missing");
+}

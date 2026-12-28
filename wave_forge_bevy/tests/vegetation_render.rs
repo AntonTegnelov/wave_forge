@@ -3,7 +3,7 @@
 //! each takes the colour its `MeshTag` gives, varied by its random and dried by its appearance.
 //!
 //! ```text
-//! cargo test -p wave_forge_bevy --release --test vegetation_render -- --ignored --nocapture
+//! cargo test -p wave_forge_bevy --release --test vegetation_render -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `#[ignore]`d: it needs a device. The app is headless and renders into an image, which it reads

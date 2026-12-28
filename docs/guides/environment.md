@@ -24,7 +24,7 @@ so `cargo test --workspace` never compiles an engine.
 
 | Workspace | Crates | Build and test |
 |---|---|---|
-| Root | `wave_forge` (the library), `wfc-core`, `wfc-rules`, `wfc-gpu`, `wfc-devtools` | `cargo test --workspace` |
+| Root | `wave_forge` (the library), `wfc-core`, `wfc-rules`, `wfc-gpu`, `wfc-devtools`, `examples/screensaver` | `cargo test --workspace` |
 | `wave_forge_bevy` | the Bevy plugin | `cargo test --manifest-path wave_forge_bevy/Cargo.toml` |
 | `wave_forge_godot` | the GDExtension | `cargo test --manifest-path wave_forge_godot/Cargo.toml`, then [`verify.sh`](#godot) |
 
@@ -85,10 +85,24 @@ variables below work everywhere.
 - **`WGPU_ADAPTER_NAME` picks an adapter.** `WgpuBackend::from_env` takes the first adapter whose
   name contains the value, ignoring case (`1080`, `llvmpipe`), and fails with the list of adapters
   when none does. `WgpuBackend::describe` says which adapter and driver a run used.
-- **`__EGL_VENDOR_LIBRARY_DIRS=/nonexistent`**, set in `mise.toml`: NVIDIA's EGL in the container
-  makes wgpu's probe of the GL backend panic (`BadAccess`), and no EGL vendor means no probe.
+- **`WGPU_BACKEND=vulkan`**, set in `mise.toml`: NVIDIA's EGL in the container makes wgpu's probe
+  of the GL backend panic (`BadAccess`), and only Vulkan is probed. Do not hide the EGL vendors
+  (`__EGL_VENDOR_LIBRARY_DIRS=/nonexistent`) instead: NVIDIA's Vulkan driver then fails to load
+  and every run falls back to llvmpipe.
+- **`WGPU_ADAPTER_NAME=1080`**, set in `mise.toml`: the development machine's runs demand the GPU,
+  so a lost GPU fails with the list of adapters instead of passing on llvmpipe. CI sets
+  `llvmpipe`; `WGPU_ADAPTER_NAME=llvmpipe` runs a check on the software device here.
 - **`WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`**, set in `mise.toml`: wgpu hides an adapter its
   driver marks non-conformant, as some Mesa drivers are, unless this is set.
+
+- **`RUST_TEST_THREADS=2`**, set in `mise.toml`: tests that create and drop devices in parallel
+  deadlock inside NVIDIA's driver (the stacks show `vkDestroyDevice` waiting on a lock while other
+  threads sit in `vkFreeMemory`), as `wfc-gpu`'s `block_solver` does at the default thread count
+  (3 hangs in 5 runs, none in 20 at 2). The root workspace's suites pass on the GTX 1080 at 2.
+- **Bevy's rendering tests take `--test-threads=1`.** Each app creates its own Vulkan instance, and two
+  created at once can crash in the system's Vulkan loader, inside
+  `vkEnumerateInstanceExtensionProperties`: `ground_material_render` crashed in 1 of 6 runs on two
+  threads and in none of 6 on one.
 
 What the machine changes about measurements and tests:
 
@@ -102,10 +116,18 @@ What the machine changes about measurements and tests:
   `GODOT_SILENCE_ROOT_WARNING=1`.
 - `XDG_RUNTIME_DIR` warnings in test output come from the windowing libraries and are harmless.
 
+Pictures and frame times come from a headless display on the GPU, a sway compositor the container
+starts (`gpu-display.service`). `. /run/gpu-display/env` in the shell that starts Godot points it
+there; without it Godot finds no display, or draws through Mesa on the CPU. The first start after a
+while can take a minute on a busy disk, since Xwayland and the driver load first. Its windows are
+tiled, so two at once are each half as wide.
+
 When the GPU is missing:
 
-- **wgpu finds no adapter:** check that `vulkaninfo --summary` lists a device, and set
-  `WGPU_BACKEND=vulkan` if another backend is probed first.
+- **wgpu finds no adapter, or the run fails with "matches none of the adapters":** check that
+  `mise exec -- vulkaninfo --summary` (the environment the tests run in) lists the GTX 1080 and
+  that `/dev/nvidia-modeset`, `/dev/nvidia0`, `/dev/nvidiactl`, `/dev/nvidia-uvm` and
+  `/dev/dri/renderD128` exist; the container's device list is the owner's Proxmox configuration.
 - **wgpu picks llvmpipe although the GPU is listed:** the instance was not built from the
   environment, or `WGPU_ADAPTER_NAME` names it.
 - **After a driver update, a world fails with "the driver failed on the pipeline cache":** a kernel
@@ -149,6 +171,21 @@ a docs-only pull request gets no checks.
 | Godot extension | Clippy with `-D warnings` and the unit tests of `wave_forge_godot`; then `verify.sh release` in Godot 4.8, downloaded from the Godot release and checked against a pinned SHA-512. Its frame-time bars gate CI too; why that holds on lavapipe is in [measurements.md](../research/measurements.md#the-engines) |
 | Bevy plugin | the system libraries Bevy links against on Linux; Clippy with `-D warnings` and the tests of `wave_forge_bevy` that need no device |
 
+[`.github/workflows/platforms.yml`](../../.github/workflows/platforms.yml) builds the Godot extension
+in release on each push to `develop`: on Windows, and on macOS for Apple Silicon and Intel joined
+into one universal `.dylib` with `lipo`, which is what Godot loads there. Those runners have no
+Vulkan device, so it tests only `wfc-core` and `wfc-rules`, which need no GPU. It uploads nothing.
+It does not run on pull requests, except one that changes the workflow itself, so a platform break
+shows up on the merge into `develop` that caused it rather than on its pull request. A change to
+nothing but Markdown, `docs/` or `LICENSE` does not run it, as for CI.
+
+[`.github/workflows/release-candidate.yml`](../../.github/workflows/release-candidate.yml) runs by
+hand, and on a pull request that changes it or its scripts. On Linux, Windows and macOS it
+builds the extension in release and assembles the addon with that library
+(`tools/package_addon.sh`), and it packages the library crates with `cargo package`, each built
+from its package. It uploads nothing; the release checklist is in
+[contributing.md](contributing.md#release-checklist).
+
 CI does not run the `#[ignore]`d suites (benchmarks, streaming, hole census, the game session, and
 the two Bevy tests on a device) or `render_city.sh`. Run those by hand when a change can affect them.
 
@@ -177,10 +214,9 @@ CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_godot/target \
   `wave_forge_godot/godot/bin`, copies `examples/city.ron` and `examples/valley.world.ron` next to it,
   exports the city's module models with `wfc-export-models`, and writes the extension list that
   Godot otherwise writes only from the editor.
-- `verify.sh` runs `prepare.sh`, then `verify.gd`, `verify_stages.gd`, `verify_tables.gd`,
-  `verify_noise.gd`, `verify_edits.gd`, `verify_assemble.gd`, `verify_scenes.gd` and
-  `verify_ground.gd` headless, then the history example's `prepare.sh` and `check.gd`. Use `release`:
-  the scripts' frame-time bars describe the extension a game would ship.
+- `verify.sh` runs `prepare.sh`, then every check its header lists, headless, then the editor and
+  the examples' own checks. Use `release`: the scripts' frame-time bars describe the extension a game
+  would ship.
 - `render_city.sh` renders a city through the Compatibility renderer and needs a display; run it
   under `xvfb-run -a`.
 

@@ -60,7 +60,7 @@ what any shipped pack uses:
 | `MAX_REACH` | 256 cells | how far beyond its chunk a stage reads an input: a Blur's radius, a Horizon's reach, an Apply's radius and blend, a Scatter's spacing with its clearances |
 | `MAX_REGION` | 256 chunks | a region's side, for every region stage, and how far a region's read grows |
 | `MAX_LEVELS` | 4096 | a Volume's levels from `bottom` to `top` |
-| `MAX_PASSES` | 1024 | a Talus stage's passes and a droplet's lifetime |
+| `MAX_PASSES` | 1024 | a Talus stage's passes, a droplet's lifetime and an Uplift stage's steps |
 | `MAX_DROPLETS` | 64 | a Droplets stage's droplets per column |
 | `MAX_TRIES` | 1024 | a Cave's tries and rerolls, beside Assemble's and Locations' |
 | `MAX_DEPOSIT_TRIES` | 65 536 | a Deposit stage's tries |
@@ -172,7 +172,11 @@ The presets in `examples/presets`, each with three parameters:
 - `city.world.ron`: a city of the city module set (`examples/city.ron`) solved on a levelled site
   beside the world's centre, the same place whatever the seed, in rolling countryside with woods,
   whose `density` runs from parks with no building to every block built, whose `hills` run from
-  gentle swells to steep hills, and whose `trees` run from open country to thick woods.
+  gentle swells to steep hills, and whose `trees` run from open country to thick woods;
+- `mountains.world.ron`: ranges of hard and soft rock worn by rivers and then by ice, with lakes in the mouths of their
+  troughs and lowland winding between them, whose `peaks` run from hills to tall ranges, whose `ice`
+  runs from valleys only rivers cut to deep troughs and cirques, and whose `forest` runs from open
+  meadow to woods over all the low ground.
 
 Each preset with a ground, every one but the cave, also has a coarse `far_height`, its ground's
 height formula over a world map, and a `far_surface` of its ground's categories, for a far ground
@@ -355,7 +359,7 @@ factor, and loading refuses anything else. A fine stage reads a coarser field be
 linearly from the four around its column's centre, and a coarser category from the column its own
 lies in. Positions in expressions (`X`, `Y`, `Distance`, `Angle`, and noise) are in WFC cells at
 every scale, so a formula means the same at any scale. Field, Blur, Horizon, Rules, Region, Lakes,
-Droplets and Talus stages can be coarse; Sites, Flatten, Solve and Scatter work on the WFC lattice, at scale 1, and may read coarser
+Droplets, Talus, Uplift and Glacier stages can be coarse; Sites, Flatten, Solve and Scatter work on the WFC lattice, at scale 1, and may read coarser
 fields.
 
 ## Stages
@@ -454,6 +458,8 @@ sites, tiles, points, curves or stamps), and loading refuses a stage that reads 
 | `Rules` | Categories | what its conditions read, 0 cells |
 | `Nearest` | Categories | what its climate reads, 0 cells |
 | `Painted` | Categories | a painting the game gives |
+| `Wfc` | Categories | the rule sets the town solver holds; with `by`, a categories stage, over its region |
+| `Wang` | Categories | paintings the game gives; with `by`, a categories stage, 0 cells |
 | `Passages` | Field | a field, over its region |
 | `Blur` | Field | one field, `radius` cells |
 | `Delta` | Field | one field, `radius` cells |
@@ -516,6 +522,13 @@ the octave, so every unnamed noise of one stage is the same function; name them 
 independent. Loading refuses a curve of fewer than two points or with x not increasing, a clamp
 whose low bound is above its high one, a smoothstep with equal edges, a remap from a range of one
 value, and numbers that are not finite.
+
+A Field whose outermost node is a wide `Max`, the higher of many ridges or blobs, evaluates only
+the terms that can win over each chunk, and over each tile of 16 by 16 columns of an atlas: a term
+built only from constants, `X`, `Y` and the arithmetic, `Abs`, `Floor`, `Sin`, `Clamp` and
+`Remap`, whose highest value there is below the lowest another such term gives, is skipped. Every
+value is the same as if it were evaluated. An atlas of 256 by 256 columns of a `Max` of 64 ridges
+takes 4.9 ms where it took 176 ms ([measurements.md](../research/measurements.md), L70).
 
 `examples/rings.world.ron` puts these together: an island's height from products of named noises,
 flattened near the centre with a smoothstep over the distance from it and a rim noise, and falling
@@ -723,13 +736,46 @@ it, its rows along +y; a column takes the category the legend gives its pixel's 
 beyond the picture takes `otherwise`. Alpha is not read. The stage's categories are the legend's
 names, each once in the order they first appear, then `otherwise`'s; several colours may name one
 category, and a field reads them through `Is` as it reads a Rules stage's. A Painted stage can be
-sampled without chunks.
+sampled without chunks. An editor paints a map with `Painting::paint_stroke(path, radius, colour)`,
+a round hard brush in pixels that gives every pixel whose centre lies within `radius` of the path
+the colour whole.
 
 Giving a painting drops what read the one before and returns it as `request` does. It refuses
 pixels that do not fill the picture and a colour a reading stage's legend does not name, naming the
 pixel, and keeps the painting it had; generating a Painted stage whose painting was never given
 fails with `StageError::NoPainting`. Loading refuses a cell that is not above 0 and a colour listed
 twice (`tests/painted.rs`).
+
+### Wang
+
+`Wang(tiles: "caves", size: 8, legend: [((0, 0, 0), "rock"), ((255, 255, 255), "air"), ((200, 0,
+0), "bat")])`: a category per column from tiles the game paints, laid as Wang tiles, as a 2D game
+fills a biome with hand-painted rooms and passages. The lattice is cut into tiles of `size`
+columns a side. Each edge between two tiles takes one of two colours, the first or the second, from
+a hash of the edge that the tiles on both sides compute, and each tile is the one painted for the
+colours its four edges took, so two touching tiles always agree on their shared edge. No solve is
+run: a column depends on its tile's edges alone, so chunks generate in any order and the stage can
+be sampled.
+
+The tiles come as a painting the game gives, as a [Painted](#painted) stage's does, a sheet `4 *
+size` pixels wide. Its top `4 * size` rows hold 16 tiles, four to a row, one for each way of
+colouring a tile's edges: the tile in slot `i`, counted row by row from the top left, has the second
+colour on its top edge (towards -y) when bit 0 of `i` is set, on its right edge (towards +x) for
+bit 1, its bottom edge for bit 2 and its left edge for bit 3. A painter makes each edge of a
+colour look the same, an opening in its middle for the second colour say, so tiles join wherever
+they meet. Each further block of 16 tiles below is a variant, and each tile draws one of them by a
+hash of its place. Each pixel's colour is a category through `legend`, as a Painted stage's is: a
+marker colour, a bat's say, becomes a category a [Scatter](#scatter) stage with `spacing: 1` turns
+into a point on every such column, with a stable id.
+
+With `by: Some(("biome", [("jungle", "jungle caves")]))`, a column of a category of that categories
+stage takes its tiles from the painting named beside it, and every other column from `tiles`; the
+sheets share the stage's `size` and edges, so tiles of two biomes join along their border too.
+
+Giving a sheet that is not `4 * size` pixels wide and a whole number of times `4 * size` high is
+refused, as is a colour the legend does not name; loading refuses tiles of 0 columns, a colour
+listed twice, more than 256 categories, and a `by` category given twice or not among its stage's
+(`tests/wang.rs`).
 
 ### Blur
 
@@ -894,7 +940,8 @@ the pack does not have.
 site's height inside its footprint and blended back to the field over `b` cells around it. This is
 the adapted field of the base, sites, adapted pattern ([stages.md](../architecture/stages.md#the-execution-contract)).
 `sites` may name an [Assemble](#assemble) stage instead, and then each piece's footprint is levelled
-to its floor: a village of pieces sits on sloping ground.
+to its floor: a village of pieces sits on sloping ground. Several kinds of site chain Flattens, each
+reading the last, and the last one is the ground.
 
 ### Solve
 
@@ -930,6 +977,41 @@ chunk in a site arrives once its town is back, a chunk outside every site at onc
 `run_until_idle` waits for towns only when nothing else is left. A town compiles every kernel its
 world runs at once before it starts ([measurements.md](../research/measurements.md) E41, E42). A
 solver that panics stops generation with `StageError::TownsStopped`.
+
+### Wfc
+
+`Wfc(rules: "rooms", region: 4, legend: [(0, "wall"), (1, "floor")], otherwise: "wall")`: a plane
+solved by WFC a square region of `region` chunks at a time, one cell per column, with the rule set
+the town solver was given as `rules` ([Solve](#solve)), each region from a seed of its own. Every
+region is solved whole on the town thread, so regions touch, and a region is a pure function of
+where it lies: chunks generate in any order. Tiles meet across a region's border without regard to
+each other; a [Passages](#passages) stage over the plane joins its open columns across the borders.
+
+Each column takes the category its tile's template value stands for in `legend`, and `otherwise`
+for a value the legend does not give or a tile without one. A module set learnt from a template
+([constraints.md](../architecture/constraints.md#what-adjacency-can-express)) tags every module with
+its pattern's value, `value <n>`, so with a template the legend names what the template's values
+mean, and every window of a region is one of the template's. In Godot a template learnt from an
+`Image` has each pixel's colour as its value, as `Color.to_rgba32()` gives it, so a legend entry for
+white is `(4294967295, "floor")`.
+
+`by: Some(("segment", [("hall", "halls"), ("cave", "caves")]))` gives each part of a region its own
+template: a column whose category in the `segment` stage is `hall` takes its tile from a plane
+solved with `halls`, one in `cave` from a plane of `caves`, and a column of a category the list does
+not give from a plane of `rules`. Each region is solved once per rule set, whole, so a segment's
+tiles agree with each other but not with the next segment's, as Caves of Qud's segments do; the
+`segment` stage is read over the region, so its categories have to arrive first. Loading refuses a
+category the stage does not have, and one given twice.
+
+The town solver solves a plane in chunks as tall as its towns' and the stage takes their lowest
+layer: a learnt module set stacks freely, so each layer is a plane of its own, at the cost of
+solving layers nothing reads. A chunk of a region arrives once its plane is back, and a stage that
+reads the plane waits for it too, so `run_until_idle` waits only when nothing else is left. The
+categories need the solver, so the stage cannot be sampled. Loading refuses a region of 0 chunks,
+a legend that gives one value twice, and more than 256 categories (`tests/wfc_planes.rs`). The
+Godot node gives its town solver the rule sets `rules_files` names, and both engines draw a Wfc
+stage's categories as the ground's materials (`verify_wfc.gd`, and Bevy's
+`a_wfc_stages_categories_are_the_grounds_materials`).
 
 ### Assemble
 
@@ -1299,6 +1381,79 @@ ground's colour and a Scatter stage's rules can read:
 (name: "debris", kind: Field(Max(Sub(Input("weathered"), Input("rock")), Constant(0.0)))),
 ```
 
+### Uplift
+
+`Uplift(height: "rise", region: 64, wear: 4.0)`: ground raised to a height field while rivers wear
+it, for a range between valleys that branch and join as a drainage does. In every square region of
+`region` chunks the ground rises from the region's lowest height to `height` over `steps` steps
+(default 60, at most 1024). In each step the water of every column finds its way down, across
+hollows to where they spill, and wears its bed by the stream power law: a river settles to a slope
+of the whole rise over `wear` times the square root of the cells of ground it drains, so the ground
+stands low along the trunk of a drainage and high between its twigs (Braun and Willett, 2013;
+Cordonnier and others, 2016). `source` (default 16) is the size of a hillside, in cells of ground,
+before its water gathers into a channel: a larger one gives fewer, broader valleys. The product is
+the worn ground, at most `height` everywhere, and usually about half of it at the summits: doubling
+the rise doubles every height and keeps the valleys where they are.
+
+`softness` names a field of how many times `wear` each column's rock is worn: 1 without it, more for
+soft rock and less for hard, a value under 0 counting as 0. Ranges in the world are uneven because
+their rock is: rivers bring soft rock down to broad lowland and leave ridges with steep walls in hard
+rock beside it. A broad noise turned into a factor does it, here from a third to three times. Hard rock over a patch as wide as a mountain keeps the smooth
+top it rose with, so give wide patches less contrast, as the mountains preset does (0.7 to 1.6):
+
+```ron
+(name: "softness", kind: Field(Curve(FastNoise("rock"), [(-0.5, 0.33), (0.0, 1.0), (0.5, 3.0)]))),
+(name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, softness: Some("softness"))),
+```
+
+Water leaves over the region's edge and into the pack's sea ([Water](#water)), if it has one. Both
+rise unworn, so the field meets its input along every region border, regions never read each other,
+and chunks are the same in any order and in every run. A region works best where its rise falls low
+at its edge, a massif or an island, since a high edge dams the valleys behind it. It is computed
+from the whole region's rise when its first chunk is generated, so it suits a world run ahead of
+time or a coarse stage ([measurements.md](../research/measurements.md), L68). A stage that
+reads the worn ground past a region's edge, as a Blur does, has the region beside it raised too; one
+with nothing to raise, flat or all sea, costs nothing. Loading refuses a region of 0 chunks, no steps
+or more than 1024, and a wear or source that is negative or not finite.
+
+### Glacier
+
+`Glacier(height: "drained", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 46.0)`: a
+height field worn by valley glaciers, as a range is over its ice ages. In every square region of
+`region` chunks, snow gathers above `snowline` cells of height and runs down the ground as ice until
+it has all melted below it. Every column that carries ice wears a trough, with a broad floor and
+steep sides, and the ground becomes the lowest of them, rounded into a shoulder where a trough's side
+meets the slope above it, a quarter of `depth` off the edge at most: `depth` cells deep and `width` cells wide
+under a glacier fed by a square kilometre of snow, and more under a larger one, by the 0.36 power of
+its snowfield. So a valley the ice fills becomes a U-shaped trough, the head of a glacier a cirque,
+the crest between two an arête, and a tributary is left hanging above the glacier it joins. A
+snowfield under 0.3 square kilometres wears nothing. A cell spans `metres` metres, along the ground
+and in height: a snowline of 18 cells of 30 m is at 540 m. `src/stages/glacier.rs` cites the
+measured landforms this follows.
+
+The change fades into the input over `fade` columns (default 16, and at least 1) from the region's
+edges, so regions never read each other, the field meets its input along every region border, and
+chunks are the same in any order and in every run. A region is worn when its first chunk is
+generated, from its whole height field. Loading refuses a region or a fade of 0, cells, a depth or a
+width of no size, and a number that is not finite.
+
+Ice needs valleys to follow. Ground raised by an Uplift stage has them, a Blur stage between the
+two takes the small gullies the ice would have worn away, and the stages after it give the walls
+and the floors their texture: a little noise, debris at the feet of the walls, and gullies in them:
+
+```ron
+(name: "drained", kind: Uplift(height: "rise", region: 64, wear: 4.0, source: 400.0, softness: Some("softness"))),
+(name: "evened", kind: Blur(input: "drained", radius: 3)),
+(name: "iced", kind: Glacier(height: "evened", region: 64, metres: 30.0, snowline: 18.0, depth: 4.0, width: 58.0)),
+(name: "roughened", kind: Field(Add(Input("iced"), Mul(FastNoise("ground"), Constant(0.35))))),
+(name: "shed", kind: Talus(height: "roughened", region: 64, slope: 0.65, passes: 60)),
+(name: "gullied", kind: Erode(input: "shed", spacing: 12.0, octaves: 3, depth: 0.4, slope: 0.55, smooth: 2)),
+```
+
+What the ice wore away is a Field stage away, `Sub(Input("evened"), Input("iced"))`, which a ground's
+colour can read as bare rock. `wfc-devtools/tests/glacier_relief.rs` draws this range as shaded
+relief and measures it against a real one.
+
 ### Connected
 
 `Connected(input: "biome", region: 16)`: the connected areas of a Rules, Nearest, Area or Painted
@@ -1324,6 +1479,17 @@ place along the edge comes from a hash of the edge, which the region across it c
 two crossings face each other and the passages of neighbouring regions meet. A whole world of
 regions is one network, with a way from every zone into each of its neighbours. An edge whose neighbouring region lies wholly outside the [world bound](#world-bound) has no
 crossing, so a finite world placed as one region digs no passage to its rim.
+
+With `stairs: Some((level: 1, levels: 3))` the stage is one level of a stack, level 0 the top, and
+each of its regions has a stair up to the level above (value 2) and a stair down to the level below
+(3), which are open and dug to as crossings are. The shaft between a level and the one below lies at
+a column a hash of the world, the region and the shaft puts it, which both levels compute, so a stair
+down always lands on the stair up beneath it. A level's two stairs never share a column: one shaft
+lies in the region's west half and the next in its east half. The shaft does not depend on the
+stage, so the levels of a stack are Passages stages of their own, each over its own open field, and
+a pack holds one stack. Loading refuses levels whose regions, scales or stack heights differ, a
+level given twice or missing, a level past the last and a stack of one level. A reader that asks for open ground with `Greater(Input("open"), Constant(0.5))` sees the
+stairs as open; `Greater(Input("open"), Constant(2.5))` finds the stair down.
 
 A passage is one column wide and the field depends on `open` alone, so chunks generate in any order
 and the stage can be sampled. A Rules stage reads it with `Greater(Input("open"), Constant(0.5))`.
@@ -1404,8 +1570,8 @@ let trees = runtime.points("trees", chunk);
   which leaves the other cores to the game.
 - `sample(stage, at)` gives a stage's value at a point in WFC cells, and `atlas(stage, min, size)`
   its values over an area of its own columns, row by row with x fastest, without generating any
-  chunk: exactly what the chunks would hold. Field, Rules, Nearest, Painted, Blur, Delta, Horizon, Erode and Area stages whose
-  inputs are too can be sampled, and so can Lakes, Droplets, Talus, Connected and Passages stages, each computed once over the
+  chunk: exactly what the chunks would hold. Field, Rules, Nearest, Painted, Wang, Blur, Delta, Horizon, Erode and Area stages whose
+  inputs are too can be sampled, and so can Lakes, Droplets, Talus, Uplift, Glacier, Connected and Passages stages, each computed once over the
   whole region a sample lies in from samples of its input, the latest eight kept for later
   samples; the others need neighbouring chunks and fail with `StageError::NotSampled`. Sampling
   takes `&self` and holds no products, so a game can build a runtime just to sample, on any thread:
@@ -1493,6 +1659,30 @@ chunk the coarse chunk covers, with heights absolute; the curtains face both way
 reaches one coarse chunk less than its field.
 `wave_forge::far_ground_categories(far, categories, scale, cell_size)` gives the category each
 vertex stands on, from a Rules stage at the far ground's scale, for an engine to colour it by.
+
+A view of tens of kilometres needs a far ground that coarsens with distance: one scale is too coarse
+at its near edge or too fine at its far one. `wave_forge::far_levels(&[(scale, radius), ...])` lays
+several height stages out as levels, finest first, each scale a whole multiple of the one before it,
+from the radius each is generated within. A level reaches as far as its radius less one of its own
+chunks and one of the next level's, and has to reach a chunk of its own further than the level before
+it; the call says what does not fit. About one column per 1/35 of the distance changes few pixels of
+a mountain view (measured in [#535](https://github.com/AntonTegnelov/wave_forge/issues/535)). The
+levels' heights are stages of their own, each the same formula at its scale: data flows only from
+coarse to fine, so a level cannot be averaged from a finer one, and a coarse level reads the coarse
+stages the finer ones read.
+
+- `far_chunks_drawn(focus, &levels, built)` gives the chunks each level draws around the followed
+  one. They are a quadtree: a chunk is drawn whole, or replaced by all the chunks of the next finer
+  level over it once those are `built`, so every place in reach is under one level.
+- The first level is `far_ground`'s, which meets the near ground;
+  `far_level_ground(chunk, scale, field, cell_size)` builds the others', a vertex per column.
+- `far_ground_coarser(&far, scale, coarser_scale, field, cell_size)` gives the height and the normal
+  the next level has at each vertex, and `far_morphs(near, &levels)` between which distances from
+  the followed position, along the farther axis and in lattice chunks, a level's vertices move
+  there. An engine moves them in its vertex shader. Where a level ends its surface is the next
+  one's, so nothing jumps as a chunk is replaced and no crack opens beside it.
+- `far_skirt(side, vertices, edges)` gives a short skirt below the edges where a level ends, which
+  covers the single pixels a rasterizer leaves between a fine edge and a coarse one along it.
 
 ### Water surfaces
 
