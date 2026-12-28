@@ -51,7 +51,7 @@ Rows carry an ID (P, K, L, E or D, by era) so that other rows and docs can point
 | [The per-collapse solver](#the-per-collapse-solver-deleted) | 09-15 to 09-17 | The first GPU solver: throughput, where its time went, search and thrashing, rule kinds | Deleted in [#25]; read at `746eef2` |
 | [The block kernel](#the-block-kernel) | 09-16 to 09-17 | One workgroup solving one chunk per dispatch, against the CPU reference; stitching chunks into a world | `wfc-gpu/tests/block_solver_bench.rs`, `wfc-devtools/tests/cpu_reference.rs` |
 | [The streaming library](#the-streaming-library) | 09-17 to 09-23 | Whole worlds through `wave_forge`: streaming, repairs, holes, order independence, determinism across devices | `wfc-devtools/tests/` |
-| [The engines](#the-engines) | 09-18 to 09-23 | Godot and Bevy: frame costs, multimesh, colliders, navigation, stages | `wave_forge_godot/`, `wave_forge_bevy/tests/` |
+| [The engines](#the-engines) | 09-18 on | Godot and Bevy: frame costs, multimesh, colliders, navigation, stages, and the [development machine's full pass](#the-development-machines-full-pass-39-2026-12-28) | `wave_forge_godot/`, `wave_forge_bevy/tests/` |
 | [The desktop](#the-desktop) | 10-03 on | The owner's runs of `tools/measure.ps1` on native drivers | `tools/measure.ps1` |
 
 Questions still open against the current code are [at the end](#open-questions).
@@ -605,6 +605,32 @@ default cell of 0.25, one region baked per chunk within 1 chunk of the player.
 | E88 | E77's preview drawn in the Proxmox container: the islands preset at a view of one chunk, each parameter changed five times, alone and with its far ground (`--far`); two runs each, on a host busy with other containers | alone: `land` and `roughness` shown in 342 to 360 ms at the median and 525 at most, `trees` in 32 to 33. With the far ground: 1 996 to 2 289 ms at the median and 2 735 at most, `trees` in 34. The time is the CPU's, so P6's 200 ms is still the reference desktop's to decide | `measure_preview.gd` on Forward+, the machine of E87 |
 | E89 | What the continent's bake holds in memory, by Vulkan driver: L64's bake on develop at `c1f37f4`, headless in the Proxmox container; two runs on NVIDIA's driver and one on llvmpipe, on a host busy with other containers | NVIDIA: 3 514 and 3 418 MB resident at most, llvmpipe: 2 246 MB, near the 2 106 of L64, which ran in the dev container and not on NVIDIA's Linux driver. So the same code peaks about 1.2 GB higher on NVIDIA's driver. The code before a sample kept what its columns read (L72) peaked at 3 408 MB on NVIDIA in one run, so that is not where the memory goes. The bake took 284 s on NVIDIA with nothing else of ours running and 274 s on llvmpipe | `measure_world_run.gd`, the machine of E87; for llvmpipe `VK_DRIVER_FILES` names its driver and `WGPU_ADAPTER_NAME` is unset |
 
+### The development machine's full pass ([#39], 2026-12-28)
+
+`mise run measure` on the development machine: a GTX 1080 on NVIDIA's Vulkan driver 580.196.07, a Xeon
+E5-2680 v4 with 28 threads shared with other projects' containers, Godot 4.8, release builds of
+`af11619`, whose library is develop's at `e7b2756`. Windowed runs draw 1916 by 1053 pixels on Forward+
+with vsync off, each measured phase 20 s. Ranges are over three passes on one day unless a row says
+otherwise. The others left the GPU at 0 % before and after every run, used 19 to 100 % of the CPU, and
+kept something waiting for the disk up to 84 % of the time. The results are in the checkout's
+`measurements/20261228-*` folders.
+
+| ID | What | Result | Source |
+|---|---|---|---|
+| E90 | The continent baked from `continent.tscn` through the node's world run, headless, from an empty directory | 348, 413 and 383 s for 65 536 chunks, at most 3 425 to 3 521 MB held. Under M1's 10 minutes in every run ([#319]) | `measure_world_run.gd` |
+| E91 | A new world from nothing, headless | the history 3.5 to 4.8 s; the whole world 316, 391 and 372 s with 39 settlements, at most 3 473 to 3 496 MB held. Under M2's 10 minutes in every run ([#319]) | `examples/new_world/measure.gd` |
+| E92 | E87's playback of E90's directory: the three passes, then four runs with its files read into memory first, two of them with the driver's shader cache off (`__GL_SHADER_DISK_CACHE=0`) | walking: p50 2.43 to 2.48 ms, p99 3.84 to 4.87, slowest 17.4 to 27.0. Flying: p50 2.34 to 2.77, p99 5.35 to 6.17, slowest 16.0 to 23.3 in six runs, of which the node's own time 14.1 to 21.3, and 2 829 in one, of which the node's 14.8. So M1's 16.7 ms is missed by single frames in most runs, and those are the node's. The one long frame was spent outside the node; it did not come back, and turning the driver's cache off did not bring it back, so its cause is not known ([#442]). 2 004 MB at most, no stage ran | `measure_playback.gd` |
+| E93 | P2's flight over the hills, E84's, with only the far ground's stages out to 2 km and the preset's trees at their own 160 m, which they reach since [#536]; three runs, the first on its own | p50 7.42 to 7.46 ms, p99 17.72, 15.42 and 11.50, slowest 26.6, 16.9 and 16.8; the node's own time at p99 11.46, 10.65 and 8.02. So the flight runs above 60 frames a second but for about one frame in a hundred. The near level generates 159 chunks a second of the flight and the far one 30; 43 600 to 69 300 and 59 900 to 96 900 of their own time | `measure_view.gd` |
+| E94 | The small city preset walked at 4.2 m/s, D27's | p50 3.18, 4.02 and 3.60 ms, p99 5.39, 10.58 and 7.81, slowest 15.8, 23.7 and 20.3; the node's own time at p99 1.44, 2.10 and 1.57, at most 11.3, 17.3 and 15.2. The 2.10 came while others used 90 to 99 % of the CPU. P1's 8 ms slowest frame is missed in every run ([#563]) | `measure_city_preset.gd` |
+| E95 | The islands preset's preview, E88's | alone: a changed `land` or `roughness` shown in 408 to 459 ms at the median and 538 at most, `trees` in 33 to 35. With the far ground: 2 317 to 2 982 ms at the median and 3 401 at most. Over P6's 200 ms ([#562]) | `measure_preview.gd` |
+| E96 | The small city preset's time to a playable area and to its first town, headless, with no kernels cached and with them; six runs of the pair, the last three with the driver's own cache off for the cold run | cached: playable in 1.98 to 3.17 s, the town in 1.31 to 2.61. Cold: 12.8 and 11.5 s in the first pass, 2.0 to 2.3 and 1.6 to 1.9 s in the five since. Why the first took longer is not known; the driver's cache is not it. Under P3's 5 s with kernels cached in every run | `measure_first_play.gd` |
+| E97 | The city streamed in Bevy, D1's | idle p99 5.00 to 8.25 ms over every phase. Streaming at 4.2 m/s, shared: p50 4.11 to 6.90, p99 7.27 to 10.09, slowest 10.7 to 16.4; own: p50 4.02 to 6.79, p99 5.96 to 9.09, slowest 9.7 to 15.3. At 30 m/s, shared: p50 4.26 to 6.50, p99 8.19 to 12.07, slowest 15.3 to 16.5; own: p50 4.27 to 4.56, p99 8.85 to 10.65, slowest 14.8 to 16.3; shared with batches of 16: p99 8.36 to 10.32, of 4: 8.54 to 10.41. The devices differ by less than the runs do, as in D1 and D12. The bare wgpu target: p50 0.20, p99 0.22 to 0.23 | `frame_times.rs`, `wgpu_frame_times.rs` |
+| E98 | The city walked in Godot, D14's | at 4.2 m/s p50 5.37 to 7.65 ms, p99 10.04 to 15.14, slowest 34.3 to 36.6, the node's p99 0.08 to 0.09 and at most 8.6 to 11.1, a chunk drawn in 0.43 to 0.59 ms at the median. At 30 m/s p50 5.15 to 6.21, p99 29.4 to 31.6, the node's p99 6.1 to 8.3, slowest 49.7 and 72.9, and 5 837 in one run, of which the node's own time was at most 32.1 | `measure_city.gd` |
+| E99 | The demo scene's first 15 s in an export with Godot's shader baker and in one without, three runs of each, alternating, Godot's caches removed before each run: first as the driver keeps its own cache, then with that off | driver's cache kept: the first frame 61 to 69 ms baked, 62 and 66 unbaked, the slowest 150 to 189 and 145 to 263, besides the very first run, unbaked, at 301 and 3 341. Off: the first frame 223 to 257 ms baked, 221 and 244 unbaked, besides the first run after the export at 2 546; the slowest 1 930 to 2 446 baked, 2 158 to 2 546 unbaked, in either about 140 to 156 frames in. The first 120 frames take 2.1 s and the ground 1.5 to 1.7 s either way. So on NVIDIA's Vulkan the baker saves nothing these runs can tell, and one frame of about 2 s waits for the driver on a first start, baked or not ([#277]) | `first_frames.gd` |
+| E100 | E54's walk through the cave pack at 4.2 m/s, headless, six runs | a volume chunk 7.4 to 10.0 ms on the stages' thread, a surface 0.62 to 0.81 ms; during the walk the node's own time p50 0.072 to 0.078 ms, p99 0.71 to 0.85, at most 7.4 to 10.3; the slowest frame since the start 11.3 to 17.2 ms, one collider body 8.8 to 15.5 of it. P1's node bar holds and its 8 ms slowest frame does not ([#563]) | `measure_volume.gd` |
+| E101 | Grass at eye level, D17's, and the hills' far ground, D18's; one run | the grass's GPU time is -0.09 ms at radius 2 with every blade and -0.22 and -0.17 at radii 3 and 4 thinning, less than the rounds vary. The far ground: 8.00 ms a frame on the GPU seen oblique, 1 620 596 primitives, and 5.90 from the top, 1 084 632 | `measure_grass.gd`, `measure_far.gd` |
+| E102 | The library without an engine: the islands preview of L33 and D22, and the whole continent of L47; one run | the preview's `roughness` and `land` regenerate in 169 and 136 ms at the median and 188 at most, `eroded` over 64 chunks 76 to 84 of it, `trees` in 2.5. The continent takes 372 s into 0.59 GB, its costliest stages in seconds summed over the threads `rock` 783, `uplift` 309, `eroded` 194 and `terrain` 193. The golden stages are bit for bit as recorded | `tests/interactive_edit.rs`, `wfc-devtools/tests/continent.rs`, `tests/golden_stages.rs` |
+
 ### Bevy ([#26], 2026-09-18)
 
 Protocol: `wave_forge_bevy/tests`, Bevy 0.20, the generator on Bevy's own `RenderDevice` through
@@ -672,10 +698,14 @@ in the owner's `measurements/20261013-222311.zip` and `measurements/20261014-193
 
 Measurements the current code still waits for.
 
-- **What the numbers are on another vendor's GPU.** Both desktop runs (D1 to D28) are NVIDIA
-  only. Whether Godot should generate on its own `RenderingDevice` instead of a device of its own
-  cannot be measured in the container either: dozen lacks `VK_KHR_swapchain`, and Godot creates no
-  `RenderingDevice` without it ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
+- **What the numbers are on another vendor's GPU.** Both machines measured, the desktop (D1 to D28)
+  and the development machine (E90 to E102), have NVIDIA's
+  ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
+- **Whether Godot should generate on its own `RenderingDevice`** instead of a device of its own. The
+  development machine could measure it now, but there is no such backend to measure
+  ([engine-integration.md](../architecture/engine-integration.md#godot-the-solver-stays-on-its-own-device)).
+- **What the single frames of seconds are** that some runs meet outside the node: 2.8 s in one playback
+  of seven (E92) and 5.8 s in one city flight of three (E98).
 - **What a kernel step's floor consists of.** At one chunk, µs per step fits about 11 µs plus
   0.85 µs per cell an invocation owns (K10), and the slowest chunk's step cost stays flat from 1 to
   64 chunks (K11), which rules out barriers as the main cost. The 11 µs is a fit to five points on
@@ -697,12 +727,6 @@ Measurements the current code still waits for.
   ([constraints.md](../architecture/constraints.md)).
 - **The 12.2 ms Godot frame** (E19). It has not recurred in the runs since the breakdown (E20)
   exists to explain it.
-- **One merged mesh per chunk against one multimesh per module**, and whether Forward+ allocates
-  multimeshes as slowly as Compatibility does on Mesa's OpenGL-on-Direct3D 12 (E7 to E10). Both need
-  a desktop.
-- **Start time with cached kernels.** The Godot check loads in 13.7 s here, most of it compiling
-  kernels (E6); user story P3 asks for under 5 s on a reference desktop with kernels cached.
-- **Frame cost in Bevy.** Nothing has been timed there yet.
 
 [#11]: https://github.com/AntonTegnelov/wave_forge/pull/11
 [#17]: https://github.com/AntonTegnelov/wave_forge/pull/17
@@ -792,3 +816,6 @@ Measurements the current code still waits for.
 [#490]: https://github.com/AntonTegnelov/wave_forge/issues/490
 [#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
 [#514]: https://github.com/AntonTegnelov/wave_forge/issues/514
+[#277]: https://github.com/AntonTegnelov/wave_forge/issues/277
+[#562]: https://github.com/AntonTegnelov/wave_forge/issues/562
+[#563]: https://github.com/AntonTegnelov/wave_forge/issues/563

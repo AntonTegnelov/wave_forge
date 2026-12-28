@@ -659,7 +659,10 @@ node's bar on both APIs, its p99 0.37 to 0.42 ms, at p99 1.57 to 1.85 ms a frame
 container the node's own time over that walk was 10 ms at the 99th percentile in frames that built 8
 grounds at once, 8 ms once ground was given 2 ms a frame
 ([measurements.md](../research/measurements.md) E55, E56,
-[#307](https://github.com/AntonTegnelov/wave_forge/issues/307)). With the valley pack's stages, the stages node's own time while a capsule walks through a town at 4 m/s is 0.31 to 0.38 ms at the 99th percentile, on dozen and on lavapipe ([measurements.md](../research/measurements.md) E57), and no frame emits more than 256 signals (E31); that walk is at 4 m/s, not 4.2. With collider bodies bounded per frame, twenty runs of the city check stayed under Godot's 8 ms bar, the slowest at 7.0 ms (E43), but a later run went over it at 11.8 ms, a host stall landing in the start of a navigation bake (E46, [#157](https://github.com/AntonTegnelov/wave_forge/issues/157)). Walking at 4.2 m/s through density volumes (a cave pack) with surfaces meshed on a thread of their own, the slowest frame is 5.6 ms and the node's own time 0.07 ms at the 99th percentile (E54); on a desktop that is [#224](https://github.com/AntonTegnelov/wave_forge/issues/224).
+[#307](https://github.com/AntonTegnelov/wave_forge/issues/307)). With the valley pack's stages, the stages node's own time while a capsule walks through a town at 4 m/s is 0.31 to 0.38 ms at the 99th percentile, on dozen and on lavapipe ([measurements.md](../research/measurements.md) E57), and no frame emits more than 256 signals (E31); that walk is at 4 m/s, not 4.2. With collider bodies bounded per frame, twenty runs of the city check stayed under Godot's 8 ms bar, the slowest at 7.0 ms (E43), but a later run went over it at 11.8 ms, a host stall landing in the start of a navigation bake (E46, [#157](https://github.com/AntonTegnelov/wave_forge/issues/157)). Walking at 4.2 m/s through density volumes (a cave pack) with surfaces meshed on a thread of their own, the slowest frame is 5.6 ms and the node's own time 0.07 ms at the 99th percentile (E54); on the owner's desktop both bars hold (D21). On the development machine the node's own time holds its
+bar but in one run on a busy CPU, 1.44 to 2.10 ms at the 99th percentile walking the small city preset
+and 0.71 to 0.85 in the caves, and the slowest frame does not: 16 to 24 and 11 to 17 ms
+(E94, E100, [#563](https://github.com/AntonTegnelov/wave_forge/issues/563)).
 
 ### P2. Long view distance
 
@@ -681,10 +684,10 @@ canyon's near square no longer reads as a pit in its oblique view (`tests/far_gr
 `render_presets.gd -- views canyon`, [#401](https://github.com/AntonTegnelov/wave_forge/issues/401)). P2's own
 measurement flies a camera at 30 m/s over the hills preset generated live with its far levels out
 to 2 km (`measure_view.gd`): in the dev container its near and far levels generate 139 000 and
-155 000 chunks a second of their own time, 40 and 25 a second of the flight (E75), and its frame
-rate is above 60 a second in every frame on a GTX 1080 in the container, 6.0 ms at the median and
-15.5 at most (E84), and on the owner's desktop it is the desktop script's `preset` part, not yet
-run. In Godot a
+155 000 chunks a second of their own time, 40 and 25 a second of the flight (E75), and on the
+reference machine, with the trees out to 160 m the preset has since, a frame takes 7.4 ms at the
+median, 11.5 to 17.7 at the 99th percentile and 17 to 27 at most, so about one frame in a hundred
+falls under 60 a second (E93). In Godot a
 far ground whose resolution falls with distance reaches 71 km in nine levels, at 2.4 ms a frame at
 the median and about 7 at the 99th percentile on a GTX 1080 (E83,
 [#535](https://github.com/AntonTegnelov/wave_forge/issues/535)).
@@ -698,12 +701,12 @@ desktop, and the hills preset's far ground costs its GPU about 1.8 ms a frame
 *A player starts a new world and is walking quickly.*
 
 **Acceptance criteria.** Time from pressing play to a playable area around the player under 5 s on the
-reference machine with compiled kernels cached, and the first-run time recorded. Today it is about
-14 s in the dev container, most of it compiling kernels. **Status:** in progress (2026-10-14): the
+reference machine with compiled kernels cached, and the first-run time recorded. **Status:** in progress (2026-10-14): the
 small city preset is playable around the camera 1.3 to 1.5 s after its node enters the tree, and
 its first town arrives after 8.6 to 9.1 s with no kernels cached and 1.4 to 1.5 s with them, in the
 dev container through dozen (`measure_first_play.gd`, [measurements.md](../research/measurements.md)
-E74); the desktop script's `history` part takes the same on the reference machine, and the walkthrough
+E74). On the reference machine it is playable in 2.0 to 3.2 s with kernels cached, under the 5 s in
+each of six runs, and in 12.8 s on the first start with none (E96); the walkthrough
 from pressing play in the editor is still to time. The valley pack's first town arrives 8.0 to 8.2 s after it is asked for on a cold start, almost all of it compiling its kernels, and 3.9 to 4.0 s with the kernels cached from an earlier run; towns are solved on a thread of their own, so every other stage, which together takes 72 ms, never waits for one ([measurements.md](../research/measurements.md) E29, E34, E42). A streamed `WaveForgeWorld` keeps its kernels in `kernel_cache` too: the city's world warms in 11.3 to 11.9 s cold and 3.9 to 4.4 s from the cache (E63). Compiling a pack's kernels before its first town was measured and does not do better ([solver.md](../architecture/solver.md#alternatives-that-were-measured-or-read-and-not-taken)). The story still needs its whole walkthrough from pressing play.
 
 ### P4. Memory that stays bounded
@@ -733,7 +736,7 @@ The walk reads `/proc`, so it runs on Linux only.
 fewer stages near the player) keeps 30 frames per second and P1's hitch bars. Mobile is out of
 scope. **Status:** in progress (2026-12-19): the reduced preset is the small city preset at a view
 of 3 chunks, navigation 2 and grass 1 out and no far ground, walked at 4.2 m/s into its town as
-P1's measurement walks the full one (`measure_city_preset.gd --reduced`); the desktop script runs
+P1's measurement walks the full one (`measure_city_preset.gd --reduced`); the measuring script runs
 it on an integrated GPU with `-Only p5 -IntegratedGpu <index>`
 ([measuring.md](../guides/measuring.md)). Left: that run on a reference
 integrated GPU.
@@ -759,8 +762,10 @@ which are for the 3 by 3 preview: a changed `land` drops 5 413 chunks out to abo
 alone take 1.3 to 1.7 s to generate again on the Proxmox container's CPU, and their far ground is
 then built within 1 ms of Godot's thread a frame, about 0.9 s more there, 2.2 to 2.4 s in all
 (E82). Drawn there by its GTX 1080 while other containers load the host, the 3 by 3 preview shows
-a changed `land` or `roughness` in 342 to 360 ms at the median and 525 at most (E88). That budget stays because the same code builds far ground during play, inside the node's
-2 ms frame bar (P1). The reference desktop's figures are the desktop script's `preset` part.
+a changed `land` or `roughness` in 408 to 459 ms at the median and 538 at most, over the bar
+(E95, [#562](https://github.com/AntonTegnelov/wave_forge/issues/562)); generating it again is 136 to
+169 ms of that (E102). That budget stays because the same code builds far ground during play, inside the node's
+2 ms frame bar (P1).
 
 ## M: maximal worlds
 
@@ -848,12 +853,14 @@ today's pack it takes 476 s on one stage thread and 266 s on every core, as the 
 generates (L59), and 222 s with each block's chunks encoded on every core too (L60). The node's
 own bake of `continent.tscn`, far ground included, takes 158 s there (L61), against 628 to 866 s on
 one stage thread before (L48 to L54). On the owner's desktop that bake took 708 and 723 s on one
-stage thread, over the 10 minutes, its `rock` stage the costliest at 111 s of L34's part (D23, D24);
-the next desktop run measures it on every core. Played
+stage thread, over the 10 minutes, its `rock` stage the costliest at 111 s of L34's part (D23, D24).
+On the reference machine, on every core, it takes 348 to 413 s in three runs, under the 10 minutes
+(E90). Played
 back at 1080p it walks and flies at p99 1.6 to 1.8 ms a frame with no stage run, but flying meets
-single frames of 267 ms on Vulkan and 1 124 ms on Direct3D 12, over the 16.7 ms bar (D25). In the
-Proxmox container, drawn by a GTX 1080 on Vulkan, its slowest frames flying are 10.5 and 14.5 ms
-(E87), so the next desktop run says whether those single frames are still there.
+single frames of 267 ms on Vulkan and 1 124 ms on Direct3D 12, over the 16.7 ms bar (D25). On the
+reference machine it runs at p99 3.8 to 6.2 ms, and single frames still miss the bar: 17 to 27 ms
+walking and 16 to 23 flying, nearly all of it the node's own time, and once in seven runs 2.8 s
+outside the node (E92, [#442](https://github.com/AntonTegnelov/wave_forge/issues/442)).
 
 ### M2. Generate a maximal world once before play
 
@@ -886,6 +893,7 @@ generating nothing. Its `check.gd` checks the history repeats for its seed, the 
 and resuming. Made from nothing in the dev container, the history takes 0.5 s and the whole
 world 664 s, holding at most 1.87 GB, and the world then plays with no stage run
 ([measurements.md](../research/measurements.md) L49). On the owner's desktop the history takes
-3.1 s and the whole world 645.8 s, over the 10 minutes (D26), and the playback is M1's (D25).
+3.1 s and the whole world 645.8 s on one stage thread, over the 10 minutes (D26). On the reference
+machine, on every core, it takes 316 to 391 s in three runs, under them (E91). The playback is M1's (E92).
 An agent with no context followed the example's README to a world playing in 28 minutes, and what
 slowed it is fixed ([walkthroughs.md](../research/walkthroughs.md)).

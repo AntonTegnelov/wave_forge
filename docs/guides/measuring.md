@@ -91,6 +91,10 @@ the maximal preset's continent costs, for M1 (L34); and, three times, `measure_v
 through it at 4.2 m/s, for P1 ([#71](https://github.com/AntonTegnelov/wave_forge/issues/71),
 [measurements.md](../research/measurements.md) E53).
 
+"Cold" in the baker's runs and the first of the small city preset's two starts means that Godot's caches
+and the kernels are gone and NVIDIA's driver on Linux is told not to use its own
+(`__GL_SHADER_DISK_CACHE=0`), which otherwise makes every run after the first a warm one.
+
 ## On the owner's desktop
 
 What only the owner's Windows desktop (NVIDIA RTX 3070) can tell is Direct3D 12: Bevy's frame pacing

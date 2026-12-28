@@ -3,6 +3,19 @@
 Where the continuous run stands. Rewritten at the end of each session, and as the final summary
 when the definition of done in [todo.md](todo.md) holds.
 
+## 2026-12-28: benchmarks on the development machine
+
+The owner's desktop is no longer asked for. `mise run measure` takes every measurement on the
+development machine, which is now the reference the stories are judged on
+([decisions.md](decisions.md), [measuring.md](../guides/measuring.md)), and its first three passes are
+in [measurements.md](../research/measurements.md) (E90 to E102):
+
+- **Held:** M1's and M2's 10 minutes (#319), and P3's 5 seconds with kernels cached.
+- **Missed:** P1's slowest frame (#563), P6's preview (#562) and M1's slowest frame in playback (#442).
+- **Near its bar:** P2's flight, about one frame in a hundred under 60 a second.
+- **Found on the way:** P2's measurement had not worked since the hills' trees reach farther, now
+  fixed, and quitting a played world can hang on a slow disk (#561).
+
 ## 2026-12-23: the far view, worn mountains, and the suites on the GPU
 
 The queue is empty again, and nothing was published. Since 2026-12-19:
@@ -17,8 +30,7 @@ The queue is empty again, and nothing was published. Since 2026-12-19:
   sample keeps what its neighbourhoods read.
 - **Rooms that reverb in Bevy (#195).** The sound example plays through `bevy_seedling`. Its tests
   check the mix; nobody has listened to it on speakers.
-- **The playback on the GTX 1080 (#442).** No frame over 16.7 ms (E87); the desktop's run is still to
-  come.
+- **The playback on the GTX 1080 (#442).** No frame over 16.7 ms in two runs (E87).
 - **The suites, on the GTX 1080.** The root workspace's 896 tests, the Godot extension's 19, Bevy's
   102 with the ones that need a device, and `verify.sh release` pass. So do the streaming walk
   (median tick 51 ms, busiest 175 ms, budget 500 ms), the game session and the solver's benchmarks.
@@ -54,7 +66,7 @@ published.
   and, with ffmpeg, as a video.
 - **Every preset walked (N1).** `verify_walk.gd` stands a walker in each of the six presets and walks
   it 12 units.
-- **P5's measurement.** The small city preset reduced for an integrated GPU, as the desktop script's
+- **P5's measurement.** The small city preset reduced for an integrated GPU, as the measuring script's
   `p5` part.
 - **Newcomers' walkthroughs (#190).** Three agents with no context followed the README and the
   history and new-world examples from clean checkouts, and what stopped them is fixed, among it an

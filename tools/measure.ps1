@@ -443,8 +443,11 @@ if ($Only -contains "history") {
     $FirstPlayKernels = Join-Path $BuildDir "first-play-kernels"
     Remove-Item -Recurse -Force $FirstPlayKernels -ErrorAction SilentlyContinue
     foreach ($attempt in @("cold", "cached")) {
+        # NVIDIA's Linux driver keeps what it compiled across processes, so a cold run turns that off.
+        if ($attempt -eq "cold") { $env:__GL_SHADER_DISK_CACHE = "0" }
         [void](Invoke-Measured "first-play-$attempt" $Godot @("--headless", "--path", $GodotProject, "--script", "measure_first_play.gd",
             "--", "--kernels", $FirstPlayKernels, "--out", (Join-Path $Results "p3.txt")))
+        Remove-Item Env:__GL_SHADER_DISK_CACHE -ErrorAction SilentlyContinue
     }
 }
 
@@ -499,6 +502,8 @@ if ($Only -contains "baker") {
         [void](Invoke-Logged "baker-export-$kind" $Godot @("--path", $GodotProject, "--export-release", "$platform $kind", (Join-Path $dir $executable)))
     }
     $out = Join-Path $Results "baker.txt"
+    # Cold for the driver too: NVIDIA's on Linux keeps what it compiled across processes.
+    $env:__GL_SHADER_DISK_CACHE = "0"
     foreach ($round in 1..3) {
         foreach ($kind in @("unbaked", "baked")) {
             # Cold: nothing Godot cached from an earlier run, shaders or pipelines.
@@ -506,6 +511,7 @@ if ($Only -contains "baker") {
             [void](Invoke-Measured "baker-$kind-$round" (Join-Path $BuildDir "first_frames/$kind/$executable") @("--resolution", "1920x1080", "--", "--label", $kind, "--out", $out))
         }
     }
+    Remove-Item Env:__GL_SHADER_DISK_CACHE -ErrorAction SilentlyContinue
 }
 
 # --- Summary -----------------------------------------------------------------------------------

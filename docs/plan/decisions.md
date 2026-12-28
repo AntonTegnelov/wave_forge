@@ -264,6 +264,8 @@ before the release. How was left to the run.
   to be idle and records what others used around each run. A conclusion takes three runs.
 - **The desktop is measured once, as a step of the release checklist,** and nothing waits for it. It
   covers what Vulkan on Linux cannot show: Direct3D 12 and Windows.
+- **#319 and #277 are closed on the development machine's numbers** (E90, E91, E99), though they were
+  written for the desktop. What Direct3D 12 would add to #277 is part of the release's desktop run.
 - **Another vendor's GPU and an integrated GPU** are asked of nobody. #39 and P5 stay open for
   whoever has one.
 

@@ -678,8 +678,10 @@ which the nodes load by path. Godot's shader baker (Godot 4.5) finds them there 
 exported, so the export compiles them ahead of time on Forward+ and Mobile rather than on its first
 frames; the `*_shader_code()` functions give the same code. A project that has moved those files
 gets the same shaders built from the extension's own code, with a warning, which an export cannot
-bake. What the baker saves on the first frames of an export is to be measured on a desktop
-([#277](https://github.com/AntonTegnelov/wave_forge/issues/277)).
+bake. On an NVIDIA GPU
+under Vulkan the baker saves nothing measurable of the demo's first frames, since what is left is the
+driver's own compiling ([measurements.md](../research/measurements.md) E99); Direct3D 12, where the
+baker does more, is not measured.
 
 ### Typed maps
 
