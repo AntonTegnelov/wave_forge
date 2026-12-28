@@ -158,9 +158,17 @@ function Invoke-Checked([string]$Name, [string]$Program, [string[]]$Arguments) {
     }
 }
 
+# How long anything on the machine has waited for the disk since it started, in microseconds.
+function Get-DiskWait {
+    return [double]((Get-Content /proc/pressure/io -TotalCount 1) -split "total=")[1]
+}
+
 # What other programs use of the GPU (its busiest of five samples) and of the CPU over five seconds, in
-# percent of the whole machine. Meaningful only while nothing of this script runs.
+# percent of the whole machine, and the percent of that time something waited for the disk. Meaningful
+# only while nothing of this script runs.
 function Get-OthersLoad {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $waited = Get-DiskWait
     $before = (Get-Content /proc/stat -TotalCount 1) -split "\s+"
     $gpu = 0
     foreach ($sample in 1..5) {
@@ -169,6 +177,8 @@ function Get-OthersLoad {
         Start-Sleep -Seconds 1
     }
     $after = (Get-Content /proc/stat -TotalCount 1) -split "\s+"
+    $disk = (Get-DiskWait) - $waited
+    $spanMs = $clock.Elapsed.TotalMilliseconds
     # Fields 1 to 8 are user, nice, system, idle, iowait, irq, softirq and steal; 4 and 5 are not busy.
     $all = 0.0; $free = 0.0
     foreach ($field in 1..8) {
@@ -176,7 +186,7 @@ function Get-OthersLoad {
         $all += $spent
         if ($field -eq 4 -or $field -eq 5) { $free += $spent }
     }
-    return @{ Gpu = $gpu; Cpu = [int](100 * ($all - $free) / $all) }
+    return @{ Gpu = $gpu; Cpu = [int](100 * ($all - $free) / $all); Disk = [int](100 * $disk / 1000 / $spanMs) }
 }
 
 # Runs one measurement, on a shared machine once the GPU is idle, and records what others used.
@@ -195,7 +205,7 @@ function Invoke-Measured([string]$Name, [string]$Program, [string[]]$Arguments) 
     $after = Get-OthersLoad
     $verdict = if ([math]::Max($before.Gpu, $after.Gpu) -le $IdleGpuPercent) { "quiet" } else { "busy" }
     Add-Content (Join-Path $Results "load.txt") ("${Name}: GPU $verdict, others used $($before.Gpu) % before and $($after.Gpu) % after, " +
-        "and $($before.Cpu) % and $($after.Cpu) % of the CPU")
+        "and $($before.Cpu) % and $($after.Cpu) % of the CPU; something waited for the disk $($before.Disk) % and $($after.Disk) % of the time")
     return $code
 }
 

@@ -3,8 +3,8 @@
 ## (docs/guides/measuring.md). Run with a display and the renderer to measure, never
 ## headless:
 ##     godot --path . --rendering-driver vulkan --script measure_view.gd -- --seconds 20 --out results.txt
-## It instances the addon's `presets/hills.tscn` at its own settings, but with every target that has
-## a radius of its own (its far levels) reaching `REACH_M`, under the reference look, in a
+## It instances the addon's `presets/hills.tscn` at its own settings, but with the stages of its far
+## ground reaching `REACH_M`, under the reference look, in a
 ## window of 1920 by 1080 with vsync off, and once everything around the start has generated it
 ## flies the camera 60 m over the ground along +x at 30 m/s for `--seconds`. It prints one line of
 ## `key=value` fields: how far the far ground reaches in metres, frames, median, 99th percentile
@@ -18,7 +18,7 @@ const ReferenceLook := preload("res://reference_look.gd")
 const Generated := preload("res://generated.gd")
 const SPEED := 30.0
 const ABOVE_M := 60.0
-## How far the far levels reach, P2's view distance.
+## How far the far ground reaches, P2's view distance.
 const REACH_M := 2000.0
 const TIMEOUT_S := 300.0
 ## Frames everything has to stay generated for before the flight starts.
@@ -66,7 +66,7 @@ func _initialize() -> void:
 	stages = (load("res://addons/wave_forge/presets/hills.tscn") as PackedScene).instantiate()
 	var chunk_m: float = stages.chunk_cells.x * stages.cell_size.x
 	var radii: Dictionary = stages.target_radii.duplicate()
-	for target: StringName in radii:
+	for target: StringName in [stages.far_ground_stage, stages.far_ground_material_stage, stages.far_ground_cavity_stage]:
 		radii[target] = ceili(REACH_M / chunk_m)
 	stages.target_radii = radii
 	stages.generation_failed.connect(func(reason: String) -> void: _fail(reason))

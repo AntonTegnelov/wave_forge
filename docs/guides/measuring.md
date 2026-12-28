@@ -46,13 +46,16 @@ have nothing to do with Wave Forge.
 - **The script waits for the GPU.** Before each run it samples the whole card's utilisation, and waits
   until the others use at most 5 % or `-WaitMinutes` have passed.
 - **`load.txt` says what a run was up against:** the others' share of the GPU and of the CPU just
-  before and just after it. A run marked `busy` is not evidence of a slowdown; run it again. A
+  before and just after it, and how much of that time something waited for the disk. A run marked `busy` is not evidence of a slowdown; run it again. A
   program that came and went during a run does not show, which is why one run is never enough.
 - **A conclusion takes three runs.** Record the range over the runs, not the best. Load from others
   only ever adds time, so a bar that holds in every run holds; a bar missed in one run and held in
   the others is a question about that run first.
 - **The median and the 99th percentile are steadier than the slowest frame,** which one stall of the
   host decides. Judge a slowest frame by whether it comes back, and by the node's own time in it.
+- **The disk is the least steady part.** The host's containers share one, and at worst it has given a run
+  half a megabyte a second. The first run after a build, and anything that reads files no longer in
+  memory, times the disk: run it again before believing it.
 - **Compare within the machine.** For a before and after, alternate the two builds in the same hour. A
   GTX 1080 is well below the owner's RTX 3070, so a frame-time bar that holds on it is met with room
   to spare there, but the ratio between the two is not a constant to multiply by.
