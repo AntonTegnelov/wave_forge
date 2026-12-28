@@ -661,8 +661,8 @@ grounds at once, 8 ms once ground was given 2 ms a frame
 ([measurements.md](../research/measurements.md) E55, E56,
 [#307](https://github.com/AntonTegnelov/wave_forge/issues/307)). With the valley pack's stages, the stages node's own time while a capsule walks through a town at 4 m/s is 0.31 to 0.38 ms at the 99th percentile, on dozen and on lavapipe ([measurements.md](../research/measurements.md) E57), and no frame emits more than 256 signals (E31); that walk is at 4 m/s, not 4.2. With collider bodies bounded per frame, twenty runs of the city check stayed under Godot's 8 ms bar, the slowest at 7.0 ms (E43), but a later run went over it at 11.8 ms, a host stall landing in the start of a navigation bake (E46, [#157](https://github.com/AntonTegnelov/wave_forge/issues/157)). Walking at 4.2 m/s through density volumes (a cave pack) with surfaces meshed on a thread of their own, the slowest frame is 5.6 ms and the node's own time 0.07 ms at the 99th percentile (E54); on the owner's desktop both bars hold (D21). On the development machine the node's own time holds its
 bar but in one run on a busy CPU, 1.44 to 2.10 ms at the 99th percentile walking the small city preset
-and 0.71 to 0.85 in the caves, and the slowest frame does not: 16 to 24 and 11 to 17 ms
-(E94, E100, [#563](https://github.com/AntonTegnelov/wave_forge/issues/563)).
+and 0.71 to 0.85 in the caves, and the slowest frame does not: 16 to 24 and 11 to 17 ms, and 34 to 37
+walking the streamed city (E94, E98, E100, [#563](https://github.com/AntonTegnelov/wave_forge/issues/563)).
 
 ### P2. Long view distance
 
@@ -686,8 +686,8 @@ measurement flies a camera at 30 m/s over the hills preset generated live with i
 to 2 km (`measure_view.gd`): in the dev container its near and far levels generate 139 000 and
 155 000 chunks a second of their own time, 40 and 25 a second of the flight (E75), and on the
 reference machine, with the trees out to 160 m the preset has since, a frame takes 7.4 ms at the
-median, 11.5 to 17.7 at the 99th percentile and 17 to 27 at most, so about one frame in a hundred
-falls under 60 a second (E93). In Godot a
+median, 11.5 to 17.7 at the 99th percentile and 17 to 27 at most, so at most about one frame in a
+hundred falls under 60 a second (E93). In Godot a
 far ground whose resolution falls with distance reaches 71 km in nine levels, at 2.4 ms a frame at
 the median and about 7 at the 99th percentile on a GTX 1080 (E83,
 [#535](https://github.com/AntonTegnelov/wave_forge/issues/535)).

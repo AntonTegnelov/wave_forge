@@ -121,7 +121,7 @@ Each is a gap between the code and the design or the stories, with where it is t
   Godot's frame loop free; a backend over Godot's device would have to be built to be compared
   ([engine-integration.md](../architecture/engine-integration.md#godot-the-solver-stays-on-its-own-device),
   [#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
-- **Two bars are missed on the development machine.** The slowest frame walking is 11 to 24 ms where P1
+- **Two bars are missed on the development machine.** The slowest frame walking is 11 to 37 ms where P1
   asks for 8 ([#563](https://github.com/AntonTegnelov/wave_forge/issues/563)), and the editor's preview shows a changed height in about 0.45 s
   where P6 asks for 0.2 ([#562](https://github.com/AntonTegnelov/wave_forge/issues/562)).
 - **Quitting a played world can hang on a slow disk**, since it reads every queued chunk first

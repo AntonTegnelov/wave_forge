@@ -12,7 +12,7 @@ in [measurements.md](../research/measurements.md) (E90 to E102):
 
 - **Held:** M1's and M2's 10 minutes (#319), and P3's 5 seconds with kernels cached.
 - **Missed:** P1's slowest frame (#563), P6's preview (#562) and M1's slowest frame in playback (#442).
-- **Near its bar:** P2's flight, about one frame in a hundred under 60 a second.
+- **Near its bar:** P2's flight, at most about one frame in a hundred under 60 a second.
 - **Found on the way:** P2's measurement had not worked since the hills' trees reach farther, now
   fixed, and quitting a played world can hang on a slow disk (#561).
 

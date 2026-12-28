@@ -29,9 +29,9 @@ run on the development machine ([measuring.md](../guides/measuring.md)).
 - **The screen saver on Windows** (`examples/screensaver`): build it, install it as a `.scr` as its
   README says, and see that it runs full screen and ends on a key or the mouse.
 - **Walkthroughs by people** (#190): N1's five newcomers, N11's afternoon from a clean checkout,
-  near the release. Agents' walkthroughs ran first ([walkthroughs.md](../research/walkthroughs.md)).
+  and P3's walk into a new world timed from pressing play in the editor, near the release. Agents' walkthroughs ran first ([walkthroughs.md](../research/walkthroughs.md)).
 - **A release candidate** (release checklist): the workflow "Release candidate" run by hand on
   `develop`, and the addon assembled from the three platforms' libraries, when a release is near.
-- **The measurements on the Windows desktop, once before a release** (release checklist): about 90
-  minutes unattended ([measuring.md](../guides/measuring.md#on-the-owners-desktop)). Nothing waits for it
-  until then; a run at any earlier time counts too if the code has not changed much since.
+- **The measurements on the Windows desktop, once before a release**: about 90 minutes unattended, as
+  the [release checklist](../guides/contributing.md#release-checklist) says. Nothing waits for it
+  until then.
