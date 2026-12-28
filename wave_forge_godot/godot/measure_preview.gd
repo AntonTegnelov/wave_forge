@@ -1,5 +1,5 @@
-## How long the islands preset's 3 by 3 preview takes to show a changed parameter, for P6 on a
-## desktop (docs/product/user-stories.md, docs/guides/desktop-measurements.md). Run with a display
+## How long the islands preset's 3 by 3 preview takes to show a changed parameter, for P6
+## (docs/product/user-stories.md, docs/guides/measuring.md). Run with a display
 ## and the renderer to measure, or headless:
 ##     godot --path . --rendering-driver vulkan --script measure_preview.gd -- --out results.txt
 ## It instances the addon's `presets/islands.tscn` at a view of one chunk around the origin, its

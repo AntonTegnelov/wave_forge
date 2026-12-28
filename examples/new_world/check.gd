@@ -2,8 +2,8 @@
 ## of its own: the game gives the continent its history and saves it, and the same seed gives the
 ## same history again; the run reports its progress by stage, and the button stops it; the game
 ## started again takes the saved history and resumes the run, which the button stops again. A whole
-## run of the continent takes minutes, so finishing it and playing what it wrote is for the desktop
-## measurements (docs/guides/desktop-measurements.md).
+## run of the continent takes minutes, so finishing it and playing what it wrote is for the
+## measurements (docs/guides/measuring.md).
 extends SceneTree
 
 const FOLDER := "user://new_world_check"

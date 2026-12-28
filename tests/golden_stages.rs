@@ -8,7 +8,7 @@
 //! operation the stages use is either correctly rounded by IEEE 754 or computed by the `libm`
 //! crate, the same everywhere; a function taken from the platform instead would differ in its last
 //! bit between Windows and Linux, and a comparison against a threshold could then flip. CI runs
-//! this on Linux; `tools/measure_desktop.ps1` runs it on Windows.
+//! this on Linux; `tools/measure.ps1` runs it on Windows.
 //!
 //! To record the fixture again after a change that is meant to change stages, run
 //!

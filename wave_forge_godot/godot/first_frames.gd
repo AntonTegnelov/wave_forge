@@ -1,7 +1,7 @@
 ## The first seconds of the addon's demo scene in an exported game, for #277: how long its first
 ## frames take, which is where shaders compile when an export carries none baked. An export's main
 ## scene (`first_frames.tscn`, through the `first_frames` feature of `export_presets.cfg`); the
-## desktop script exports the project with Godot's shader baker on and off and runs each export:
+## script tools/measure.ps1 exports the project with Godot's shader baker on and off and runs each export:
 ##     <export> -- --label baked --out results.txt
 ## After `--seconds` (default 15) it prints one line of `key=value` fields: the label, how many
 ## frames there were, the first frame's time, the slowest frame and when it came, how many frames

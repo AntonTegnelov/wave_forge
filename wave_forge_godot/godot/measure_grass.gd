@@ -10,8 +10,7 @@
 ## grass and 200 without, four times over, alternating so the renderer's drift falls on both, and
 ## prints the grass's cost, the mean of the four differences, and their spread; and the primitives
 ## the grass adds to a frame, its blades drawn, collapsed or not, which is what thinning cuts and
-## does not drift. Under Xvfb through Mesa's D3D12 layer the GPU time drifts by milliseconds, so
-## there the primitives are the measure and the time is for a desktop (docs/guides/desktop-measurements.md).
+## does not drift. How it is run with the other measurements is in docs/guides/measuring.md.
 extends SceneTree
 
 const ReferenceLook := preload("res://reference_look.gd")

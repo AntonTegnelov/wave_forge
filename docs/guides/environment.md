@@ -7,10 +7,11 @@ do, and what CI runs. This is the one place for GPU and driver notes.
 
 - **Rust 1.98.1**, edition 2024, pinned in [`rust-toolchain.toml`](../../rust-toolchain.toml) with
   Clippy, rustfmt and rust-analyzer.
-- **[`mise.toml`](../../mise.toml)** installs that toolchain and the GitHub CLI and sets the
+- **[`mise.toml`](../../mise.toml)** installs that toolchain, the GitHub CLI and PowerShell (which
+  runs [the measurements](measuring.md)) and sets the
   environment the GPU tests and the Godot checks need on the development machine. With mise,
   `mise exec -- cargo test --workspace` runs any command with them; its tasks (`mise run test`,
-  `test:godot`, `test:bevy`) are the commands below. Without mise, rustup reads
+  `test:godot`, `test:bevy`) are the commands below, and `mise run measure` takes the measurements. Without mise, rustup reads
   `rust-toolchain.toml` by itself.
 - **A GPU is required.** The solver has no CPU fallback by design ([vision.md](../product/vision.md)).
   The CPU reference solver (`wfc-core`, feature `reference`) exists for tests and benchmarks and is
@@ -107,8 +108,8 @@ variables below work everywhere.
 What the machine changes about measurements and tests:
 
 - **A timing describes one machine.** [measurements.md](../research/measurements.md) records the
-  stack of every number; compare within a machine, and confirm conclusions on the reference
-  desktop ([desktop-measurements.md](desktop-measurements.md)).
+  stack of every number; compare within a machine. How to measure on this one, which other projects
+  share, is in [measuring.md](measuring.md).
 - **Keep GPU work bounded.** A shader that does not terminate hangs the GPU. The kernel caps how
   many steps a region may take, and tests keep their regions and batches small.
 - **Godot prints a warning when it runs as root**, as it does in the container, and the checks that

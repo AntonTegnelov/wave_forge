@@ -1,6 +1,6 @@
 ## Frame times while a camera flies over the hills preset generated live with its far ground out to
-## 2 km, and the chunks per second each level generates, for P2 on a desktop
-## (docs/guides/desktop-measurements.md). Run with a display and the renderer to measure, never
+## 2 km, and the chunks per second each level generates, for P2
+## (docs/guides/measuring.md). Run with a display and the renderer to measure, never
 ## headless:
 ##     godot --path . --rendering-driver vulkan --script measure_view.gd -- --seconds 20 --out results.txt
 ## It instances the addon's `presets/hills.tscn` at its own settings, but with every target that has

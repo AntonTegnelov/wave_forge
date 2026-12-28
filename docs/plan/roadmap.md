@@ -78,7 +78,11 @@ release candidates that are prepared and never published.
 of another vendor than NVIDIA ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)), which
 with the owner's NVIDIA runs ([measurements.md](../research/measurements.md) D1, D12) decides the
 device policy in both engines and whether a backend over Godot's `RenderingDevice` is worth
-building. The desktop script takes it ([desktop-measurements.md](../guides/desktop-measurements.md)).
+building. `tools/measure.ps1` takes it on such a machine ([measuring.md](../guides/measuring.md)).
+
+**Before a release, once:** the measurements on the owner's Windows desktop, a step of the
+[release checklist](../guides/contributing.md#release-checklist). Until then performance is measured
+and judged on the development machine, and no work waits for the desktop.
 
 **Before any release:** builds for every desktop platform the Godot Asset Store expects (Windows,
 macOS, Linux), packaged by a manual workflow the owner runs. CI builds the extension for Windows and
@@ -133,7 +137,7 @@ anything like it, is the owner's alone ([contributing.md](../guides/contributing
 |---|---|
 | Other topologies (hex, triangle, irregular) | No consumer needs one; 2D works as a world one cell deep. |
 | GPU timestamp queries and `tracing` spans | Worth it when a performance question needs them. |
-| A backend over Godot's `RenderingDevice` | Needs the desktop measurement ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)) first. |
+| A backend over Godot's `RenderingDevice` | The solver's own device meets the frame times measured so far ([engine-integration.md](../architecture/engine-integration.md#godot-the-solver-stays-on-its-own-device)). |
 | Global and statistical constraints (`GlobalConstraint`, `TileWeighting`, a path constraint) | Documented as future capabilities in [constraints.md](../architecture/constraints.md); revisited if a game shows disconnected street networks. |
 | A SAT (CDCL) solver, sparse voxel DAGs, 64-bit world coordinates with a floating origin | None solves a problem the current games have. Chunk coordinates are 32-bit and products are chunk-local, and `f32` positions stay millimetre-precise within several kilometres of the origin. |
 | Spheres, galaxies, `f64` | wgpu has no portable `f64`; the types allow them later ([stages.md](../architecture/stages.md#scope)). |

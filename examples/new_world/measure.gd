@@ -1,4 +1,4 @@
-## The time a new world takes to make, for M2 on a desktop (docs/guides/desktop-measurements.md).
+## The time a new world takes to make, for M2 (docs/guides/measuring.md).
 ## Run headless: `godot --headless --path . --script measure.gd -- --out results.txt`. It runs the
 ## game's new-world flow (`main.tscn`) from nothing, in a folder of its own that it empties first,
 ## until the game plays the world, and prints one line of `key=value` fields (the seconds the

@@ -136,8 +136,7 @@ That is enough for the two questions that usually matter, because the benchmarks
 - The CPU reference on one thread and on every thread, which is what says whether the device is
   worth using at all for a given shape.
 
-A first dispatch of a new specialisation also pays for translating the shader, which takes seconds
-through dozen ([environment.md](environment.md)), so anything that is not warmed first measures the
+A first dispatch of a new specialisation also pays for translating the shader, which can take seconds, so anything that is not warmed first measures the
 compiler. `BlockSolver::warm` exists for that, and every benchmark calls it.
 
 ### 6. Read the Godot node's frame costs

@@ -50,5 +50,5 @@ the continent's kits).
   holds already.
 - `check.gd` checks the history, the progress, stopping and resuming headless:
   `godot --headless --path . --script check.gd`. A whole run takes minutes, so finishing it and
-  playing it is measured on a desktop instead
-  ([desktop-measurements.md](../../docs/guides/desktop-measurements.md)).
+  playing it is measured separately
+  ([measuring.md](../../docs/guides/measuring.md)).

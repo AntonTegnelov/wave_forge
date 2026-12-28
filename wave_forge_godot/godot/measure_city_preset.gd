@@ -1,6 +1,6 @@
 ## Frame times while a camera walks into the small city preset, a stage world with its town drawn
-## from the city kit, its grass, trees, bodies and navigation, for P1 on a desktop
-## (docs/guides/desktop-measurements.md). Run with a display and the renderer to measure, never
+## from the city kit, its grass, trees, bodies and navigation, for P1
+## (docs/guides/measuring.md). Run with a display and the renderer to measure, never
 ## headless:
 ##     godot --path . --rendering-driver vulkan --script measure_city_preset.gd -- --seconds 20 --out results.txt
 ## It instances the addon's `presets/city.tscn` at a view of 6 chunks with navigation 4 out, in a

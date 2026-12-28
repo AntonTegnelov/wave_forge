@@ -1,5 +1,5 @@
 ## The maximal preset's continent baked ahead of time into a directory, as the editor dock's World
-## run bakes it, timed for M1 on a desktop (docs/guides/desktop-measurements.md). Run headless:
+## run bakes it, timed for M1 (docs/guides/measuring.md). Run headless:
 ##     godot --headless --path . --script measure_world_run.gd -- --directory <dir> --out results.txt
 ## `continent.tscn`'s node, given the continent's history, runs its whole world of every target into
 ## `--directory`, resuming from what the directory holds. It prints one line of `key=value` fields

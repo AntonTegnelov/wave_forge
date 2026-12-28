@@ -17,7 +17,7 @@ of it is published, until every story below is shown to be possible by repeated,
 verification:
 
 - an automated check wherever the story allows one (a Godot `verify.gd` check, the order-diff test,
-  a benchmark with a bar), run in CI where the hardware allows and on the reference desktops where
+  a benchmark with a bar), run in CI where the hardware allows and on the reference machine where
   it does not;
 - a written walkthrough with evidence wherever the story needs a person (screenshots, a recording,
   numbers with the build, driver and hardware they were measured on), repeated after changes that
@@ -28,6 +28,12 @@ minutes) run together near the release, once the features they exercise stop cha
 agents that follow the documentation as a newcomer would
 ([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)). Until then every change is written
 for that newcomer: names, errors, defaults, examples and READMEs.
+
+The **reference machine** is the development machine, a GeForce GTX 1080 on NVIDIA's own Vulkan
+driver ([environment.md](../guides/environment.md#the-development-machines-gpu)), measured as
+[measuring.md](../guides/measuring.md) says. The owner's faster Windows desktop (RTX 3070) is measured
+once before a release, to catch what Vulkan on Linux cannot show; a story does not wait for it, and
+a bar that fails there reopens the story.
 
 A story counts as **verified** only when every acceptance criterion passes on the reference stacks
 and the evidence is linked from the story. The evidence comes from this repository's test packs,
@@ -631,8 +637,7 @@ without Rust in about 3 more, and what slowed it is fixed
 
 ## P: performance
 
-Targets are proposals until the desktop measurement ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39))
-confirms them; each is checked by a benchmark or a Godot check with its build, stack and hardware
+Each target is checked by a benchmark or a Godot check with its build, stack and hardware
 recorded.
 
 ### P1. Live generation at run speed without hitches
@@ -730,7 +735,7 @@ scope. **Status:** in progress (2026-12-19): the reduced preset is the small cit
 of 3 chunks, navigation 2 and grass 1 out and no far ground, walked at 4.2 m/s into its town as
 P1's measurement walks the full one (`measure_city_preset.gd --reduced`); the desktop script runs
 it on an integrated GPU with `-Only p5 -IntegratedGpu <index>`
-([desktop-measurements.md](../guides/desktop-measurements.md)). Left: that run on a reference
+([measuring.md](../guides/measuring.md)). Left: that run on a reference
 integrated GPU.
 
 ### P6. Interactive editing
@@ -764,8 +769,7 @@ pieces, biomes and variation than any one of them. It is not generated at run ti
 ahead of time, in the editor before the game is built or once before play as Dwarf Fortress does,
 and what that generation hands the engine must then play smoothly. Runtime simulation and spheres or
 galaxies at full scale stay outside it, as in [vision.md](vision.md#phase-2-generation-as-a-pack-of-stages).
-As for the P stories, the targets are proposals until they are measured on a reference desktop
-([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
+The bars are judged on the reference machine, as for the P stories.
 
 ### M1. Bake a maximal world in the editor
 

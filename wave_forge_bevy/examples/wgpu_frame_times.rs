@@ -1,7 +1,7 @@
 //! Frame times of wgpu alone, with no Bevy, rendering about what `frame_times` draws: for telling
 //! a graphics API's own frame pacing apart from Bevy's use of it
 //! ([#318](https://github.com/AntonTegnelov/wave_forge/issues/318),
-//! docs/guides/desktop-measurements.md).
+//! docs/guides/measuring.md).
 //!
 //! ```text
 //! cargo run -p wave_forge_bevy --release --example wgpu_frame_times -- [--seconds S] [--out FILE]

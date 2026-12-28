@@ -59,10 +59,12 @@ The order of preference is a hypothesis to be tested, never assumed:
 - **Single-threaded** only where nothing else wins.
 
 Each placement has to be justified by real measurements, because the crossover points depend on
-grid size, tile count and hardware. The dev container has the host GPU, so GPU measurements are
-available locally, but through a translation layer that distorts exactly the transfer and dispatch
-overhead a placement hinges on ([environment.md](environment.md)). Confirm such conclusions on
-native hardware.
+grid size, tile count and hardware. The development machine's GPU runs on its vendor's own driver, so
+they can be measured there; it is shared with other projects, and
+[measuring.md](measuring.md#reading-a-number-from-a-shared-machine) says how to read a number from
+it. A conclusion drawn from a dozen row of [measurements.md](../research/measurements.md) went
+through a translation layer that distorts exactly the transfer and dispatch overhead a placement
+hinges on, so measure it again before building on it.
 
 ## Memory hierarchy
 
@@ -141,15 +143,14 @@ Binaries land in `$CARGO_TARGET_DIR/<profile>/`, for example `target/profiling/w
 ## Profiling in the dev container
 
 - **GPU work** is measured by the counters a solve returns and wall clock around the dispatch
-  ([debugging.md](debugging.md)); CPU profilers only see the CPU side waiting on the driver. Timings
-  through the container's driver stack are not native ([environment.md](environment.md)).
+  ([debugging.md](debugging.md)); CPU profilers only see the CPU side waiting on the driver.
 - **callgrind** (`valgrind --tool=callgrind`) works without extra permissions and can also simulate
   the L1 and last-level caches (`--cache-sim=yes`), which answers "is this loop cache-friendly"
   questions deterministically. It is slow (tens of times slower than native), so run it on small
   inputs or on CPU-only benchmarks.
 - **perf** is installed but cannot open performance counters inside the container
   (`perf_event_paranoid` and the container's permissions). Enabling it requires changing the
-  container's capabilities or the WSL kernel setting, which widens the sandbox. That is a deliberate
+  container's capabilities or the host's kernel setting, which widens the sandbox. That is a deliberate
   decision, not a default.
 - **In Godot**, the node's own time per frame and its slowest frame's breakdown come from `stats()`
   ([debugging.md](debugging.md)).

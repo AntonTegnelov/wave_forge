@@ -42,10 +42,9 @@ What it costs:
 - Level-of-detail generation needs a mesh simplifier. meshoptimizer is what Godot's own importer
   uses and is MIT licensed; the Rust binding to use is **(unverified)**.
 - The public API grows and has to stay stable for two engines.
-- Godot's Forward+ features (SDFGI, decals, fog volumes, texture streaming, compute) cannot be tested
-  in the dev container, which only runs Godot's Compatibility renderer
-  ([environment.md](../guides/environment.md)). They stay
-  unverified until someone runs them on a desktop.
+- Godot's Forward+ features (SDFGI, decals, fog volumes, texture streaming, compute) are not covered
+  by CI, whose runners have no GPU. They are checked by hand on the development machine, which draws
+  Forward+ on its GPU ([environment.md](../guides/environment.md)).
 
 ## Products
 
@@ -179,12 +178,10 @@ the same choice: Bevy batches them into instanced draws.
 
 A backend over a Godot `RenderingDevice` would save the second device and its allocator, which is
 why the `ComputeBackend` seam exists. It needs the kernel's WGSL translated to SPIR-V (naga can, at
-run time or as a build-time matrix) and Godot's compute API driven from a worker thread. It cannot
-be measured in the dev container: Godot refuses to create any `RenderingDevice` without
-`VK_KHR_swapchain`, which Mesa's dozen does not expose, and lavapipe can check correctness but says
-nothing about speed ([environment.md](../guides/environment.md)). The comparison belongs on a
-desktop Godot, and nothing is built for it before that measurement says it is worth it
-([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
+run time or as a build-time matrix) and Godot's compute API driven from a worker thread. The
+development machine could compare the two, since Godot draws Forward+ on its GPU, but nothing is built
+for it while the solver's own device meets the stories' frame times
+([measurements.md](../research/measurements.md) D14, D27).
 
 **Product kernels are a separate question.** Products that should stay on the GPU can only be
 shared with Godot's renderer through its **main** `RenderingDevice`, on Forward+ and Mobile:
@@ -223,11 +220,13 @@ the device pays off only for products that stay on the GPU; the risk applies to 
 **The device policy is decided by measurement.** Both integrations keep their current shape until
 frame times have been measured while streaming: p50 and p99, own device against shared device, and
 with batches limited to what fits a frame budget, on native Vulkan and Direct3D 12 with NVIDIA and
-at least one other vendor. Results from the dev container's dozen driver do not count. From Pascal
-on, NVIDIA GPUs preempt compute at instruction level, so a solve on a separate device should
-interleave with rendering there; other vendors are **(unverified)**. The same measurement on a
-desktop Godot answers the open `RenderingDevice` question in the roadmap. If one policy wins on
-both engines, both adopt it, since diverging here is undesirable.
+at least one other vendor. Numbers taken through dozen do not count. On NVIDIA the shared device is
+no worse than an own one, and smaller batches change nothing
+([measurements.md](../research/measurements.md) D1, D12), so Bevy shares its device and Godot, whose
+device the solver cannot use, has its own. From Pascal on, NVIDIA GPUs preempt compute at
+instruction level, so a solve on a separate device should interleave with rendering there; other
+vendors are **(unverified)**, and wait for someone who has one
+([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
 
 Other Bevy changes the research points to:
 
@@ -433,7 +432,7 @@ bit between Windows and Linux, and a comparison against a threshold could then f
 and not another. The root workspace's `clippy.toml` bans the standard library's versions of these
 functions, so clippy refuses a stage, a test or a tool that calls one. `tests/golden_stages.rs` pins
 a pack that exercises them, Erode, Droplets and Horizon stages included, bit for bit; CI runs it on
-Linux and `tools/measure_desktop.ps1` on Windows. On Linux, switching to `libm` changed no bit of it.
+Linux and `tools/measure.ps1` on Windows. On Linux, switching to `libm` changed no bit of it.
 Quantising values before discrete decisions belongs to fields on the GPU
 ([#205](https://github.com/AntonTegnelov/wave_forge/issues/205)).
 

@@ -1,5 +1,5 @@
 ## Frame times while the maximal preset's continent plays from a directory its world run baked, for
-## M1 on a desktop (docs/guides/desktop-measurements.md). Bake the directory first with
+## M1 (docs/guides/measuring.md). Bake the directory first with
 ## `measure_world_run.gd`, then run with a display and the renderer to measure, never headless:
 ##     godot --path . --rendering-driver vulkan --script measure_playback.gd -- --directory <dir> --seconds 20 --out results.txt
 ## `continent.tscn`'s node plays `--directory` around a camera in a window of 1920 by 1080 with vsync
