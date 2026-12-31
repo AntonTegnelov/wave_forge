@@ -694,11 +694,42 @@ in the owner's `measurements/20261013-222311.zip` and `measurements/20261014-193
 | D27 | E55's walk of the small city preset at 4.2 m/s on Forward+, with the node's own time | Vulkan: p50 1.23, p99 1.85, slowest 8.40 ms, the node p50 0.18, p99 0.42 and at most 6.23 ms; Direct3D 12: p50 1.15, p99 1.57, slowest 9.96 ms, the node p50 0.18, p99 0.37 and at most 7.83 ms. P1's 2 ms at the 99th percentile holds for the node on both APIs ([#307]) | `measure_city_preset.gd` |
 | D28 | D11 again | bit for bit as recorded on Linux | `tests/golden_stages.rs` |
 
+The third run (2026-12-31, at `6b7e98fb`, every part on both APIs, one run) kept that protocol on
+Windows 11 Home 10.0.26300, NVIDIA driver 32.0.16.2124 (621.24) and Godot 4.8, with Firefox, Discord,
+Spotify, Steam and the Claude app open and the GPU 10 to 15 % busy before it started. The PC was used
+briefly around 15:50, during the volume runs. Its windowed runs drew 1920 by 1061 pixels again. Every
+part passed except `render_far.gd`, on both APIs (D36). The results are in the owner's
+`measurements/20261231-142156.zip`.
+
+| ID | What | Result | Source |
+|---|---|---|---|
+| D29 | D12 again | idle p50 2.11 to 2.16 ms, p99 2.53 to 3.05 ms. Streaming at 4.2 m/s, shared: p50 2.17, p99 3.01, slowest 6.64 ms; own: p50 2.12, p99 2.91, slowest 6.22 ms. At 30 m/s, shared: p50 2.21, p99 4.21, slowest 8.41 ms; own: p50 2.30, p99 4.31, slowest 7.40 ms. Shared with batches of 16: p50 2.19, p99 4.11, slowest 7.95 ms; of 4: p50 2.19, p99 4.02, slowest 7.47 ms. The devices and the batches differ as little as in D1 and D12 ([#39]) | as D1 |
+| D30 | D13 again | idle p50 3.31 to 4.16 ms, p99 12.83 to 24.91 ms, slowest 31.00 to 131.58 ms. Streaming at 4.2 m/s, shared: p50 3.52, p99 26.57, slowest 151.31 ms, and only 34 chunks streamed against 112 on Vulkan; own: p50 4.68, p99 7.50, slowest 27.93 ms, 112 chunks. At 30 m/s, shared: p50 2.91, p99 9.88, slowest 36.28 ms, 261 chunks against 748 on Vulkan; own: p50 4.05, p99 25.10, slowest 710.56 ms, 748 chunks; batches of 16: p50 2.81, p99 6.63, slowest 31.61 ms, 200 chunks; of 4: p50 2.79, p99 5.75, slowest 94.74 ms, 202 chunks. Idle is slow again ([#318]). From a run's first log line to the last timestamped one, printed as it begins to render, 391.7 to 396.7 s, as in D13's runs (392.0 to 396.9 s), against 0.2 to 0.4 s in D29's ([#566]) | as D2 |
+| D31 | About what D29 and D30 draw, by wgpu alone | Vulkan: p50 0.13, p99 0.41, slowest 2.57 ms; Direct3D 12: p50 0.13, p99 0.29, slowest 2.42 ms. Without Bevy the two APIs pace a frame alike ([#318]) | `wgpu_frame_times.rs` |
+| D32 | D14 again, evicting a chunk beyond the view | Vulkan: idle p50 2.97 to 2.99, p99 4.22 to 4.31 ms; at 4.2 m/s p50 2.73, p99 4.20, slowest 21.58 ms, the node p99 0.03 and at most 3.45 ms, a chunk drawn in 0.240 ms at the median and 0.540 at most; at 30 m/s p50 2.88, p99 13.00, slowest 47.01 ms, the node p99 2.08 and at most 6.61 ms, a chunk 0.303 and 0.595 ms. Direct3D 12: idle p50 2.85 to 2.87, p99 4.03 to 4.11 ms; at 4.2 m/s p50 2.65, p99 3.86, slowest 20.00 ms, the node at most 4.26 ms, a chunk 0.406 and 0.701 ms; at 30 m/s p50 2.73, p99 13.14, slowest 33.42 ms, the node p99 3.21 and at most 8.99 ms, a chunk 0.449 and 2.939 ms | `measure_city.gd` |
+| D33 | D16 again | Direct3D 12: 0.57 ms a frame with grass, 0.43 without, the viewport's GPU time 0.331 and 0.312 ms; Vulkan: 0.73 and 0.66 ms, the GPU 0.337 and 0.323 ms; 12 800 blades drawn | `render_ground.gd` |
+| D34 | D17 again | radius 2 with every blade, 16 896 primitives: -0.044 ms (Direct3D 12, -0.047 to -0.040) and -0.122 ms (Vulkan, -0.205 to -0.039); radius 3 thinning, 12 864 primitives: -0.055 and -0.116 ms; radius 4 thinning, 14 976 primitives: -0.045 and -0.085 ms. The grass still costs less than the rounds vary. The frame without it takes 2.28 to 2.46 ms, twice D17's 1.06 to 1.17 | `measure_grass.gd` |
+| D35 | D18 again | oblique: 2.769 ms a frame on the GPU (Direct3D 12) and 2.953 (Vulkan), 1 623 606 primitives over 1 024 far chunks; from the top: 2.135 and 2.186 ms, 1 085 710 primitives. The near ground's median luminance at its edge 0.384 and the far ground's 0.419, over 800 points each | `measure_far.gd` |
+| D36 | D19 again | the levels of detail as in D5. The far ground fails: one gap pixel in view 0 on both APIs, where D6 and D19 found none, with 9 676, 4 829 and 9 732 primitives in the three views ([#567]). The coarse height 65 747 chunks a second (Direct3D 12) and 67 382 (Vulkan), the far ground 67 829 and 66 502 | `render_lods.gd`, `render_far.gd` |
+| D37 | D20 again | 0.7 s to the standing and 0.8 s to the burned village's town on the first run; 0.7 s to both on the second | `examples/history/check.gd` |
+| D38 | D21 again | a volume chunk 3.52 to 3.61 ms on the stages' thread, 4.64 ms at most, a surface 0.253 to 0.268 ms on Godot's; during the walk the node's own time per frame p50 0.014 to 0.015 ms, p99 0.055 to 0.117 ms, at most 3.47 to 3.52 ms; the slowest frame 4.62 to 4.85 ms, a body 3.31 to 3.39 ms. P1's bars hold | `measure_volume.gd` |
+| D39 | D22 again | first preview 72.80 ms; `trees` median 0.82 ms; `roughness` and `land` median 72.54 and 76.10 ms, at most 78.17 ms, of which `eroded` over 64 chunks 38.2 to 40.5 ms. Under P6's 200 ms | `tests/interactive_edit.rs` |
+| D40 | D23 again, and D10's whole continent on every core | a town of each of the eight cultures in 41.7 s, 64 chunks of ground in 52.9 s. The whole run 496 s, 65 536 entries, 0.59 GB, its costliest stages in seconds summed over the threads `rock` 215.4, `uplift` 56.9, `terrain` 43.0, `eroded` 39.8, `ridges` 28.0, `biome` 21.3, `height` 19.3 | `wfc-devtools/tests/continent.rs`, ignored tests |
+| D41 | D24's bake again | 638.7 s, 65 536 chunks, at most 3 380 MB held. Still over M1's 10 minutes in this run, where the development machine takes 348 to 413 s (E90) ([#319]) | `measure_world_run.gd` |
+| D42 | D25's playback again, of D41's directory | Vulkan: walking p50 1.12, p99 1.75, slowest 7.78 ms; flying p50 1.19, p99 1.90, slowest 278.44 ms; at most 1 834 MB held. Direct3D 12: walking p50 0.82, p99 1.42, slowest 10.37 ms; flying p50 0.90, p99 1.56, slowest 388.15 ms; at most 1 570 MB. In the slowest flying frames the node's own time was 3.24 and 3.01 ms. No stage ran. Flying still misses M1's slowest frame of 16.7 ms on both APIs ([#442]) | `measure_playback.gd` |
+| D43 | D26 again | until the run started, the node's start and the history with it, 2.3 s, the history 2.1 of it; the whole world 595.4 s with 39 settlements, at most 3 334 MB held. Under M2's 10 minutes in this run | `examples/new_world/measure.gd` |
+| D44 | D27 again | Vulkan: p50 1.17, p99 1.65, slowest 9.58 ms, the node p50 0.19, p99 0.37 and at most 7.52 ms; Direct3D 12: p50 1.19, p99 1.58, slowest 12.05 ms, the node p50 0.20, p99 0.38 and at most 9.60 ms. P1's 2 ms at the 99th percentile holds for the node on both APIs | `measure_city_preset.gd` |
+| D45 | E76's flight over the hills preset, 60 m up at 30 m/s, its far ground out to 2 km | Vulkan: p50 2.98, p99 5.19, slowest 7.76 ms, the node p99 3.76 and at most 5.41 ms; Direct3D 12: p50 2.73, p99 5.74, slowest 11.28 ms, the node p99 4.09 and at most 8.52 ms; 159 near and 30 far height chunks a second on both | `measure_view.gd` |
+| D46 | E79's preview on Forward+, each parameter changed five times | alone: a changed `land` or `roughness` shown in 191 ms at the median and 192 at most, `trees` in 8.2 to 8.4, under P6's 200 ms. With the far ground: 637 ms at the median and 642 at most on Vulkan, 646 and 650 on Direct3D 12. The same on both APIs otherwise ([#562]) | `measure_preview.gd` |
+| D47 | E74's time into a new world, with no kernels cached and with them; one run of the pair | playable in 1.18 s both times, the town in 0.88 and 0.89 s. Under P3's 5 s | `measure_first_play.gd` |
+| D48 | E99's exports with and without the shader baker, three runs of each, alternating, on Vulkan, which is what the exports drew with here | the first frame 27.0 to 28.7 ms baked, 24.5 and 26.1 unbaked, the slowest 74.4 to 83.0 and 73.1 to 82.4, besides the very first run, unbaked, at 129.9 and 1 569.9. The first 120 frames take 0.53 s and the ground 0.83 to 0.84 s either way. The baker saves nothing these runs can tell, as in E99 ([#277]) | `first_frames.gd` |
+| D49 | D28 again | bit for bit as recorded on Linux | `tests/golden_stages.rs` |
+
 ## Open questions
 
 Measurements the current code still waits for.
 
-- **What the numbers are on another vendor's GPU.** Both machines measured, the desktop (D1 to D28)
+- **What the numbers are on another vendor's GPU.** Both machines measured, the desktop (D1 to D49)
   and the development machine (E90 to E102), have NVIDIA's
   ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
 - **Whether Godot should generate on its own `RenderingDevice`** instead of a device of its own. The
@@ -819,3 +850,5 @@ Measurements the current code still waits for.
 [#277]: https://github.com/AntonTegnelov/wave_forge/issues/277
 [#562]: https://github.com/AntonTegnelov/wave_forge/issues/562
 [#563]: https://github.com/AntonTegnelov/wave_forge/issues/563
+[#566]: https://github.com/AntonTegnelov/wave_forge/issues/566
+[#567]: https://github.com/AntonTegnelov/wave_forge/issues/567
