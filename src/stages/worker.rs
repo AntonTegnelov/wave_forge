@@ -26,7 +26,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// Products generated between two looks for new requests: small, so a request waits little.
+/// Products a thread of the runtime generates between two looks for new requests: small, so a
+/// request waits little.
 const STEP: usize = 8;
 
 /// How long the thread waits for a town before looking for new orders again.
@@ -747,7 +748,7 @@ where
             // Take every order already waiting before generating for this one.
             continue;
         }
-        match runtime.step(STEP) {
+        match runtime.step(STEP * runtime.threads.get()) {
             // Not idle with nothing generated: what is left waits for towns. Wait for one briefly,
             // so a new order is still taken soon.
             Ok(generated) if generated.is_empty() => {

@@ -60,6 +60,8 @@ func _initialize() -> void:
 	stages.view_radius = 1
 	stages.collider_radius = -1
 	stages.navigation_radius = -1
+	# The editor's own default, which this run outside it has to ask for.
+	stages.generation_threads = OS.get_processor_count()
 	if not far:
 		# The targets with a radius of their own are the far ground's.
 		var near := PackedStringArray()
