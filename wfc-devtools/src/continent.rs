@@ -10,7 +10,7 @@ use std::sync::Arc;
 use wave_forge::loader::parse_rule_file;
 use wave_forge::stages::{Facts, GivenRow, Pack, Runtime, Value};
 use wave_forge::towns::{WfcTowns, gpu_solver};
-use wave_forge::{BlockSolver, ChunkShape, WgpuBackend};
+use wave_forge::{BlockSolver, ChunkShape, SolverConfig, WgpuBackend};
 
 /// Columns a chunk of the continent has along each axis: a town's region, a chunk with a halo of
 /// one, has to fit a GPU's workgroup memory with a culture's 135 tiles.
@@ -241,7 +241,9 @@ pub fn towns() -> Result<WfcTowns<BlockSolver<WgpuBackend>>, wave_forge::Error> 
         ))
         .expect("the culture's module set");
         let file = parse_rule_file(&text).expect("a valid module set");
-        towns = towns.with_rules(culture, file, gpu_solver)?;
+        towns = towns.with_rules(culture, file, |rules| {
+            gpu_solver(rules, SolverConfig::default())
+        })?;
     }
     Ok(towns)
 }

@@ -155,7 +155,7 @@ search, since each violation costs the collapses that are undone. Run times vari
 order of magnitude for the same 8x8x5 city, because a run either walks into few conflicts or into
 many. It was by far the heaviest workload we ran.
 
-**What the chunk kernel would need.** The kernel solves a whole region inside one dispatch, so there
+**What the chunk kernel would need.** The kernel solves a whole region inside one submission, so there
 is no "between propagation steps" for a host pass to run in. Two shapes fit the design:
 
 - A **host pass between dispatches**: solve a chunk, run the constraint over the result, and re-solve

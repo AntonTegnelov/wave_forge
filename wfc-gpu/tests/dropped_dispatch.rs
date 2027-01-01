@@ -19,7 +19,8 @@ use wfc_rules::AdjacencyRules;
 
 /// What a region's statistics record looks like after a solve that succeeded in one step: the
 /// words a stale buffer could plausibly hold.
-const SOLVED_RECORD: [u32; STATS_WORDS as usize] = [0, 1, 1, 0, u32::MAX, 1, 0, 0, 1];
+const SOLVED_RECORD: [u32; STATS_WORDS as usize] =
+    [0, 1, 1, 0, u32::MAX, 1, 0, 0, 1, u32::MAX, 2, 1, 0, 0, 1];
 
 /// Words of a stale buffer laid out as the stats buffer is: the portfolio's word, then one solved
 /// record per region.
@@ -73,6 +74,7 @@ impl ComputeBackend for NothingRuns {
         _pipeline: &(),
         _binding: &(),
         _workgroups: u32,
+        _times: u32,
         readbacks: &[(&Buffer, &Buffer)],
     ) -> Result<(), BackendError> {
         for (from, to) in readbacks {

@@ -21,7 +21,7 @@ use std::sync::Arc;
 use wave_forge::loader::parse_rule_file;
 use wave_forge::stages::{Pack, Runtime};
 use wave_forge::towns::{WfcTowns, gpu_solver};
-use wave_forge::{ChunkCoord, ChunkShape, FocusPoint};
+use wave_forge::{ChunkCoord, ChunkShape, FocusPoint, SolverConfig};
 
 const PACK: &str = r#"(
     version: 1,
@@ -59,7 +59,7 @@ fn generate() -> (Hashes, usize) {
         .with_rules(
             "city",
             parse_rule_file(&text).expect("a module set"),
-            gpu_solver,
+            |rules| gpu_solver(rules, SolverConfig::default()),
         )
         .expect("a compute device");
     let mut runtime = Runtime::new(

@@ -843,7 +843,8 @@ impl WaveForgeWorld {
             let builder = Builder::new(ruleset, prior)
                 .seed(seed)
                 .extent(extent)
-                .halo(halo);
+                .halo(halo)
+                .solver_config(wave_forge::SolverConfig::beside_rendering());
             let mut world = match &cache {
                 Some(dir) => builder.build_cached(dir)?,
                 None => builder.build()?,

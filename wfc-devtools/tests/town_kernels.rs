@@ -8,18 +8,20 @@
 //! much of it was compiling, which docs/research/measurements.md records.
 
 use std::time::Instant;
-use wave_forge::ChunkShape;
 use wave_forge::loader::RuleFile;
 use wave_forge::towns::{
     Selector, TownRequest, TownSolver, WfcTowns, gpu_solver, gpu_solver_cached,
 };
+use wave_forge::{ChunkShape, SolverConfig};
 use wfc_devtools::city;
 
 #[test]
 fn only_the_first_town_compiles_kernels() {
     let city = RuleFile::Modules(city::city().modules);
     let mut towns = WfcTowns::new(ChunkShape::cube(8))
-        .with_rules("city", city, gpu_solver)
+        .with_rules("city", city, |rules| {
+            gpu_solver(rules, SolverConfig::default())
+        })
         .expect("the city compiles");
     let bottom = Selector::Tagged("street_level".to_owned());
     let top = Selector::Named("air".to_owned());
@@ -67,7 +69,9 @@ fn a_start_writes_a_pipeline_cache_file_for_each_kernel() {
     let first_town = |label: &str| {
         let city = RuleFile::Modules(city::city().modules);
         let mut towns = WfcTowns::new(ChunkShape::cube(8))
-            .with_rules("city", city, |rules| gpu_solver_cached(rules, &dir))
+            .with_rules("city", city, |rules| {
+                gpu_solver_cached(rules, SolverConfig::default(), &dir)
+            })
             .expect("the city compiles");
         let started = Instant::now();
         towns

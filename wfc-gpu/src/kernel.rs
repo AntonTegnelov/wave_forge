@@ -13,7 +13,7 @@ use wfc_core::{RegionShape, Ruleset};
 
 /// Words of statistics the kernel writes per region: status, sweeps, collapses, restarts,
 /// contradiction cell, steps, backtracks, tries.
-pub const STATS_WORDS: u32 = 9;
+pub const STATS_WORDS: u32 = 15;
 /// The kernel's entry point.
 pub const ENTRY: &str = "solve_region";
 /// Bytes of workgroup memory the control block and the shared flags take.
@@ -52,6 +52,11 @@ pub struct SolverConfig {
     /// when this is false, reads the table from the storage buffer it is bound to instead, which
     /// leaves room for rule sets of more tiles. The result is the same either way.
     pub shared_rules: bool,
+    /// Dispatches a batch is split into, at least one. A region not done by the last runs to its end
+    /// there. The result is the same however a batch is split.
+    pub slices: u32,
+    /// Steps, sweeps included, a region takes in a dispatch before it pauses for the next one.
+    pub slice_steps: u32,
 }
 
 impl Default for SolverConfig {
@@ -64,6 +69,24 @@ impl Default for SolverConfig {
             ring: 32,
             max_batch: 256,
             shared_rules: true,
+            slices: 1,
+            slice_steps: 0,
+        }
+    }
+}
+
+impl SolverConfig {
+    /// The default, with its batches split so that an engine drawing with the same GPU on a device
+    /// of its own gets its turn: a GPU does not draw in the middle of a dispatch, and a batch solved
+    /// in one holds a frame up for tens of milliseconds. A batch takes a third to three quarters
+    /// longer (docs/research/measurements.md, E104). On a device the engine shares there is nothing
+    /// to win, since its queue runs a whole batch before the frame behind it.
+    #[must_use]
+    pub fn beside_rendering() -> Self {
+        Self {
+            slices: 64,
+            slice_steps: 32,
+            ..Self::default()
         }
     }
 }
@@ -85,8 +108,10 @@ pub struct Params {
     pub undo: u32,
     /// 1 when the batch is one problem tried with different seeds; see `RegionBatch::portfolio`.
     pub portfolio: u32,
-    /// Unused words that give the struct the 32 bytes of the shader's `Params`.
-    pub padding: [u32; 2],
+    /// Dispatches the batch is given, as [`SolverConfig::slices`].
+    pub slices: u32,
+    /// Steps a region takes in a dispatch before it pauses, as [`SolverConfig::slice_steps`].
+    pub slice_steps: u32,
 }
 
 impl Params {
@@ -100,7 +125,8 @@ impl Params {
             radius: config.radius,
             undo: 1,
             portfolio: 0,
-            padding: [0; 2],
+            slices: config.slices,
+            slice_steps: config.slice_steps,
         }
     }
 

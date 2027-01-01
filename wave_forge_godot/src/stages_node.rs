@@ -1867,13 +1867,16 @@ impl WaveForgeStages {
             if !solves {
                 return Ok(runtime);
             }
+            let solver = wave_forge::SolverConfig::beside_rendering();
             let mut towns = WfcTowns::new(shape);
             for (name, file) in &rules {
                 towns = match &cache {
                     Some(dir) => towns.with_rules(name, file.clone(), |rules| {
-                        wave_forge::towns::gpu_solver_cached(rules, dir)
+                        wave_forge::towns::gpu_solver_cached(rules, solver, dir)
                     }),
-                    None => towns.with_rules(name, file.clone(), wave_forge::towns::gpu_solver),
+                    None => towns.with_rules(name, file.clone(), |rules| {
+                        wave_forge::towns::gpu_solver(rules, solver)
+                    }),
                 }
                 .map_err(|error| error.to_string())?;
             }

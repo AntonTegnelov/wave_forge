@@ -167,21 +167,19 @@ pub trait TownSolver: Send {
     fn tile_values(&self, rules: &str) -> Result<Vec<Option<u32>>, TownError>;
 }
 
-/// A solver on a GPU device of its own for `ruleset`, as [`crate::Builder::build`] makes one: what
-/// [`WfcTowns::with_rules`] takes when towns are solved on a GPU.
+/// A solver on a GPU device of its own for `ruleset`, run as `config` says, as
+/// [`crate::Builder::build`] makes one: what the function [`WfcTowns::with_rules`] takes returns
+/// when towns are solved on a GPU.
 ///
 /// # Errors
 /// If no device is available or the rule set does not fit one.
 #[cfg(feature = "wgpu")]
 pub fn gpu_solver(
     ruleset: Arc<Ruleset>,
+    config: crate::SolverConfig,
 ) -> Result<crate::BlockSolver<crate::WgpuBackend>, crate::Error> {
     let backend = crate::WgpuBackend::from_env().map_err(wfc_gpu::error::GpuError::from)?;
-    Ok(crate::BlockSolver::new(
-        backend,
-        ruleset,
-        crate::SolverConfig::default(),
-    )?)
+    Ok(crate::BlockSolver::new(backend, ruleset, config)?)
 }
 
 /// A solver on a GPU device of its own for `ruleset`, as [`gpu_solver`] makes one, that keeps its
@@ -194,16 +192,13 @@ pub fn gpu_solver(
 #[cfg(feature = "wgpu")]
 pub fn gpu_solver_cached(
     ruleset: Arc<Ruleset>,
+    config: crate::SolverConfig,
     dir: &std::path::Path,
 ) -> Result<crate::BlockSolver<crate::WgpuBackend>, crate::Error> {
     let backend = crate::WgpuBackend::from_env()
         .and_then(|backend| backend.cache_pipelines_in(dir))
         .map_err(wfc_gpu::error::GpuError::from)?;
-    Ok(crate::BlockSolver::new(
-        backend,
-        ruleset,
-        crate::SolverConfig::default(),
-    )?)
+    Ok(crate::BlockSolver::new(backend, ruleset, config)?)
 }
 
 struct RuleSet<S> {

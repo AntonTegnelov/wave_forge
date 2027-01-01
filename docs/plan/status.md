@@ -18,7 +18,7 @@ Godot checks in a real Godot and the Bevy tests, on every pull request; every pu
 also builds the Godot extension for Windows and macOS and runs the solver's tests there
 ([environment.md](../guides/environment.md)).
 
-**Solver.** One workgroup solves one region per dispatch with the region resident in workgroup
+**Solver.** One workgroup solves one region with the region resident in workgroup
 memory: gather propagation, every local minimum collapsed per round, checkpoint undo and restarts,
 all on the device ([solver.md](../architecture/solver.md)). Up to 256 tiles, integer weights, rule
 sets wider than one mask word (the city's 81 tiles need three). The CPU reference solver is the

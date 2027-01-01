@@ -529,6 +529,7 @@ impl ComputeBackend for WgpuBackend {
         pipeline: &Self::Pipeline,
         binding: &Self::Binding,
         workgroups: u32,
+        times: u32,
         readbacks: &[(&Self::Buffer, &Self::Buffer)],
     ) -> Result<Self::Submission, BackendError> {
         if workgroups > self.limits.workgroups {
@@ -544,7 +545,9 @@ impl ComputeBackend for WgpuBackend {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, binding, &[]);
-            pass.dispatch_workgroups(workgroups, 1, 1);
+            for _ in 0..times {
+                pass.dispatch_workgroups(workgroups, 1, 1);
+            }
         }
         for (from, to) in readbacks {
             encoder.copy_buffer_to_buffer(from, 0, to, 0, to.size());

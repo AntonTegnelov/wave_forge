@@ -1,4 +1,4 @@
-//! The block solver: one workgroup per region, one dispatch per batch.
+//! The block solver: one workgroup per region, one submission per batch.
 
 use crate::backend::{BackendError, BufferUsage, ComputeBackend};
 use crate::error::GpuError;
@@ -12,6 +12,9 @@ use wfc_core::{
 
 /// Where a region's statistics record keeps its step count.
 const STEPS: usize = 5;
+/// Where it keeps how far the region has come, and what that holds once the region is done.
+const PROGRESS: usize = 9;
+const FINISHED: u32 = u32::MAX;
 
 /// Words of a `u32` buffer, as bytes.
 const fn bytes(words: u32) -> u64 {
@@ -244,8 +247,8 @@ impl<B: ComputeBackend> BlockSolver<B> {
             backend.write(&kernel.seeds, 0, &batch.seeds);
             backend.write(&kernel.params, 0, bytemuck::cast_slice(&[params]));
             // A kernel's buffers outlive its batches, so a record left over from the last one would
-            // pass for this one's if the device dropped the work. Every region writes a record with
-            // at least one step, so a cleared record that stays cleared is a region never reported.
+            // pass for this one's if the device dropped the work. A region marks its record once it
+            // is finished, so one not marked is a region never reported.
             // Word 0 is a portfolio's lowest solved region, none yet.
             let mut cleared = vec![0; 1 + (STATS_WORDS * regions) as usize];
             cleared[0] = u32::MAX;
@@ -255,6 +258,7 @@ impl<B: ComputeBackend> BlockSolver<B> {
                     &kernel.pipeline,
                     &kernel.binding,
                     regions,
+                    params.slices.max(1),
                     &[
                         (&kernel.out, &kernel.out_readback),
                         (&kernel.stats, &kernel.stats_readback),
@@ -465,7 +469,7 @@ impl<B: ComputeBackend> BlockSolver<B> {
         let mut per_region = Vec::with_capacity(running.regions as usize);
         for region in 0..running.regions {
             let record = &stats[1 + (region * STATS_WORDS) as usize..][..STATS_WORDS as usize];
-            if record[STEPS] == 0 {
+            if record[PROGRESS] != FINISHED {
                 return Err(SolverError::NoReport { region });
             }
             statuses.push(match record[0] {

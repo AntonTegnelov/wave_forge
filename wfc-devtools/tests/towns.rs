@@ -23,7 +23,9 @@ const PACK: &str = r#"(
 fn runtime() -> Runtime {
     let city = wave_forge::loader::RuleFile::Modules(city::city().modules);
     let towns = WfcTowns::new(CHUNK)
-        .with_rules("city", city, wave_forge::towns::gpu_solver)
+        .with_rules("city", city, |rules| {
+            wave_forge::towns::gpu_solver(rules, wave_forge::SolverConfig::default())
+        })
         .expect("the city compiles");
     Runtime::new(
         Arc::new(Pack::parse(PACK).expect("a valid pack")),
