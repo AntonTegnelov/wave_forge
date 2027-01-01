@@ -218,7 +218,10 @@ library's. Which adapters the dev container and CI use is in
   to E34, E41). A driver is meant to refuse a cache an older version of it wrote; dozen did not
   when the host's Direct3D 12 driver was updated under it, and failed on the stale pipelines as out
   of memory, losing the device. Such a failure is reported as `BackendError::StaleCache` and deletes
-  the file, so the next start compiles afresh, rather than crashing the process on every start. A town compiles every kernel its world runs this way just before it is solved, on
+  the file, so the next start compiles afresh, rather than crashing the process on every start. On
+  Direct3D 12 the kernel is compiled by DXC, linked into Windows builds: FXC, the compiler Windows
+  ships and wgpu falls back to, takes 83 to 133 s over one shape where DXC takes under a second
+  (E103). A town compiles every kernel its world runs this way just before it is solved, on
   the stage runtime's town thread, so nothing else waits for it (E42). Compiling a pack's town
   kernels any earlier was measured and not taken (below).
 

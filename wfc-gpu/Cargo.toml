@@ -14,9 +14,14 @@ wfc-core = { version = "0.1.0", path = "../wfc-core" }
 pollster = { version = "1.0.1", optional = true }
 # The wgpu backend. A Godot extension builds without it and supplies its own ComputeBackend over
 # the engine's RenderingDevice, so both are optional with the feature.
+#
+# `static-dxc` links Microsoft's current shader compiler into Windows builds and is nothing on other
+# targets. Without it Direct3D 12 compiles with the system's old one, FXC, which takes minutes over
+# a kernel (docs/architecture/solver.md).
 wgpu = { version = "30.0.1", features = [
     "dx12",
     "metal",
+    "static-dxc",
     "vulkan",
     "wgsl",
 ], optional = true }

@@ -641,6 +641,18 @@ dozen, `#[ignore]`d tests run with `-- --ignored`.
 | E22 | A headless app with the real `DefaultPlugins` | generates a 2×2-chunk city on the device Bevy created over 22 frames, nothing failing | `real_render_plugin.rs` |
 | E23 | A 4×4-chunk city through the plugin against the library on a device of its own | the same tiles, cell for cell: 16 chunks, 4 batches, 2 repairs, 0 rule violations | `shared_device.rs` |
 
+### A kernel's compile on Direct3D 12 ([#566], 2027-01-01)
+
+Protocol: one release build of the library on a GitHub `windows-2025` runner, which has no GPU, so
+on Microsoft's software adapter (WARP); one chunk of the city solved twice per region shape, with
+each shader compiler wgpu offers (`WGPU_DX12_COMPILER`), one run. Starting the first solve is the
+shader compiler's time; waiting for it is mostly WARP turning the result into CPU code, which a GPU
+driver does not do.
+
+| ID | Measurement | Result | Protocol |
+|---|---|---|---|
+| E103 | The city's kernel for 8×8×8 chunks without a halo and with one cell of it, with DXC and with FXC, the compiler wgpu falls back to on Windows | starting the first solve: DXC 0.59 and 0.95 s, FXC 83.3 and 133.3 s. Waiting for it: 132 and 236 s, and 360 and 645 s. The second solve: 73 and 113 ms, and 40 and 72 ms. So the minutes before D30's first frame are FXC's | a throwaway test at `0945370` |
+
 ## The desktop
 
 The owner's runs of `tools/measure.ps1` ([measuring.md](../guides/measuring.md)),
