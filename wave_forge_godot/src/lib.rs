@@ -55,7 +55,7 @@ use godot::classes::{
 };
 use godot::prelude::*;
 use radius::chunk_distance;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use timings::Timings;
 use wave_forge::loader::RuleFile;
 use wave_forge::{
@@ -64,6 +64,7 @@ use wave_forge::{
 };
 
 mod audio;
+mod concave;
 mod decals;
 mod ending;
 mod first_look;
@@ -82,6 +83,7 @@ mod shaders;
 mod stage_navigation;
 mod stages_node;
 mod timings;
+mod turns;
 mod warnings;
 
 /// How many recent frames and navigation bakes `stats` summarises: a minute at 60 frames per
@@ -283,6 +285,8 @@ pub struct WaveForgeWorld {
     bodies_due: std::collections::BTreeSet<ChunkCoord>,
     /// Chunks within `collider_radius` still waiting for a body after the last frame.
     bodies_pending: usize,
+    /// Signals not yet emitted, in the order their events arrived.
+    pending: VecDeque<ChunkEvent>,
     /// The areas and players of the chunks within `audio_radius`.
     audio: audio::RegionAudio,
     /// Chunks whose tiles changed since their sound was built, to build again.
@@ -322,7 +326,7 @@ pub struct WaveForgeWorld {
 #[derive(Clone, Copy, Default)]
 struct FrameCost {
     ms: f64,
-    /// Events drained from the worker, and the milliseconds spent emitting them as signals,
+    /// Events emitted as signals, and the milliseconds spent taking the worker's and emitting them,
     /// which includes the handlers a game connected to them.
     events: usize,
     signals_ms: f64,
@@ -335,6 +339,12 @@ struct FrameCost {
 /// The most chunks one frame gives a collider body, in either node. A body costs Godot's thread
 /// about 0.3 ms for a chunk of 512 boxes on the dev container, so three stay near a millisecond.
 pub(crate) const BODIES_PER_FRAME: usize = 3;
+
+/// How long one frame may spend emitting the signals of arrived work, in milliseconds, after its
+/// first, in either node: the handlers a game connected run inside it, and on a shared CPU one that
+/// reads what arrived can take ten microseconds, which 256 of make two milliseconds
+/// (measurements.md, E68).
+pub(crate) const SIGNALS_BUDGET_MS: f64 = 0.5;
 
 fn elapsed_ms(since: std::time::Instant) -> f64 {
     since.elapsed().as_secs_f64() * 1000.0
@@ -384,6 +394,7 @@ impl INode for WaveForgeWorld {
             bodies: HashMap::new(),
             bodies_due: std::collections::BTreeSet::new(),
             bodies_pending: 0,
+            pending: VecDeque::new(),
             audio_radius: -1,
             sounds: Dictionary::new(),
             interior_reverb_bus: StringName::default(),
@@ -486,15 +497,22 @@ impl INode for WaveForgeWorld {
                 .emit(&GString::from(&reason));
             return;
         }
-        let mut frame = FrameCost {
-            events: events.len(),
-            ..FrameCost::default()
-        };
-        let mut updated = Vec::new();
-        for event in events {
+        let mut frame = FrameCost::default();
+        let updated: Vec<ChunkCoord> = events
+            .iter()
+            .filter_map(|event| match event {
+                ChunkEvent::Updated(chunk) => Some(*chunk),
+                ChunkEvent::Evicted(_) | ChunkEvent::Failed { .. } => None,
+            })
+            .collect();
+        self.pending.extend(events);
+        while frame.events == 0 || elapsed_ms(processing) < SIGNALS_BUDGET_MS {
+            let Some(event) = self.pending.pop_front() else {
+                break;
+            };
+            frame.events += 1;
             match event {
                 ChunkEvent::Updated(chunk) => {
-                    updated.push(chunk);
                     self.signals().chunk_updated().emit(to_vector(chunk));
                 }
                 ChunkEvent::Evicted(chunk) => {
@@ -817,6 +835,7 @@ impl WaveForgeWorld {
         let cache = (!self.kernel_cache.is_empty())
             .then(|| std::path::PathBuf::from(crate::paths::directory_path(&self.kernel_cache)));
         self.followed = None;
+        self.pending.clear();
         self.worker_rules = Some(file.clone());
         // Everything here happens on the generating thread, including building the device and
         // compiling the kernels, so Godot's own thread never waits for either.
@@ -1299,10 +1318,11 @@ impl WaveForgeWorld {
     /// `failed`, `solver_ms`, `repair_batches`, `repair_ms`, `replayed` and `restored`; how many navigation bakes have
     /// finished (`navigation_baked`) and the polygons of the meshes in place
     /// (`navigation_polygons`); and the chunks within `collider_radius` still waiting for a body
-    /// (`pending_colliders`), since at most three are given one per frame.
+    /// (`pending_colliders`), since at most three are given one per frame; and the arrived chunks
+    /// whose signals wait for a later frame (`pending_signals`).
     ///
     /// What the node's slowest frame since the start spent Godot's thread on: `slowest_frame_ms`
-    /// in all, `slowest_frame_events` drained and `slowest_frame_signals_ms` emitting them (the
+    /// in all, `slowest_frame_events` signalled and `slowest_frame_signals_ms` emitting them (the
     /// handlers connected to them included), `slowest_frame_colliders` chunks given bodies in
     /// `slowest_frame_colliders_ms`, and `slowest_frame_navigation_ms`.
     ///
@@ -1321,6 +1341,7 @@ impl WaveForgeWorld {
         let mut out: Dictionary<GString, Variant> = Dictionary::new();
         out.set("batches", stats.batches);
         out.set("pending_colliders", self.bodies_pending as i64);
+        out.set("pending_signals", self.pending.len() as i64);
         out.set("solved", stats.solved);
         out.set("repaired", stats.repaired);
         out.set("rewritten_by_repair", stats.rewritten_by_repair);

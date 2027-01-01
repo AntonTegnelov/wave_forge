@@ -139,9 +139,11 @@ for Godot 4.8 (`compatibility_minimum`) ([#271](https://github.com/AntonTegnelov
   `repair_batches`, `repair_ms`, `replayed`, repairs run again to rewrite a chunk generated again,
   and `restored`, chunks a frozen world brought back from its directory
   ([world.md](../architecture/world.md#regenerating-exactly)).
-- **Waiting:** `pending_colliders`, the chunks within `collider_radius` still waiting for a body.
+- **Waiting:** `pending_colliders`, the chunks within `collider_radius` still waiting for a body, and
+  `pending_signals`, the arrived chunks whose signal a later frame emits: a frame emits for half a
+  millisecond, connected handlers included, and at least one.
 - **Navigation:** `navigation_baked`, `navigation_polygons`.
-- **The slowest frame since the start:** `slowest_frame_ms` in all, `slowest_frame_events` drained
+- **The slowest frame since the start:** `slowest_frame_ms` in all, `slowest_frame_events` signalled
   and `slowest_frame_signals_ms` emitting them (connected handlers included),
   `slowest_frame_colliders` chunks given bodies in `slowest_frame_colliders_ms`, and
   `slowest_frame_navigation_ms`.
@@ -460,15 +462,19 @@ with no coloured module has none. `proxy_chunks()` lists the chunks given their 
   copying every node the designer added under a chunk of `old`, so a linked bake is regenerated
   with the designer's edits kept.
 - `stage_names()`, and `stats()`: `process_ms_median`, `_p99` and `_max`, and what the slowest frame
-  since the start spent its time on (`slowest_frame_ms`, `slowest_frame_events` signals emitted in
-  `slowest_frame_signals_ms`, `slowest_frame_grounds` built in `slowest_frame_grounds_ms`,
-  `slowest_frame_bodies` built in `slowest_frame_bodies_ms`, `slowest_frame_navigation_ms` keeping
-  navigation regions), `navigation_baked`, the navigation bakes gone into their regions, and
+  since the start spent its time on, each part as `last_frame_cost()` names it after
+  `slowest_frame_`, `navigation_baked`, the navigation bakes gone into their regions, and
   `stages`, each stage's cost on
   the stages' thread by name (`products`, `ms`, `slowest_ms`); `last_frame_ms`, the node's own time
-  in its last frame, which `last_frame_ms()` gives alone; and `volume_surfaces` and `volume_surfaces_ms`, the surfaces drawn so far and
+  in its last frame, which `last_frame_ms()` gives alone and `last_frame_cost()` by part; and `volume_surfaces` and `volume_surfaces_ms`, the surfaces drawn so far and
   the milliseconds drawing them took on Godot's thread, fluid included; `pending_volumes` counts
   those due, those being meshed and those meshed and waiting to be drawn.
+- `last_frame_cost()`, what the node's last frame spent Godot's thread on: `ms` in all; `events`
+  signalled in `signals_ms`, connected handlers included; `grounds` and volume surfaces built in
+  `grounds_ms`; `far_grounds_ms`; `bodies` finished and `bodies_ms`, which a body still growing
+  spends too; `navigation_ms`; `dressing_ms` for occluders, grass, sound and
+  decals; chunks `placed` in `placements_ms`; and `rest_ms`, mostly taking what the stages' thread
+  finished.
 
 ### Signals
 
@@ -483,7 +489,11 @@ product can have been dropped again, and its `stage_dropped` follows. Ground is 
 ([measurements.md](../research/measurements.md) E55), volume surfaces for `volume_budget_ms`, far ground for 1 ms of building coarse chunks and 1 ms of drawing their groups,
 again when ground comes or goes on or beside one, and bodies for at most 3 and 1 ms, since a
 volume's collider takes milliseconds ([measurements.md](../research/measurements.md) E53), nearest
-the player first, each at least one a frame. `stats()` reports what waits as `pending_signals`,
+the player first, each at least one in the frames that do it. A cave's surface joins its body a piece of at most 512
+triangles at a time, and the chunk counts as having its body, in `collider_chunks()` and
+`pending_colliders`, once the last piece is in; a body built again stays as it was until then. Once a
+frame has spent 2 ms, far ground, bodies, grass and placements take turns, one a frame, so a player
+entering a chunk does not pay for all of them at once. `stats()` reports what waits as `pending_signals`,
 `pending_grounds`, `pending_volumes`,
 `pending_far_grounds`, `pending_colliders` and
 `pending_placements`, and

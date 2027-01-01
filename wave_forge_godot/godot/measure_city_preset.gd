@@ -29,6 +29,8 @@ var started_usec := 0
 var last_usec := 0
 var frames := PackedFloat64Array()
 var node_frames := PackedFloat64Array()
+## What the node's slowest frame of the walk spent its time on (`last_frame_cost`).
+var node_slowest := {"ms": 0.0}
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -128,6 +130,8 @@ func _process(_delta: float) -> bool:
 	frames.append((now - last_usec) / 1000.0)
 	last_usec = now
 	node_frames.append(stages.last_frame_ms())
+	if node_frames[-1] > node_slowest["ms"]:
+		node_slowest = stages.last_frame_cost()
 	position += heading * SPEED * frames[frames.size() - 1] / 1000.0
 	var height: float = stages.ground_height(position)
 	if not is_nan(height):
@@ -147,11 +151,12 @@ func _at(values: PackedFloat64Array, fraction: float) -> float:
 
 func _report() -> void:
 	var size := root.get_visible_rect().size
-	var line := "measure_city_preset adapter=\"%s\" driver=%s method=%s size=%dx%d reduced=%s speed=%s frames=%d p50_ms=%.2f p99_ms=%.2f max_ms=%.2f node_p50_ms=%.2f node_p99_ms=%.2f node_max_ms=%.2f" % [
+	var line := "measure_city_preset adapter=\"%s\" driver=%s method=%s size=%dx%d reduced=%s speed=%s frames=%d p50_ms=%.2f p99_ms=%.2f max_ms=%.2f node_p50_ms=%.2f node_p99_ms=%.2f node_max_ms=%.2f node_slowest=%s" % [
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(),
 		RenderingServer.get_current_rendering_method(), size.x, size.y, reduced, SPEED, frames.size(),
 		_at(frames, 0.5), _at(frames, 0.99), _at(frames, 1.0),
-		_at(node_frames, 0.5), _at(node_frames, 0.99), _at(node_frames, 1.0)]
+		_at(node_frames, 0.5), _at(node_frames, 0.99), _at(node_frames, 1.0),
+		JSON.stringify(node_slowest).replace(" ", "")]
 	print(line)
 	if out != "":
 		var file := FileAccess.open(out, FileAccess.READ_WRITE) if FileAccess.file_exists(out) else FileAccess.open(out, FileAccess.WRITE)

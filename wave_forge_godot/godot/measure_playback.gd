@@ -36,6 +36,8 @@ var last_usec := 0
 var frames := PackedFloat64Array()
 ## The node's own time in each frame of `frames`.
 var node_frames := PackedFloat64Array()
+## What the node's slowest frame of the phase spent its time on (`last_frame_cost`).
+var node_slowest := {"ms": 0.0}
 ## The ground's height under the camera when last known: the played world draws the ground a
 ## moment after the camera reaches it, and before the first view none is known.
 var ground := 0.0
@@ -130,6 +132,8 @@ func _process(_delta: float) -> bool:
 		return false
 	frames.append(frame_ms)
 	node_frames.append(stages.last_frame_ms())
+	if node_frames[-1] > node_slowest["ms"]:
+		node_slowest = stages.last_frame_cost()
 	position.x += PHASES[phase] * frame_ms / 1000.0
 	_place_camera(EYE_M if phase == "walk" else FLIGHT_M)
 	if elapsed < seconds:
@@ -146,6 +150,7 @@ func _start(next: String) -> void:
 	phase = next
 	frames = PackedFloat64Array()
 	node_frames = PackedFloat64Array()
+	node_slowest = {"ms": 0.0}
 	phase_started_usec = Time.get_ticks_usec()
 
 ## Prints the phase's line; returns whether the run goes on.
@@ -167,11 +172,12 @@ func _report() -> bool:
 	var around := 0.0
 	for i in range(maxi(slowest - 1, 0), mini(slowest + 2, node_frames.size())):
 		around = maxf(around, node_frames[i])
-	var line := "measure_playback adapter=\"%s\" driver=%s method=%s size=%dx%d phase=%s speed=%s frames=%d p50_ms=%.2f p99_ms=%.2f max_ms=%.2f node_p99_ms=%.2f node_max_ms=%.2f node_at_max_ms=%.2f peak_mb=%.0f stages_ran=%d" % [
+	var line := "measure_playback adapter=\"%s\" driver=%s method=%s size=%dx%d phase=%s speed=%s frames=%d p50_ms=%.2f p99_ms=%.2f max_ms=%.2f node_p99_ms=%.2f node_max_ms=%.2f node_at_max_ms=%.2f peak_mb=%.0f stages_ran=%d node_slowest=%s" % [
 		RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(),
 		RenderingServer.get_current_rendering_method(), size.x, size.y, phase, PHASES[phase], sorted.size(),
 		at.call(0.5), at.call(0.99), sorted[sorted.size() - 1],
-		nodes[roundi((nodes.size() - 1) * 0.99)], nodes[nodes.size() - 1], around, peak_mb, ran.size()]
+		nodes[roundi((nodes.size() - 1) * 0.99)], nodes[nodes.size() - 1], around, peak_mb, ran.size(),
+		JSON.stringify(node_slowest).replace(" ", "")]
 	print(line)
 	if out != "":
 		var file := FileAccess.open(out, FileAccess.READ_WRITE) if FileAccess.file_exists(out) else FileAccess.open(out, FileAccess.WRITE)

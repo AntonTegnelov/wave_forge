@@ -149,9 +149,11 @@ In Godot, what matters is the time the extension takes from Godot's own thread. 
   `navigation_source_ms_*`, `navigation_finish_ms_*`). A slow start whose source time is small was
   spent handing the triangles to Godot. `WaveForgeStages.stats()` reports `process_ms_*` for its node.
 - **The slowest frame since the start, broken down:** `slowest_frame_ms` in all,
-  `slowest_frame_events` drained and `slowest_frame_signals_ms` emitting them (the handlers connected
+  `slowest_frame_events` signalled and `slowest_frame_signals_ms` emitting them (the handlers connected
   to the signals included), `slowest_frame_colliders` chunks given bodies in
-  `slowest_frame_colliders_ms`, and `slowest_frame_navigation_ms`.
+  `slowest_frame_colliders_ms`, and `slowest_frame_navigation_ms`. `WaveForgeStages` splits its
+  slowest frame further, and `last_frame_cost()` gives the same parts for its last frame, so a script
+  can print what a slow frame of a walk was spent on, as `measure_city_preset.gd` does.
 
 Godot's own `Performance.TIME_PROCESS` is the slowest frame of the last second, not each frame's
 time, so it says that a frame was slow but not why. When `verify.gd` finds Godot's slowest frame
