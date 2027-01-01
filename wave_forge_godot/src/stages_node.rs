@@ -43,6 +43,7 @@ use godot::prelude::*;
 use godot::register::info::{PropertyHint, PropertyHintInfo, PropertyInfo};
 use std::collections::HashSet;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use wave_forge::DirectoryStore;
 use wave_forge::ambience::chunk_ambience;
@@ -445,6 +446,11 @@ pub struct WaveForgeStages {
     #[export_group(name = "Advanced")]
     #[export]
     kernel_cache: GString,
+    /// How many threads generate the stages at once, or 0 for one in a game, which leaves the other
+    /// cores to it, and every core in the editor, where a designer waits for a change to show. What
+    /// is generated is the same on any number. Read by `start`.
+    #[export(range = (0.0, 64.0, 1.0))]
+    generation_threads: i32,
 
     /// A directory `run_world` wrote the pack's whole world to, which the node plays instead of
     /// generating: its targets' chunks come from there, and nothing is generated. Empty
@@ -1134,6 +1140,7 @@ impl INode for WaveForgeStages {
             occluders_due: std::collections::BTreeSet::new(),
             scenes: VarDictionary::new(),
             placement_budget_ms: 2.0,
+            generation_threads: 0,
             promotion_radius: -1,
             placements: Placements::default(),
             slowest_frame: FrameCost::default(),
@@ -1844,6 +1851,7 @@ impl WaveForgeStages {
         for module in self.mesh_shapes.take().into_iter().flatten() {
             self.collision_shapes.remove(&module);
         }
+        let threads = self.threads();
         // The towns' device is built on the stages' thread, which is where it is used.
         // The runtime the stages' thread generates with, and a world run too.
         let build: Builder = Arc::new(move || {
@@ -1851,7 +1859,8 @@ impl WaveForgeStages {
                 Arc::clone(&for_thread),
                 seed,
                 [shape.x, shape.y],
-            ))?;
+            ))?
+            .with_threads(threads);
             if let Some(directory) = &frozen {
                 runtime = runtime.with_store(Box::new(DirectoryStore::new(directory.clone())));
             }
@@ -3516,8 +3525,7 @@ impl WaveForgeStages {
             .spawn(move || {
                 let run = build().and_then(|runtime| {
                     // Ahead of time, before play, the run can take every core.
-                    let threads =
-                        std::thread::available_parallelism().unwrap_or(std::num::NonZeroUsize::MIN);
+                    let threads = std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN);
                     let mut runtime = runtime.with_threads(threads);
                     runtime
                         .set_facts(facts)
@@ -3923,6 +3931,20 @@ impl WaveForgeStages {
         worker.set_edits(edits.clone());
         self.edits = edits;
         true
+    }
+
+    /// How many threads the stages are generated on, as `generation_threads` says.
+    fn threads(&self) -> NonZeroUsize {
+        let given = usize::try_from(self.generation_threads)
+            .ok()
+            .and_then(NonZeroUsize::new);
+        given.unwrap_or_else(|| {
+            if Engine::singleton().is_editor_hint() {
+                std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN)
+            } else {
+                NonZeroUsize::MIN
+            }
+        })
     }
 
     fn chunk_shape(&self) -> ChunkShape {

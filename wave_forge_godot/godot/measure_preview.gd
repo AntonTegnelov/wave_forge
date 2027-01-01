@@ -7,12 +7,14 @@
 ## preset has it, which is what the editor's preview of the preset generates. Once everything has
 ## generated it changes each of the preset's parameters five times, between
 ## two values in its range, through `update_params`, as the inspector's sliders do. A change is
-## shown when every chunk it dropped has arrived again and nothing it changed waits to be drawn: no
+## shown once every chunk it dropped is generated again and nothing it changed waits to be drawn: no
 ## ground, volume or far ground to build and no placement to make. It prints
 ## one line per parameter of `key=value` fields: whether the far ground was there, the parameter, the
 ## chunks a change dropped, and the
 ## milliseconds until it was shown at the median and at most; appended to `--out` as well when it
-## is given.
+## is given. `arrived_ms` is the median until the last dropped chunk had arrived, the rest being
+## drawing, and `stages` the milliseconds the costliest stages took per change, over every thread.
+## `--threads` generates on that many, where the default is every core, as in the editor.
 extends SceneTree
 
 const Generated := preload("res://generated.gd")
@@ -37,6 +39,16 @@ var changed_usec := 0
 var dropped := {}
 var arrived := {}
 var timings := {}
+## The products generated so far, when the last of them arrived, and when nothing was left to draw.
+var products := 0
+var arrived_usec := 0
+var shown_usec := 0
+var was_drawing := false
+## Each parameter's milliseconds until then, and what each stage had cost before its first change.
+var arrivals := {}
+var costs := {}
+var stage_ms := {}
+var threads := 0
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -51,6 +63,7 @@ func _initialize() -> void:
 			return
 		match args[i]:
 			"--out": out = args[i + 1]
+			"--threads": threads = args[i + 1].to_int()
 			_:
 				_fail("unknown option %s" % args[i])
 				return
@@ -60,6 +73,8 @@ func _initialize() -> void:
 	stages.view_radius = 1
 	stages.collider_radius = -1
 	stages.navigation_radius = -1
+	# The editor's own default, which this run outside it has to ask for.
+	stages.generation_threads = threads if threads > 0 else OS.get_processor_count()
 	if not far:
 		# The targets with a radius of their own are the far ground's.
 		var near := PackedStringArray()
@@ -100,12 +115,29 @@ func _process(_delta: float) -> bool:
 		if settled < SETTLE:
 			return false
 		return _change()
-	if dropped.is_empty() or _drawing(stages.stats()):
+	var stats: Dictionary = stages.stats()
+	var made := 0
+	for stage: String in stats["stages"]:
+		made += stats["stages"][stage]["products"]
+	if made != products:
+		products = made
+		arrived_usec = now
+		shown_usec = now
+	if _drawing(stats):
+		was_drawing = true
+		return false
+	if was_drawing:
+		was_drawing = false
+		shown_usec = now
+	# The signals of a change take frames of their own, which the picture does not wait for, so they
+	# say that it is over and not when.
+	if dropped.is_empty():
 		return false
 	for key: Array in dropped:
 		if not arrived.has(key):
 			return false
-	timings[param].append((now - changed_usec) / 1000.0)
+	arrivals[param].append((arrived_usec - changed_usec) / 1000.0)
+	timings[param].append((shown_usec - changed_usec) / 1000.0)
 	timings[param + " dropped"] = dropped.size()
 	return _change()
 
@@ -116,6 +148,12 @@ func _drawing(stats: Dictionary) -> bool:
 ## Makes the next change, or reports and quits after the last; returns whether the run is over.
 func _change() -> bool:
 	if param == "" or changes == CHANGES:
+		var now := _stage_costs()
+		if param != "":
+			for stage: String in now:
+				now[stage] -= costs[stage]
+			stage_ms[param] = now
+		costs = _stage_costs()
 		var names := VALUES.keys()
 		var next := names.find(param) + 1
 		if next == names.size():
@@ -125,9 +163,12 @@ func _change() -> bool:
 		param = names[next]
 		changes = 0
 		timings[param] = PackedFloat64Array()
+		arrivals[param] = PackedFloat64Array()
 	changes += 1
 	dropped.clear()
 	arrived.clear()
+	arrived_usec = 0
+	shown_usec = 0
 	changed_usec = Time.get_ticks_usec()
 	var value: float = VALUES[param][changes % 2]
 	if not stages.update_params({param: value}):
@@ -135,13 +176,30 @@ func _change() -> bool:
 		return true
 	return false
 
+## The milliseconds each stage has cost so far.
+func _stage_costs() -> Dictionary:
+	var out := {}
+	var stats: Dictionary = stages.stats()["stages"]
+	for stage: String in stats:
+		out[stage] = stats[stage]["ms"]
+	return out
+
+## The four costliest stages of a change of `name`, each with its milliseconds.
+func _costliest(name: String) -> String:
+	var spent: Dictionary = stage_ms[name]
+	var order := spent.keys()
+	order.sort_custom(func(a: String, b: String) -> bool: return spent[a] > spent[b])
+	return ",".join(order.slice(0, 4).map(func(stage: String) -> String: return "%s:%.0f" % [stage, spent[stage] / CHANGES]))
+
 func _report() -> void:
 	var lines := PackedStringArray()
 	for name: String in VALUES:
 		var sorted: PackedFloat64Array = timings[name].duplicate()
 		sorted.sort()
-		lines.append("measure_preview far=%s param=%s changes=%d dropped=%d p50_ms=%.1f max_ms=%.1f" % [
-			far, name, sorted.size(), timings[name + " dropped"], sorted[sorted.size() / 2], sorted[sorted.size() - 1]])
+		arrivals[name].sort()
+		lines.append("measure_preview far=%s param=%s changes=%d dropped=%d p50_ms=%.1f max_ms=%.1f arrived_ms=%.1f stages=%s" % [
+			far, name, sorted.size(), timings[name + " dropped"], sorted[sorted.size() / 2], sorted[sorted.size() - 1],
+			arrivals[name][CHANGES / 2], _costliest(name)])
 	for line in lines:
 		print(line)
 	if out != "":

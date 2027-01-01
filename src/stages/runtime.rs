@@ -2647,7 +2647,6 @@ impl Runtime {
                     self.assemble_of(index, chunk)?;
                     self.run_region_of(index, chunk)?;
                     self.place_locations_of(index, chunk)?;
-                    self.fill_region_field_of(index, chunk)?;
                     self.plan_cave_of(index, chunk)?;
                 }
                 batch.push(Pending {
@@ -2657,6 +2656,7 @@ impl Runtime {
                     ms: started.elapsed().as_secs_f64() * 1000.0,
                 });
             }
+            self.fill_region_fields(index, &mut batch)?;
             let mut made = self.generate_all(index, &batch).into_iter();
             for pending in &batch {
                 let (product, ms) = if let Some(frozen) = &pending.frozen {
@@ -3507,10 +3507,46 @@ impl Runtime {
         })
     }
 
-    /// Computes the field of the region `chunk` lies in for a stage computed a region at a time,
-    /// stage `index`, if it is not computed yet: a Lakes stage's water, or a Droplets stage's worn
-    /// ground.
-    fn fill_region_field_of(&mut self, index: usize, chunk: ChunkCoord) -> Result<(), StageError> {
+    /// Computes the fields of the regions the chunks of `batch` lie in for a stage computed a region
+    /// at a time, stage `index`, that are not computed yet: a Lakes stage's water, or a Droplets
+    /// stage's worn ground. Regions never read each other, so they are computed on up to
+    /// [`Runtime::with_threads`] threads at once. Each one's time goes to its first chunk.
+    fn fill_region_fields(
+        &mut self,
+        index: usize,
+        batch: &mut [Pending],
+    ) -> Result<(), StageError> {
+        let kind = &self.pack.stages[index].kind;
+        // A Wfc stage's regions come from the town thread.
+        let (Some(size), false) = (kind.field_region(), matches!(kind, StageKind::Wfc { .. }))
+        else {
+            return Ok(());
+        };
+        let mut missing: Vec<(usize, (i32, i32))> = Vec::new();
+        for (at, pending) in batch.iter().enumerate() {
+            let region = region_of(pending.chunk, size);
+            if pending.frozen.is_none()
+                && !self.region_fields.contains_key(&(index, region))
+                && missing.iter().all(|&(_, known)| known != region)
+            {
+                missing.push((at, region));
+            }
+        }
+        let filled = map_on_threads(self.threads.get(), &missing, |&(_, region)| {
+            let started = Instant::now();
+            self.fill_region_field(index, region)
+                .map(|field| (field, started.elapsed().as_secs_f64() * 1000.0))
+        });
+        for ((at, region), filled) in missing.into_iter().zip(filled) {
+            let (field, ms) = filled?;
+            batch[at].ms += ms;
+            self.region_fields.insert((index, region), Arc::from(field));
+        }
+        Ok(())
+    }
+
+    /// The field of stage `index` over `region`, from the fields it reads there.
+    fn fill_region_field(&self, index: usize, region: (i32, i32)) -> Result<Vec<f32>, StageError> {
         let stage = &self.pack.stages[index];
         let (
             Some(size),
@@ -3523,12 +3559,8 @@ impl Runtime {
             | StageKind::Passages { open: height, .. },
         ) = (stage.kind.field_region(), &stage.kind)
         else {
-            return Ok(());
+            unreachable!("only stages computed a region at a time have a region's field");
         };
-        let region = region_of(chunk, size);
-        if self.region_fields.contains_key(&(index, region)) {
-            return Ok(());
-        }
         let [sx, sy] = [i64::from(self.size[0]), i64::from(self.size[1])];
         let side = i64::from(size);
         let min = [
@@ -3555,9 +3587,7 @@ impl Runtime {
         let heights = over_region(height)?;
         let second = stage.kind.second_region_input().map(over_region);
         let second = second.transpose()?;
-        let field = self.region_field(index, region, &heights, second.as_deref());
-        self.region_fields.insert((index, region), Arc::from(field));
-        Ok(())
+        Ok(self.region_field(index, region, &heights, second.as_deref()))
     }
 
     /// The field of stage `index`, computed a region at a time, over `region` from `heights`, its

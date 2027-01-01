@@ -765,9 +765,9 @@ which are for the 3 by 3 preview: a changed `land` drops 5 413 chunks out to abo
 alone take 1.3 to 1.7 s to generate again on the Proxmox container's CPU, and their far ground is
 then built within 1 ms of Godot's thread a frame, about 0.9 s more there, 2.2 to 2.4 s in all
 (E82). Drawn there by its GTX 1080 while other containers load the host, the 3 by 3 preview shows
-a changed `land` or `roughness` in 408 to 459 ms at the median and 538 at most, over the bar
-(E95, [#562](https://github.com/AntonTegnelov/wave_forge/issues/562)); generating it again is 136 to
-169 ms of that (E102). That budget stays because the same code builds far ground during play, inside the node's
+a changed `land` or `roughness` in 163 to 196 ms at the median and 198 at most, under the bar, with
+the stages generated on every core as the editor does and the regions water drains over at the same
+time (E107). The far ground's millisecond a frame stays because the same code builds far ground during play, inside the node's
 2 ms frame bar (P1).
 
 ## M: maximal worlds

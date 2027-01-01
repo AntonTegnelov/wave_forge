@@ -121,12 +121,11 @@ Each is a gap between the code and the design or the stories, with where it is t
   Godot's frame loop free; a backend over Godot's device would have to be built to be compared
   ([engine-integration.md](../architecture/engine-integration.md#godot-the-solver-stays-on-its-own-device),
   [#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
-- **Two bars are missed on the development machine.** The slowest frame walking is 11 to 17 ms on a busy
+- **One bar is missed on the development machine.** The slowest frame walking is 11 to 17 ms on a busy
   host where P1 asks for 8, the same as standing still, so it is drawing's
-  ([measurements.md](../research/measurements.md) E105), and the editor's preview shows a changed height in about 0.45 s
-  where P6 asks for 0.2 ([#562](https://github.com/AntonTegnelov/wave_forge/issues/562)).
+  ([measurements.md](../research/measurements.md) E105).
 - **Every number is from an NVIDIA GPU**, the development machine's GTX 1080 or the owner's RTX 3070
-  ([measurements.md](../research/measurements.md) E90 to E106, D1 to D49)
+  ([measurements.md](../research/measurements.md) E90 to E107, D1 to D49)
   ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
 - **Order independence has a limit:** worlds more than one chunk tall
   ([world.md](../architecture/world.md#what-determinism-means-here)). The city needs a repair in
