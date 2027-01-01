@@ -267,10 +267,26 @@ fn levels_that_leave_no_room_between_them_or_do_not_divide_are_refused() {
     assert!(uneven.contains("whole multiple"), "{uneven}");
 }
 
+/// The triangles of a grid of 3 by 3 vertices, square by square.
+const SURFACE: [u32; 24] = [
+    0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5, 3, 6, 4, 4, 6, 7, 4, 7, 5, 5, 7, 8,
+];
+
+/// Near ground takes the place of a square, and a skirt there could stand above it.
+#[test]
+fn no_skirt_hangs_where_the_surface_is_left_out() {
+    // All but the last square, which the edge towards higher x has its second half from.
+    let (_, indices) = far_skirt(3, 9, &SURFACE[..18], [false, true, false, false]);
+
+    assert_eq!(indices.len(), 2 * 6, "one square facing both ways");
+    let tops: BTreeSet<u32> = indices.iter().copied().filter(|&at| at < 9).collect();
+    assert_eq!(tops, BTreeSet::from([2, 5]));
+}
+
 #[test]
 fn a_skirt_hangs_below_every_square_of_an_open_edge_and_no_other() {
     // A grid of 3 by 3 vertices with a vertex of its own beside it, its edge towards higher x open.
-    let (hung, indices) = far_skirt(3, 10, [false, true, false, false]);
+    let (hung, indices) = far_skirt(3, 10, &SURFACE, [false, true, false, false]);
 
     assert_eq!(hung, [2, 5, 8], "a vertex below each of the edge's");
     assert_eq!(indices.len(), 2 * 2 * 6, "two squares facing both ways");

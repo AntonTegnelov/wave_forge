@@ -1684,8 +1684,11 @@ stages the finer ones read.
   the followed position, along the farther axis and in lattice chunks, a level's vertices move
   there. An engine moves them in its vertex shader. Where a level ends its surface is the next
   one's, so nothing jumps as a chunk is replaced and no crack opens beside it.
-- `far_skirt(side, vertices, edges)` gives a short skirt below the edges where a level ends, which
-  covers the single pixels a rasterizer leaves between a fine edge and a coarse one along it.
+- `far_skirt(side, vertices, indices, edges)` gives a short skirt below the edges a far ground shares
+  with one drawn apart from it, which covers the single pixels a rasterizer leaves between a fine
+  edge and a coarse one along it, and between two edges placed from corners of their own, which
+  round apart. Nothing hangs where the surface does not reach the edge, beside near ground. Both
+  plugins hang one where a level ends and between neighbours they draw as separate meshes.
 
 ### Water surfaces
 

@@ -5,12 +5,12 @@
 //! spans one coarse column to a lattice chunk; one at a scale of 4 spans two, and its far ground
 //! has a vertex for each.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use wave_forge::stages::{Pack, Runtime};
 use wave_forge::{
     ChunkCoord, FarGround, FocusPoint, GroundMesh, far_chunks_reading, far_ground,
-    far_ground_categories, far_ground_values, far_steps, ground,
+    far_ground_categories, far_ground_values, far_skirt, far_steps, ground,
 };
 
 const PACK: &str = r#"(
@@ -324,6 +324,28 @@ fn neighbouring_finer_far_grounds_meet_exactly() {
     }
 }
 
+/// Two far grounds are drawn from a corner each, so their shared edge rounds apart, and a skirt covers
+/// it below every far square, one beside near ground too. Below near ground it could stand above it.
+#[test]
+fn a_skirt_hangs_below_every_far_square_of_an_edge_and_no_near_ground() {
+    let runtime = runtime();
+    // Of the lattice chunks along the coarse chunk's lower edge, the third to the fifth are near.
+    let near = near_grounds_from(&runtime, ChunkCoord::new(2, 0, 0));
+    let far = far(&runtime, ChunkCoord::new(0, 0, 0), &near);
+
+    let grid = far.positions.len() as u32;
+    let (_, skirt) = far_skirt(SCALE + 1, grid, &far.indices, [false, false, true, false]);
+
+    let under: BTreeSet<u32> = skirt
+        .chunks(3)
+        .filter_map(|t| {
+            let tops: Vec<u32> = t.iter().copied().filter(|&v| v < grid).collect();
+            (tops.len() == 2).then(|| tops[0].min(tops[1]))
+        })
+        .collect();
+    assert_eq!(under, BTreeSet::from([0, 1, 5, 6, 7]));
+}
+
 #[test]
 fn a_finer_far_ground_and_the_near_ground_cover_every_point_once() {
     let runtime = runtime();
@@ -453,7 +475,7 @@ fn each_far_vertex_stands_on_the_category_of_the_coarse_column_under_it() {
     assert_eq!(under.len(), far.positions.len());
     let side = (COLUMNS * SCALE as i32) as f32;
     let origin = [chunk.x as f32 * side, chunk.y as f32 * side];
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for (vertex, &category) in far.positions.iter().zip(&under) {
         // Within the chunk, a vertex on its far edges in the edge column.
         let at = [

@@ -1623,10 +1623,12 @@ fn the_far_ground_is_the_librarys_and_leaves_out_the_chunks_with_ground() {
         stages.chunk_corner(origin)
     );
     let far = far_ground_mesh(stages, FAR_ORIGIN).expect("built");
+    // A grid vertex per lattice chunk or finer along each side, and a skirt below two of the sides.
+    let side = 8 * wave_forge::far_steps(SETTINGS.chunk[0], 8) as usize + 1;
     assert_eq!(
         far.count_vertices(),
-        expected.positions.len(),
-        "the mesh holds the far ground's vertices"
+        expected.positions.len() + 2 * side,
+        "the mesh holds the far ground's vertices and its skirt's"
     );
 }
 
@@ -1757,7 +1759,7 @@ fn mesh_ready(
 }
 
 #[test]
-fn a_skirt_hangs_only_where_a_level_ends_in_the_mesh_last_announced() {
+fn a_skirt_hangs_between_neighbours_and_where_a_level_ends_in_the_mesh_last_announced() {
     let mut app = levels_app();
     app.init_resource::<Drawn>()
         .init_resource::<Meshed>()
@@ -1778,20 +1780,17 @@ fn a_skirt_hangs_only_where_a_level_ends_in_the_mesh_last_announced() {
             .iter()
             .filter(|(dx, dy)| {
                 let chunk = ChunkCoord::new(at.chunk.x + dx, at.chunk.y + dy, 0);
-                !drawn.contains(&FarChunk { level: 0, chunk })
+                // Towards lower x and y every chunk has one, for the neighbour there.
+                dx + dy < 0 || !drawn.contains(&FarChunk { level: 0, chunk })
             })
             .count();
         let ground = stages.far_ground(at).expect("drawn").positions.len();
-        // A chunk of 4 has a vertex per lattice chunk or finer along each edge, both ends included.
         let hung = meshed[&at] - ground;
-        if ends == 0 {
-            assert_eq!(hung, 0, "{at:?} has a skirt inside its level");
+        let side = 4 * wave_forge::far_steps(SETTINGS.chunk[0], 4) as usize + 1;
+        assert_eq!(hung, ends * side, "{at:?}: {ends} edges");
+        if ends == 2 {
             closed += 1;
         } else {
-            assert!(
-                hung > 0 && hung.is_multiple_of(ends),
-                "{at:?}: {hung} for {ends}"
-            );
             open += 1;
         }
     }

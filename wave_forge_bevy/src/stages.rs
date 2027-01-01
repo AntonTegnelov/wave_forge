@@ -428,11 +428,8 @@ impl WaveForgeStages {
     }
 
     /// How deep a skirt hangs below the edges of a chunk of `level`: enough to cover the pixel where
-    /// two levels' edges meet.
+    /// two chunks' or two levels' edges meet.
     fn far_skirt_depth(&self, level: usize) -> f32 {
-        if level + 1 == self.far.len() {
-            return 0.0;
-        }
         0.1 * self.far[level].level.scale as f32 * self.settings.cell_size.x
     }
 
@@ -661,51 +658,47 @@ pub fn surface_mesh(surface: &VolumeMesh) -> Mesh {
 ///
 /// In a level with a coarser one beyond it, each vertex carries the height and the normal the ground
 /// has there in that level, the height and the normal's x in the first UV and the normal's z in the
-/// second's x, which [`crate::materials::GroundMaterial`] moves it to; and a short skirt hangs below
-/// the edges beyond which the level draws no chunk, which covers the single pixels between the edges
-/// of two levels.
+/// second's x, which [`crate::materials::GroundMaterial`] moves it to. A short skirt hangs below the
+/// edges towards lower x and y, and below every edge beyond which such a level draws no chunk: it
+/// covers the single pixels between the edges of two chunks or two levels.
 #[must_use]
 pub fn far_ground_mesh(stages: &WaveForgeStages, at: FarChunk) -> Option<Mesh> {
     let layer = stages.far.get(at.level)?;
     let FarBuilt { ground, coarser } = layer.built.get(&at.chunk)?;
     let (mut positions, mut normals) = (ground.positions.clone(), ground.normals.clone());
-    let mut indices = ground.indices.clone();
-    let mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    );
-    if coarser.is_empty() {
-        return Some(
-            mesh.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-                .with_inserted_indices(Indices::U32(indices)),
-        );
-    }
-    let mut coarser = coarser.clone();
+    let (mut coarser, mut indices) = (coarser.clone(), ground.indices.clone());
     let side = stages.far_ground_side(at.level);
-    let ends = BESIDE.map(|(dx, dy)| {
+    let several = !coarser.is_empty();
+    let edges = BESIDE.map(|(dx, dy)| {
         let beside = ChunkCoord::new(at.chunk.x + dx, at.chunk.y + dy, 0);
-        !layer.shown.contains(&beside)
+        // One of two neighbours has the skirt between them, and a level has one wherever it ends.
+        dx + dy < 0 || (several && !layer.shown.contains(&beside))
     });
-    let (hung, skirt) = far_skirt(side, positions.len() as u32, ends);
+    let (hung, skirt) = far_skirt(side, positions.len() as u32, &indices, edges);
     let depth = stages.far_skirt_depth(at.level);
-    for top in hung {
-        let [x, y, z] = positions[top as usize];
-        let [height, nx, ny, nz] = coarser[top as usize];
+    for top in hung.into_iter().map(|top| top as usize) {
+        let [x, y, z] = positions[top];
         positions.push([x, y - depth, z]);
-        normals.push(normals[top as usize]);
-        coarser.push([height - depth, nx, ny, nz]);
+        normals.push(normals[top]);
+        if let Some(&[height, nx, ny, nz]) = coarser.get(top) {
+            coarser.push([height - depth, nx, ny, nz]);
+        }
     }
     indices.extend(skirt);
-    let first: Vec<[f32; 2]> = coarser.iter().map(|&[height, x, ..]| [height, x]).collect();
-    let second: Vec<[f32; 2]> = coarser.iter().map(|&[.., z]| [z, 0.0]).collect();
-    Some(
-        mesh.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, first)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, second)
-            .with_inserted_indices(Indices::U32(indices)),
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
     )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_indices(Indices::U32(indices));
+    if several {
+        let first: Vec<[f32; 2]> = coarser.iter().map(|&[height, x, ..]| [height, x]).collect();
+        let second: Vec<[f32; 2]> = coarser.iter().map(|&[.., z]| [z, 0.0]).collect();
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, first);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, second);
+    }
+    Some(mesh)
 }
 
 /// The bounds a chunk of the far ground is drawn within wherever the ground shader moves its
