@@ -249,17 +249,37 @@ pub fn far_ground_coarser<'a>(
     Some(coarser.collect())
 }
 
-/// The skirt that hangs below a far ground's `edges`, where another level meets it: towards lower x,
-/// higher x, lower y and higher y, in the lattice's axes. The levels' surfaces meet there, but the
-/// finer one has vertices along the coarser one's edges, and a pixel between the two may show what is
-/// behind them.
+/// The skirt that hangs below a far ground's `edges`, where it meets one drawn apart from it: towards
+/// lower x, higher x, lower y and higher y, in the lattice's axes. The surfaces meet there, but not to
+/// the last bit: each is drawn from a corner of its own, and a finer level has vertices along a coarser
+/// one's edges. A pixel between the two may then show what is behind them.
 ///
-/// `side` is how many vertices the far ground's grid has each way and `vertices` how many it has in
-/// all. Returns the grid vertex each vertex of the skirt hangs below, which follow the far ground's
-/// own, and the skirt's triangles, facing both ways.
+/// `side` is how many vertices the far ground's grid has each way, `vertices` how many it has in all
+/// and `indices` its triangles. Nothing hangs where no triangle reaches the edge, such as beside or
+/// under near ground, where a skirt could stand above that ground. Returns the grid vertex each vertex
+/// of the skirt hangs below, which follow the far ground's own, and the skirt's triangles, facing both
+/// ways.
 #[must_use]
-pub fn far_skirt(side: u32, vertices: u32, edges: [bool; 4]) -> (Vec<u32>, Vec<u32>) {
-    let (mut hung, mut indices) = (Vec::new(), Vec::new());
+pub fn far_skirt(
+    side: u32,
+    vertices: u32,
+    indices: &[u32],
+    edges: [bool; 4],
+) -> (Vec<u32>, Vec<u32>) {
+    // The sides of triangles between two vertices of the grid's outline, the lower vertex first.
+    let outer = |vertex: u32| {
+        let (i, j) = (vertex % side, vertex / side);
+        j < side && (i == 0 || i == side - 1 || j == 0 || j == side - 1)
+    };
+    let drawn: BTreeSet<(u32, u32)> = indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .flat_map(|&[a, b, c]| [(a, b), (b, c), (c, a)])
+        .filter(|&(a, b)| outer(a) && outer(b))
+        .map(|(a, b)| (a.min(b), a.max(b)))
+        .collect();
+    let (mut hung, mut skirt) = (Vec::new(), Vec::new());
     let last = side - 1;
     for (edge, _) in edges.iter().enumerate().filter(|&(_, &open)| open) {
         for k in 0..side {
@@ -270,12 +290,14 @@ pub fn far_skirt(side: u32, vertices: u32, edges: [bool; 4]) -> (Vec<u32>, Vec<u
                 _ => last * side + k,
             };
             let low = vertices + hung.len() as u32;
-            if let (Some(&before), true) = (hung.last(), k > 0) {
-                indices.extend([before, top, low - 1, top, low, low - 1]);
-                indices.extend([before, low - 1, top, top, low - 1, low]);
+            if let (Some(&before), true) = (hung.last(), k > 0)
+                && drawn.contains(&(before, top))
+            {
+                skirt.extend([before, top, low - 1, top, low, low - 1]);
+                skirt.extend([before, low - 1, top, top, low - 1, low]);
             }
             hung.push(top);
         }
     }
-    (hung, indices)
+    (hung, skirt)
 }

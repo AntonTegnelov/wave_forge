@@ -4,7 +4,8 @@
 ## Run through `../render_ground.sh`. The far ground check's pack has the same ground at full detail
 ## (`height`) and at a coarse scale of 8 (`far`), asked for 40 chunks out. Each view is filled with
 ## ground over a magenta background, so a magenta pixel is a gap: from above at an angle, across
-## the boundary between near and far ground from low down, and from high above. It prints what
+## the boundary between near and far ground from low down, and from high above. A gap a pixel wide
+## shows only where a pixel's centre falls in it, so each view is drawn at several sizes. It prints what
 ## each view drew and how many chunks each level generated per second of its stage's time. Given
 ## `-- far4` after the script, it draws the far ground of `far4`, the same ground at a scale of 4,
 ## two coarse columns to a lattice chunk.
@@ -22,13 +23,19 @@ const VIEWS := [
 	[Vector3(8, 25, 20), Vector3(8, 0, 70), 40.0],
 	[Vector3(8, 250, -80), Vector3(8, 0, 11), 50.0],
 ]
+## The sizes each view is drawn at. A crack between two meshes showed at all but one of them.
+const SIZES: Array[Vector2i] = [
+	Vector2i(1152, 648), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440),
+]
 
 var world: Node
+var viewport: SubViewport
 var camera: Camera3D
 var started_usec := 0
 var waited_frames := 0
 var arrived := false
 var view_at := 0
+var size_at := 0
 var lines := PackedStringArray()
 var gaps := 0
 ## The coarse stage drawn: `far`, or the one named after `--` on the command line.
@@ -53,7 +60,11 @@ func _initialize() -> void:
 	root.add_child(world)
 	camera = Camera3D.new()
 	camera.far = 2000
-	root.add_child(camera)
+	viewport = SubViewport.new()
+	viewport.size = SIZES[0]
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	viewport.add_child(camera)
 	var sun := DirectionalLight3D.new()
 	root.add_child(sun)
 	sun.rotation_degrees = Vector3(-60, 30, 0)
@@ -93,11 +104,19 @@ func _process(_delta: float) -> bool:
 	if waited_frames < 10:
 		return false
 	waited_frames = 0
-	var image := root.get_viewport().get_texture().get_image()
+	var image := viewport.get_texture().get_image()
 	var count := _gaps(image)
 	gaps += count
-	lines.append("view %d: %d primitives, %d gap pixels" % [view_at, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), count])
-	image.save_png("user://%s_%d.png" % [far_stage, view_at])
+	var primitives := viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+	lines.append("view %d at %d by %d: %d primitives, %d gap pixels" % [view_at, image.get_width(), image.get_height(), primitives, count])
+	if size_at == 0:
+		image.save_png("user://%s_%d.png" % [far_stage, view_at])
+	size_at += 1
+	if size_at < SIZES.size():
+		viewport.size = SIZES[size_at]
+		return false
+	size_at = 0
+	viewport.size = SIZES[0]
 	view_at += 1
 	if view_at < VIEWS.size():
 		_look(view_at)

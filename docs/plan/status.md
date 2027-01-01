@@ -125,7 +125,7 @@ Each is a gap between the code and the design or the stories, with where it is t
   host where P1 asks for 8, the same as standing still, so it is drawing's
   ([measurements.md](../research/measurements.md) E105).
 - **Every number is from an NVIDIA GPU**, the development machine's GTX 1080 or the owner's RTX 3070
-  ([measurements.md](../research/measurements.md) E90 to E107, D1 to D49)
+  ([measurements.md](../research/measurements.md) E90 to E108, D1 to D49)
   ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
 - **Order independence has a limit:** worlds more than one chunk tall
   ([world.md](../architecture/world.md#what-determinism-means-here)). The city needs a repair in

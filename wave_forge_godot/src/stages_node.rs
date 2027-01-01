@@ -5226,7 +5226,7 @@ impl WaveForgeStages {
         // One grid of categories for the group, the members' side by side, sharing their edges.
         let group_side = FAR_GROUP as u32 * (side - 1) + 1;
         let several = !self.far_ground_coarser_stages.is_empty();
-        // Deep enough to cover the pixel where two levels' edges meet.
+        // Deep enough to cover the pixel where two levels' or two groups' edges meet.
         let skirt_depth = 0.1 * scale as f32 * self.cell_size.x;
         let mut grid = vec![0u8; (group_side * group_side) as usize];
         let mut cavity = vec![0.0_f32; (group_side * group_side) as usize];
@@ -5255,13 +5255,17 @@ impl WaveForgeStages {
             }
             canopy.extend(built.canopy.iter().copied().flatten());
             indices.extend(built.far.indices.iter().map(|&index| index + base));
-            if several {
-                let ends = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| {
-                    !level
-                        .wanted
-                        .contains(&ChunkCoord::new(chunk.x + dx, chunk.y + dy, 0))
-                });
-                let (hung, skirt) = far_skirt(side, built.far.positions.len() as u32, ends);
+            // A level's skirt hangs where it ends, and where two groups meet, one of them has one: each
+            // is drawn from a corner of its own, so the edge they share is rounded apart and a pixel
+            // between them may show what is behind.
+            let ends = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| {
+                let beside = ChunkCoord::new(chunk.x + dx, chunk.y + dy, 0);
+                let lower_group = dx + dy < 0 && far_group_of(beside) != group;
+                lower_group || (several && !level.wanted.contains(&beside))
+            });
+            if ends.contains(&true) {
+                let far = &built.far;
+                let (hung, skirt) = far_skirt(side, far.positions.len() as u32, &far.indices, ends);
                 indices.extend(skirt.into_iter().map(|index| index + base));
                 for top in hung {
                     let top = top as usize;

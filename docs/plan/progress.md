@@ -3,6 +3,20 @@
 Where the continuous run stands. Rewritten at the end of each session, and as the final summary
 when the definition of done in [todo.md](todo.md) holds.
 
+## 2027-01-01: the misses of the benchmarks
+
+Nothing was published. Since 2026-12-28:
+
+- **Frames without spikes (#563, #442).** The Godot node splits and spreads its work, and a solver
+  batch is split so Godot draws between its parts. The playback's slowest frame is 8 to 10 ms (E106).
+  Walking, the slowest is 11 to 17 ms on a busy host, the same as standing still (E105).
+- **The editor's preview (#562).** A changed height shows in 163 to 196 ms (E107).
+- **Direct3D 12 compiles with DXC (#566).** The first solve starts in about 1 to 2 s on a machine
+  without a GPU, where it took 83 to 133 (E103). A real GPU on Direct3D 12 is not measured.
+- **The far ground's gap pixel (#567).** It was a crack between two groups of far ground, and a skirt
+  covers it (E108).
+- **Quitting a played world (#561)** no longer hangs on a slow disk.
+
 ## 2026-12-28: benchmarks on the development machine
 
 The owner's desktop is no longer asked for. `mise run measure` takes every measurement on the

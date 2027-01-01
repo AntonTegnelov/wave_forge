@@ -140,7 +140,9 @@ pub fn far_ground<'a>(
             // under it, one vertex on each of the near edge's at its height; along any other, its far
             // vertices, which the far squares beside it share.
             let mut outline = Vec::new();
-            for ((dx, dy), along) in edges {
+            // The corner each edge starts at, and the next one's, which it ends at.
+            let starts = [corner, below, far_corner, right];
+            for (edge, ((dx, dy), along)) in edges.into_iter().enumerate() {
                 let across = ChunkCoord::new(here.x + dx, here.y + dy, first.z);
                 let Some(ground) = near(across) else {
                     outline.extend(along);
@@ -152,6 +154,7 @@ pub fn far_ground<'a>(
                     &mut indices,
                     ground,
                     (dx, dy),
+                    [starts[edge], starts[(edge + 1) % starts.len()]],
                     [
                         (across.x - first.x) as f32 * span_x,
                         (across.y - first.y) as f32 * span_z,
@@ -318,7 +321,8 @@ pub fn far_steps(columns: u32, scale: u32) -> u32 {
 
 /// Hangs a curtain below a near ground's edge facing across `(dx, dy)`, which the far square meets,
 /// and returns the curtain's tops along it, running the way the far square's edge does: a vertex on
-/// each of the near edge's, at its height, which the far square's surface takes as its edge. The
+/// each of the near edge's, at its height, which the far square's surface takes as its edge. The first
+/// and the last are the far square's `corners`, which have the near ground's height there. The
 /// curtain hangs as far as the near ground's skirt, which is as far as any of its levels of detail
 /// strays from the full-detail edge, so it closes the gap to whichever level the near ground is
 /// drawn at. The near ground's positions are moved by `offset` into the far ground's frame.
@@ -328,6 +332,7 @@ fn wall(
     indices: &mut Vec<u32>,
     ground: &GroundMesh,
     (dx, dy): (i32, i32),
+    corners: [u32; 2],
     offset: [f32; 2],
 ) -> Vec<u32> {
     let [w, h] = ground.size;
@@ -346,15 +351,20 @@ fn wall(
     let depth = ground.positions[0][1] - ground.positions[(w * h) as usize][1];
     // Down each place along the edge: the curtain's top, at the near edge, and its bottom.
     let mut columns = Vec::with_capacity(edge.len());
-    for &vertex in &edge {
+    for (at, &vertex) in edge.iter().enumerate() {
         let [x, near, z] = ground.positions[vertex as usize];
         let normal = ground.normals[vertex as usize];
-        let column = [near, near - depth].map(|height| {
+        let mut hang = |height: f32| {
             positions.push([x + offset[0], height, z + offset[1]]);
             normals.push(normal);
             positions.len() as u32 - 1
-        });
-        columns.push(column);
+        };
+        let top = match at {
+            0 => corners[0],
+            at if at == edge.len() - 1 => corners[1],
+            _ => hang(near),
+        };
+        columns.push([top, hang(near - depth)]);
     }
     for pair in columns.windows(2) {
         let ([a_top, a_low], [b_top, b_low]) = (pair[0], pair[1]);

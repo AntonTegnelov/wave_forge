@@ -675,6 +675,15 @@ in steps of 16.4 ms. The load average was 27 to 37 on 28 threads.
 |---|---|---|---|
 | E107 | Where E95's time goes, and what generating on every core makes of it | on one thread, as E95 ran, a changed `land` shown in 435 ms at the median, the last product there after 386, of which the `flow` stage is 278: the preview lies in four of its regions, drained one after another. On every core with the regions still one by one, 379. With the regions drained at once, 213 to 246, of which the last frames waited for 2 322 signals at 256 a frame and not for the picture. Timed to the picture, three runs: `land` 165, 195 and 166 ms at the median, `roughness` 163, 196 and 179, at most 198; on one thread 478 and 443. With the far ground, one run: 1 701 and 1 953 ms, its products all there after 280 and the rest building far ground for a millisecond a frame | `measure_preview.gd`, `--threads 1` and `--far` |
 
+### The crack between two far grounds ([#567], 2027-01-01)
+
+Protocol: `render_far.gd`'s three views over magenta on the development machine, at a scale of 8
+unless it says otherwise, drawn at 1152 by 648 and at the larger sizes named.
+
+| ID | Measurement | Result | Protocol |
+|---|---|---|---|
+| E108 | D36's gap pixel: where it is, and what a skirt between neighbours makes of it | before: the view from above shows 1 gap pixel at 1152 by 648, with D36's 9 676 primitives, 2 at 1920 by 1080, 1 at 2560 by 1440 and at 3840 by 2160, and none at 1280 by 720 and 1600 by 900. The gaps stand on the border between two groups of far ground, which are drawn from a corner each, so their shared edge rounds apart. With a skirt below the edges two groups share: no gap in any view at 1152 by 648, 1600 by 900, 1920 by 1080 and 2560 by 1440, at scales of 8 and 4, on Vulkan and OpenGL; the view from high above draws 10 700 primitives for 9 732 | `render_far.gd` |
+
 ## The desktop
 
 The owner's runs of `tools/measure.ps1` ([measuring.md](../guides/measuring.md)),
