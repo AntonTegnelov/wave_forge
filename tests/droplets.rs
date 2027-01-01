@@ -2,6 +2,7 @@
 //! meeting its input along every region border, and deeper where water gathers.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use wave_forge::stages::{Pack, PackError, Runtime};
 use wave_forge::{ChunkCoord, FocusPoint};
@@ -32,7 +33,16 @@ fn pack(text: &str) -> Result<Pack, PackError> {
 /// Every column of the area, its ground and its worn ground, each chunk read once its request has
 /// run, in the order of `requests`.
 fn columns_asked(requests: &[Vec<ChunkCoord>]) -> BTreeMap<(i64, i64), (f32, f32)> {
-    let mut runtime = Runtime::new(Arc::new(pack(PACK).expect("a valid pack")), 6, SIZE);
+    columns_on_threads(requests, NonZeroUsize::MIN)
+}
+
+/// [`columns_asked`], generated on up to `threads` threads.
+fn columns_on_threads(
+    requests: &[Vec<ChunkCoord>],
+    threads: NonZeroUsize,
+) -> BTreeMap<(i64, i64), (f32, f32)> {
+    let pack = Arc::new(pack(PACK).expect("a valid pack"));
+    let mut runtime = Runtime::new(pack, 6, SIZE).with_threads(threads);
     let mut out = BTreeMap::new();
     for request in requests {
         let focus: Vec<FocusPoint> = request.iter().map(|&c| FocusPoint::new(c, 0)).collect();
@@ -66,6 +76,17 @@ fn the_worn_ground_is_the_same_in_any_order() {
 
     assert_eq!(at_once, columns_asked(&one_by_one));
     assert_eq!(at_once, columns_asked(&backwards));
+}
+
+/// The area lies in four regions, which several threads wear at once.
+#[test]
+fn the_worn_ground_is_the_same_on_any_number_of_threads() {
+    let on_one = columns_asked(&[area()]);
+
+    for threads in [2, 8] {
+        let threads = NonZeroUsize::new(threads).expect("a thread at least");
+        assert_eq!(columns_on_threads(&[area()], threads), on_one, "{threads}");
+    }
 }
 
 #[test]

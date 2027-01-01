@@ -1565,7 +1565,8 @@ let trees = runtime.points("trees", chunk);
   between; `is_idle` says whether anything is left.
 - `with_threads(n)` lets a step generate a stage's products on up to `n` threads at once: the
   products whose inputs are ready are shared out, each to whichever thread is free, when by what the
-  stage's products have cost so far they come to more than 2 ms. What getting a chunk ready needs
+  stage's products have cost so far they come to more than 2 ms, and so are the regions of a stage
+  computed a region at a time, such as Droplets. What else getting a chunk ready needs
   done first (a region job, a location table, a cave's plan) and a frozen chunk's product are done
   one at a time. A product is a function of what the runtime holds, so the threads change how soon
   a world is generated and never what it holds (`tests/threads.rs`). A runtime starts with one,

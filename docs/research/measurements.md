@@ -665,6 +665,16 @@ along; the load average stands beside what it bears on.
 | E105 | P1's three walks after the node's work is split over frames and the solver's batches are split 64 times, E94's, E98's and E100's; three runs at a load average of 30 to 58 on 28 threads, where those ran on a quieter host | the city: streaming, slowest 16.1 to 16.8 ms, p99 10.8 to 11.6, the node's p99 0.85 to 0.88 and at most 1.3 to 1.6; standing still, slowest 16.1 to 17.4, p99 10.8 to 11.9. The preset: slowest 11.2 to 12.8, the node's p99 1.32 to 1.56 and at most 6.0. The caves: slowest 10.6 to 10.8, the node's p99 1.33 to 1.43 and at most 3.1 to 4.0. Single runs on a quieter host: the preset 8.9 and 10.6, the caves 7.0. So the node keeps its bar, a streaming frame is no slower than a still one, and what is over 8 ms is drawing beside others' load | `measure_city.gd`, `measure_city_preset.gd`, `measure_volume.gd` |
 | E106 | E92's playback once a played world reads its directory one chunk's file at a time ([#561]), of a directory on a memory disk; three runs | walking: p50 2.46 to 2.50 ms, p99 3.87 to 5.36, slowest 7.8 to 9.4. Flying: p50 2.71 to 2.77, p99 3.93 to 6.16, slowest 8.3 to 10.4; the node's own time at most 5.3 to 7.6. 842 MB at most. A fourth run, before these, met one frame of 131 ms walking, of which the node's was 0.1 | `measure_playback.gd` |
 
+### A changed parameter in the editor ([#562], 2027-01-01)
+
+Protocol: `measure_preview.gd` on Forward+ on the development machine, the near stages alone unless it
+says otherwise, five changes a parameter, the window on a 60 Hz display with vsync on, so times come
+in steps of 16.4 ms. The load average was 27 to 37 on 28 threads.
+
+| ID | Measurement | Result | Protocol |
+|---|---|---|---|
+| E107 | Where E95's time goes, and what generating on every core makes of it | on one thread, as E95 ran, a changed `land` shown in 435 ms at the median, the last product there after 386, of which the `flow` stage is 278: the preview lies in four of its regions, drained one after another. On every core with the regions still one by one, 379. With the regions drained at once, 213 to 246, of which the last frames waited for 2 322 signals at 256 a frame and not for the picture. Timed to the picture, three runs: `land` 165, 195 and 166 ms at the median, `roughness` 163, 196 and 179, at most 198; on one thread 478 and 443. With the far ground, one run: 1 701 and 1 953 ms, its products all there after 280 and the rest building far ground for a millisecond a frame | `measure_preview.gd`, `--threads 1` and `--far` |
+
 ## The desktop
 
 The owner's runs of `tools/measure.ps1` ([measuring.md](../guides/measuring.md)),
