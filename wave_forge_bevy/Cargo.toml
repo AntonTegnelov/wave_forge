@@ -29,7 +29,9 @@ bevy_color = "0.20.0"
 bevy_image = "0.20.0"
 bevy_reflect = "0.20.0"
 bevy_shader = "0.20.0"
-bevy_render = "0.20.0"
+# With the shader compiler that takes a second over the generator's kernels on Direct3D 12, rather
+# than the minutes Windows's own takes; it is linked into Windows builds and nothing elsewhere.
+bevy_render = { version = "0.20.0", features = ["statically-linked-dxc"] }
 bevy_transform = "0.20.0"
 # For the warning that a world draws with no sun: Bevy's own crates, already built through bevy_pbr.
 bevy_light = "0.20.0"
