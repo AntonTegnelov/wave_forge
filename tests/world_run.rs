@@ -4,7 +4,8 @@
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
-use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wave_forge::stages::{
     Edit, Edits, Pack, Painting, RunProgress, Runtime, StageError, StageWorker,
@@ -30,6 +31,8 @@ const PACK: &str = r#"(
 
 const TARGETS: [&str; 3] = ["ground", "surface", "trees"];
 const SIZE: [u32; 2] = [8, 8];
+/// How long a played world may take over anything here before a test gives up on it.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// A store in memory, by layer and chunk, counting the chunks it has been asked to give back.
 #[derive(Clone, Default)]
@@ -328,15 +331,12 @@ fn a_world_without_a_bound_cannot_be_run_whole() {
     assert!(matches!(result, Err(StageError::Unbounded)), "{result:?}");
 }
 
-/// Drains `worker` until `done` holds or it fails, for ten seconds at most.
+/// Drains `worker` until `done` holds or it fails, for [`PATIENCE`] at most.
 fn drain_until(worker: &mut StageWorker, done: impl Fn(&StageWorker) -> bool) {
     let started = Instant::now();
     while !done(worker) && worker.failure().is_none() {
         worker.drain();
-        assert!(
-            started.elapsed() < Duration::from_secs(10),
-            "nothing arrived"
-        );
+        assert!(started.elapsed() < PATIENCE, "nothing arrived");
         std::thread::yield_now();
     }
 }
@@ -355,10 +355,22 @@ fn a_played_world_serves_what_the_run_wrote_and_generates_nothing() {
         .collect();
 
     worker.request(&[wave_forge::FocusPoint::new(centre, 1)], &TARGETS);
+    // As a runtime asked the same holds them: each target where the request and its readers
+    // need it, and nowhere else.
+    let mut asked = runtime(PACK);
+    asked
+        .request(&[wave_forge::FocusPoint::new(centre, 1)], &TARGETS)
+        .expect("the stages");
+    asked.run_until_idle().expect("the stages run");
+    let lattice: Vec<ChunkCoord> = (-2..8)
+        .flat_map(|y| (-2..8).map(move |x| ChunkCoord::new(x, y, 0)))
+        .collect();
     drain_until(&mut worker, |worker| {
-        around
-            .iter()
-            .all(|&chunk| worker.points("trees", chunk).is_some())
+        lattice.iter().all(|&chunk| {
+            TARGETS.iter().all(|target| {
+                asked.product(target, chunk).is_none() || worker.shared(target, chunk).is_some()
+            })
+        })
     });
 
     assert!(worker.failure().is_none(), "{:?}", worker.failure());
@@ -383,25 +395,133 @@ fn a_played_world_serves_what_the_run_wrote_and_generates_nothing() {
         "a stage ran: {:?}",
         worker.timings()
     );
-    // As a runtime asked the same holds them: each target where the request and its readers
-    // need it, and nowhere else.
-    let mut asked = runtime(PACK);
-    asked
-        .request(&[wave_forge::FocusPoint::new(centre, 1)], &TARGETS)
-        .expect("the stages");
-    asked.run_until_idle().expect("the stages run");
-    for y in -2..8 {
-        for x in -2..8 {
-            let chunk = ChunkCoord::new(x, y, 0);
-            for target in TARGETS {
-                assert_eq!(
-                    worker.shared(target, chunk).is_some(),
-                    asked.product(target, chunk).is_some(),
-                    "{target} at {chunk:?}"
-                );
-            }
+    for &chunk in &lattice {
+        for target in TARGETS {
+            assert_eq!(
+                worker.shared(target, chunk).is_some(),
+                asked.product(target, chunk).is_some(),
+                "{target} at {chunk:?}"
+            );
         }
     }
+}
+
+/// A store as slow as a test needs: it says which chunk it is asked for, then waits to be let on,
+/// until the test drops its end and every read goes through.
+struct Slow {
+    store: Memory,
+    asked: Sender<ChunkCoord>,
+    on: Mutex<Receiver<()>>,
+}
+
+impl Slow {
+    /// A slow store of the whole world of [`PACK`], what it is asked for, and the end that holds
+    /// its reads.
+    fn of_the_world() -> (Self, Receiver<ChunkCoord>, Sender<()>) {
+        let mut store = Memory::default();
+        runtime(PACK)
+            .run_world(&TARGETS, &mut store, |_| ControlFlow::Continue(()))
+            .expect("a bounded pack");
+        let (asked, reads) = channel();
+        let (hold, on) = channel();
+        let slow = Self {
+            store,
+            asked,
+            on: Mutex::new(on),
+        };
+        (slow, reads, hold)
+    }
+}
+
+impl FrozenStore for Slow {
+    fn keep(&mut self, layer: &str, chunk: ChunkCoord, bytes: Vec<u8>) -> Result<(), StoreError> {
+        self.store.keep(layer, chunk, bytes)
+    }
+
+    fn fetch(&mut self, layer: &str, chunk: ChunkCoord) -> Result<Option<Vec<u8>>, StoreError> {
+        let _ = self.asked.send(chunk);
+        // An error is the test letting every read through.
+        let _ = self.on.lock().expect("one reader").recv();
+        self.store.fetch(layer, chunk)
+    }
+}
+
+// Closing a game joins this thread, which took minutes on a slow disk when it first read every
+// chunk the player had flown past.
+#[test]
+fn a_played_world_stops_after_the_chunk_it_is_reading_whatever_is_queued() {
+    let (store, reads, hold) = Slow::of_the_world();
+    let pack = Arc::new(Pack::parse(PACK).expect("a valid pack"));
+    let worker = StageWorker::play(pack, SIZE, Box::new(store));
+    for x in 0..6 {
+        let centre = ChunkCoord::new(x, 2, 0);
+        worker.request(&[wave_forge::FocusPoint::new(centre, 2)], &TARGETS);
+    }
+    reads.recv_timeout(PATIENCE).expect("a first read");
+
+    let thread = worker.finish();
+    drop(hold);
+    thread.join().expect("the thread ends");
+
+    assert_eq!(reads.try_iter().count(), 0, "chunks read after the stop");
+}
+
+#[test]
+fn a_played_world_reads_no_further_for_a_request_a_newer_one_replaced() {
+    let (store, reads, hold) = Slow::of_the_world();
+    let pack = Arc::new(Pack::parse(PACK).expect("a valid pack"));
+    let mut worker = StageWorker::play(Arc::clone(&pack), SIZE, Box::new(store));
+    let left = [wave_forge::FocusPoint::new(ChunkCoord::new(5, 4, 0), 1)];
+    let entered = [wave_forge::FocusPoint::new(ChunkCoord::new(0, 0, 0), 0)];
+    worker.request(&left, &TARGETS);
+    let first = reads.recv_timeout(PATIENCE).expect("a first read");
+
+    worker.request(&entered, &TARGETS);
+    drop(hold);
+
+    // As a runtime asked only for the newer request holds them, and nothing else.
+    let mut asked = runtime(PACK);
+    asked.request(&entered, &TARGETS).expect("the stages");
+    asked.run_until_idle().expect("the stages run");
+    let world: Vec<(&str, ChunkCoord)> = (0..5)
+        .flat_map(|y| (0..6).map(move |x| ChunkCoord::new(x, y, 0)))
+        .flat_map(|chunk| TARGETS.map(|target| (target, chunk)))
+        .collect();
+    drain_until(&mut worker, |worker| {
+        world.iter().all(|&(target, chunk)| {
+            worker.shared(target, chunk).as_deref() == asked.product(target, chunk)
+        })
+    });
+    assert!(worker.failure().is_none(), "{:?}", worker.failure());
+    worker.finish().join().expect("the thread ends");
+    for read in reads.try_iter() {
+        assert!(
+            TARGETS
+                .iter()
+                .any(|target| asked.product(target, read).is_some()),
+            "{read:?} was read for the request that was replaced, after {first:?}"
+        );
+    }
+}
+
+// A player who never stands still replaces every request before it is done.
+#[test]
+fn a_played_world_hands_over_the_ground_nearest_the_player_first() {
+    let (store, reads, hold) = Slow::of_the_world();
+    let pack = Arc::new(Pack::parse(PACK).expect("a valid pack"));
+    let mut worker = StageWorker::play(pack, SIZE, Box::new(store));
+    let centre = ChunkCoord::new(3, 2, 0);
+
+    worker.request(&[wave_forge::FocusPoint::new(centre, 2)], &TARGETS);
+    let first = reads.recv_timeout(PATIENCE).expect("a first read");
+    hold.send(()).expect("the store waits");
+    reads.recv_timeout(PATIENCE).expect("a second read");
+
+    assert_eq!(first, centre);
+    drain_until(&mut worker, |worker| {
+        worker.product("ground", centre).is_some()
+    });
+    assert!(worker.failure().is_none(), "{:?}", worker.failure());
 }
 
 #[test]

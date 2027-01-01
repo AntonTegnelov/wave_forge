@@ -342,7 +342,9 @@ written. A pack without a bound fails with
 `StageWorker::play(pack, size, store)` plays such a world back without generating anything: a
 request's chunks of each target come from the store, each chunk's entry read once for all its
 targets, and those no longer asked for are dropped, as
-a runtime's would be, so an engine draws a played world as it draws a generated one. A target chunk
+a runtime's would be, so an engine draws a played world as it draws a generated one. Entries arrive
+one by one, the nearest to a focus point first, and a newer request or the end of the worker is taken
+between two of them, so on a slow disk neither waits for more than one file. A target chunk
 the store lacks, and facts, edits, parameters, reports or a save, which would each need generating,
 stop its thread with a failure.
 
