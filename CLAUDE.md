@@ -1,5 +1,7 @@
 # Wave Forge
 
+Stage: alpha
+
 [docs/README.md](docs/README.md) lists every document and where to start, and
 [docs/guides/contributing.md](docs/guides/contributing.md) has the workflow.
 
