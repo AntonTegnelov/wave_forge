@@ -15,8 +15,7 @@
 
 use crate::backend::{BackendError, BackendLimits, BufferUsage, ComputeBackend};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 /// The workgroup memory the solver asks for when it makes its own device. Chunks of 8x8x8 with a
 /// one-cell halo at 81 tiles need about 23 KiB, over the 16 KiB every device must offer.
@@ -45,13 +44,96 @@ pub struct WgpuBackend {
     stale_cache: Mutex<bool>,
 }
 
-/// Work submitted to wgpu, how many of its readbacks have been mapped, and why the first that
-/// could not be was not.
+/// Work submitted to wgpu, and the readbacks that say it is done.
 #[derive(Debug)]
 pub struct WgpuSubmission {
-    mapped: Arc<AtomicUsize>,
-    failed: Arc<Mutex<Option<String>>>,
-    readbacks: usize,
+    mapping: Arc<Mapping>,
+}
+
+/// The readbacks of a submission on their way to being mapped. wgpu tells of each through a
+/// callback, on whichever thread polls the device: an engine's, when it owns the device.
+#[derive(Debug)]
+struct Mapping {
+    progress: Mutex<Progress>,
+    /// Signalled when the last readback has been told of.
+    complete: Condvar,
+}
+
+/// How far a submission's readbacks are.
+#[derive(Debug)]
+struct Progress {
+    /// How many wgpu has not told of yet.
+    outstanding: usize,
+    /// Why the first that could not be mapped was not.
+    failed: Option<String>,
+}
+
+impl Mapping {
+    fn of(readbacks: usize) -> Self {
+        Self {
+            progress: Mutex::new(Progress {
+                outstanding: readbacks,
+                failed: None,
+            }),
+            complete: Condvar::new(),
+        }
+    }
+
+    fn progress(&self) -> MutexGuard<'_, Progress> {
+        self.progress
+            .lock()
+            .expect("no thread panics holding the lock")
+    }
+
+    /// Notes what wgpu tells of one readback.
+    fn told(&self, result: Result<(), wgpu::BufferAsyncError>) {
+        let mut progress = self.progress();
+        progress.outstanding -= 1;
+        if let Err(error) = result {
+            progress.failed.get_or_insert_with(|| error.to_string());
+        }
+        if progress.outstanding == 0 {
+            self.complete.notify_all();
+        }
+    }
+
+    /// Whether every readback has been mapped.
+    ///
+    /// # Errors
+    /// As [`Progress::mapped`].
+    fn is_complete(&self) -> Result<bool, BackendError> {
+        let progress = self.progress();
+        if progress.outstanding > 0 {
+            return Ok(false);
+        }
+        progress.mapped().map(|()| true)
+    }
+
+    /// Blocks until wgpu has told of every readback.
+    ///
+    /// # Errors
+    /// As [`Progress::mapped`].
+    fn wait(&self) -> Result<(), BackendError> {
+        self.complete
+            .wait_while(self.progress(), |progress| progress.outstanding > 0)
+            .expect("no thread panics holding the lock")
+            .mapped()
+    }
+}
+
+impl Progress {
+    /// Whether all that wgpu has told of were mapped.
+    ///
+    /// # Errors
+    /// [`BackendError::Readback`] with why the first that failed was not, a lost device say.
+    fn mapped(&self) -> Result<(), BackendError> {
+        match &self.failed {
+            Some(reason) => Err(BackendError::Readback(format!(
+                "a readback could not be mapped: {reason}"
+            ))),
+            None => Ok(()),
+        }
+    }
 }
 
 impl WgpuBackend {
@@ -236,24 +318,6 @@ impl WgpuBackend {
                 self.limits.workgroup_storage
             ),
         }
-    }
-}
-
-/// Whether every readback of a submission whose mappings have all completed was mapped.
-///
-/// # Errors
-/// [`BackendError::Readback`] with why the first that failed was not, a lost device say.
-fn mapped_all(submission: &WgpuSubmission) -> Result<(), BackendError> {
-    match submission
-        .failed
-        .lock()
-        .expect("no thread panics holding the lock")
-        .as_ref()
-    {
-        Some(reason) => Err(BackendError::Readback(format!(
-            "a readback could not be mapped: {reason}"
-        ))),
-        None => Ok(()),
     }
 }
 
@@ -486,49 +550,31 @@ impl ComputeBackend for WgpuBackend {
             encoder.copy_buffer_to_buffer(from, 0, to, 0, to.size());
         }
         self.queue.submit(Some(encoder.finish()));
-        // Mapping is queued behind the submission, so the count reaching the readbacks is what says
-        // the dispatch is done. It is the only completion signal that does not block.
-        let mapped = Arc::new(AtomicUsize::new(0));
-        let failed = Arc::new(Mutex::new(None));
+        // Mapping is queued behind the submission, so the readbacks being mapped is what says the
+        // dispatch is done. It is the only completion signal that does not block.
+        let mapping = Arc::new(Mapping::of(readbacks.len()));
         for (_, to) in readbacks {
-            let (mapped, failed) = (Arc::clone(&mapped), Arc::clone(&failed));
-            to.slice(..).map_async(wgpu::MapMode::Read, move |result| {
-                if let Err(error) = result {
-                    failed
-                        .lock()
-                        .expect("no thread panics holding the lock")
-                        .get_or_insert(error.to_string());
-                }
-                mapped.fetch_add(1, Ordering::Release);
-            });
+            let mapping = Arc::clone(&mapping);
+            to.slice(..)
+                .map_async(wgpu::MapMode::Read, move |result| mapping.told(result));
         }
-        Ok(WgpuSubmission {
-            mapped,
-            failed,
-            readbacks: readbacks.len(),
-        })
+        Ok(WgpuSubmission { mapping })
     }
 
     fn is_done(&self, submission: &Self::Submission) -> Result<bool, BackendError> {
         self.device
             .poll(wgpu::PollType::Poll)
             .map_err(|error| BackendError::Dispatch(error.to_string()))?;
-        if submission.mapped.load(Ordering::Acquire) < submission.readbacks {
-            return Ok(false);
-        }
-        mapped_all(submission).map(|()| true)
+        submission.mapping.is_complete()
     }
 
     fn wait(&self, submission: &Self::Submission) -> Result<(), BackendError> {
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|error| BackendError::Dispatch(error.to_string()))?;
-        if submission.mapped.load(Ordering::Acquire) < submission.readbacks {
-            return Err(BackendError::Readback(
-                "the device finished but a readback was not mapped".to_owned(),
-            ));
-        }
-        mapped_all(submission)
+        // The device is done, but another thread's poll may have collected the callbacks and not
+        // run them all yet, so the count is waited for and not read.
+        submission.mapping.wait()
     }
 
     fn read(&self, readback: &Self::Buffer, words: &mut [u32]) -> Result<(), BackendError> {

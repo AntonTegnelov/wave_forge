@@ -4,6 +4,7 @@
 //! timings live in `block_solver_bench.rs`.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use wfc_core::reference::ReferenceSolver;
 use wfc_core::rules::AXES;
@@ -75,6 +76,27 @@ impl OneChunk {
         let backend = WgpuBackend::from_env().expect("a compute device");
         BlockSolver::new(backend, Arc::clone(&self.ruleset), config).expect("a solver")
     }
+}
+
+/// A device as an engine makes one and shares it, on the adapter the other tests run on.
+fn engine_device() -> (wgpu::Device, wgpu::Queue) {
+    // Never dropped, as the backend's own is not: the last instance takes the driver with it.
+    let instance = Box::leak(Box::new(wgpu::Instance::new(
+        wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
+    )));
+    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let wanted = std::env::var("WGPU_ADAPTER_NAME")
+        .unwrap_or_default()
+        .to_lowercase();
+    let adapter = adapters
+        .into_iter()
+        .find(|adapter| adapter.get_info().name.to_lowercase().contains(&wanted))
+        .expect("the adapter the tests run on");
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_limits: adapter.limits(),
+        ..Default::default()
+    }))
+    .expect("a device")
 }
 
 /// Tiles that may only touch themselves, so one choice decides a whole region. With more tiles than
@@ -479,6 +501,59 @@ fn a_batch_is_polled_rather_than_waited_on() {
         matches!(solver.poll(job), Err(SolverError::UnknownJob(_))),
         "a job is taken once"
     );
+}
+
+// An engine that draws with the device polls it every frame, and whichever thread polls runs the
+// callbacks of every readback that is done. The engine's own callback, which takes a while, comes
+// before the solver's whenever its work was submitted first, so the solver often looks while the
+// engine's thread has collected its callback and not run it.
+#[test]
+fn a_solve_waits_for_a_readback_another_thread_collected() {
+    let chunk = OneChunk::new(ChunkShape { x: 2, y: 2, z: 1 }, stripes(2), &Prior::open(2));
+    let (device, queue) = engine_device();
+    let backend = WgpuBackend::from_device(device.clone(), queue.clone());
+    let mut solver = BlockSolver::new(backend, Arc::clone(&chunk.ruleset), SolverConfig::default())
+        .expect("a solver");
+
+    let drawing = AtomicBool::new(true);
+    let failed = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while drawing.load(Ordering::Relaxed) {
+                draw_a_frame(&device, &queue);
+            }
+        });
+        let failed = (0..200).find_map(|seed| {
+            let job = solver
+                .start(chunk.batch(&[(0, seed)]))
+                .expect("a well-formed batch");
+            solver.wait(job).err().map(|error| (seed, error))
+        });
+        drawing.store(false, Ordering::Relaxed);
+        failed
+    });
+
+    assert!(failed.is_none(), "a solve failed: {failed:?}");
+}
+
+/// Submits work to the device, reads it back with a callback that takes a while, and polls until
+/// the device is done, as an engine's frame does.
+fn draw_a_frame(device: &wgpu::Device, queue: &wgpu::Queue) {
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 4,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder.clear_buffer(&buffer, 0, None);
+    queue.submit(Some(encoder.finish()));
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |result| {
+        result.expect("the engine's buffer maps");
+        std::thread::sleep(Duration::from_millis(2));
+    });
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("the device polls");
 }
 
 #[test]
