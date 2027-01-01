@@ -80,8 +80,8 @@ installs them, each with a check `verify.sh` runs: `history` puts a GDScript his
 continent as tables of facts (N11), and `new_world` generates the maximal continent whole when a
 player starts a new world, with the game's history, a progress screen, stopping and resuming, and
 then plays it from its folder (M2). The maximal continent itself is `examples/continent` (M1). On
-the development machine both hold their 10 minutes, and M1's playback has single frames over its
-bar ([#442](https://github.com/AntonTegnelov/wave_forge/issues/442); [measurements.md](../research/measurements.md) E90 to E92).
+the development machine both hold their 10 minutes, and M1's playback its frame bar
+([measurements.md](../research/measurements.md) E90, E91, E106).
 
 **Tooling.** The `wave-forge` CLI, PNG and isometric renderers, frames and a video of a chunk's
 solve round by round (`wfc-solve-video`), a screen saver that places a city block by block as the
@@ -121,11 +121,12 @@ Each is a gap between the code and the design or the stories, with where it is t
   Godot's frame loop free; a backend over Godot's device would have to be built to be compared
   ([engine-integration.md](../architecture/engine-integration.md#godot-the-solver-stays-on-its-own-device),
   [#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
-- **Two bars are missed on the development machine.** The slowest frame walking is 11 to 37 ms where P1
-  asks for 8 ([#563](https://github.com/AntonTegnelov/wave_forge/issues/563)), and the editor's preview shows a changed height in about 0.45 s
+- **Two bars are missed on the development machine.** The slowest frame walking is 11 to 17 ms on a busy
+  host where P1 asks for 8, the same as standing still, so it is drawing's
+  ([measurements.md](../research/measurements.md) E105), and the editor's preview shows a changed height in about 0.45 s
   where P6 asks for 0.2 ([#562](https://github.com/AntonTegnelov/wave_forge/issues/562)).
 - **Every number is from an NVIDIA GPU**, the development machine's GTX 1080 or the owner's RTX 3070
-  ([measurements.md](../research/measurements.md) E90 to E102, D1 to D49)
+  ([measurements.md](../research/measurements.md) E90 to E106, D1 to D49)
   ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
 - **Order independence has a limit:** worlds more than one chunk tall
   ([world.md](../architecture/world.md#what-determinism-means-here)). The city needs a repair in
@@ -148,7 +149,7 @@ Each is a gap between the code and the design or the stories, with where it is t
   and volumes one `f32` per voxel between two levels, whose surface both engines draw and collide
   with, materials included; Carve stages cut tunnels and rooms into them, and a player digs and
   fills them through the edits log. Godot meshes surfaces on a thread of their own and holds P1's
-  bars on the owner's desktop (D21) but not its slowest frame on the development machine (E100), and Bevy still meshes on its
+  bars on the owner's desktop (D21) and the node's share of them on the development machine (E105), and Bevy still meshes on its
   main thread;
   curves from region jobs, networks between sites and tables are drawn into height fields; tables of facts reach stages through a focused row, sites, towns and
   roads

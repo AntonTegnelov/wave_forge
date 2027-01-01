@@ -653,6 +653,18 @@ driver does not do.
 |---|---|---|---|
 | E103 | The city's kernel for 8×8×8 chunks without a halo and with one cell of it, with DXC and with FXC, the compiler wgpu falls back to on Windows | starting the first solve: DXC 0.59 and 0.95 s, FXC 83.3 and 133.3 s. Waiting for it: 132 and 236 s, and 360 and 645 s. The second solve: 73 and 113 ms, and 40 and 72 ms. So the minutes before D30's first frame are FXC's | a throwaway test at `0945370` |
 
+### Slow frames, split ([#563], [#442], 2027-01-01)
+
+Protocol: the development machine as in the full pass above, drawn in a window of 1916 by 1053 on
+Forward+ with vsync off, the extension in release, phases of 20 s. Other containers used the host all
+along; the load average stands beside what it bears on.
+
+| ID | Measurement | Result | Protocol |
+|---|---|---|---|
+| E104 | The city walked at 4.2 m/s, E98's, with each batch solved in one dispatch, in one on a queue of the lowest global priority, and split into dispatches; and what splitting costs a batch, the median of 15 | one dispatch: slowest frame 36.4 to 40.2 ms in three runs, the node's own time at most 1.3 and the slow frames those whose GPU time is a batch's. Low priority: 35.9 and 37.4. Split 32 times at 128 steps 18.4, 64 times at 32 steps 12.8, one run each; standing still, with nothing solved, 9.0 to 10.3. A batch of 1, 16, 64 and 256 regions takes 5.0, 23.5, 30.5 and 37.0 ms in one dispatch, 5.0, 29.5, 42.2 and 60.6 split 32 times, and 6.0, 31.8, 45.9 and 63.9 split 64 times, each solving the same regions to the same tiles | `measure_city.gd`; `a_batch_split_into_dispatches_against_one` |
+| E105 | P1's three walks after the node's work is split over frames and the solver's batches are split 64 times, E94's, E98's and E100's; three runs at a load average of 30 to 58 on 28 threads, where those ran on a quieter host | the city: streaming, slowest 16.1 to 16.8 ms, p99 10.8 to 11.6, the node's p99 0.85 to 0.88 and at most 1.3 to 1.6; standing still, slowest 16.1 to 17.4, p99 10.8 to 11.9. The preset: slowest 11.2 to 12.8, the node's p99 1.32 to 1.56 and at most 6.0. The caves: slowest 10.6 to 10.8, the node's p99 1.33 to 1.43 and at most 3.1 to 4.0. Single runs on a quieter host: the preset 8.9 and 10.6, the caves 7.0. So the node keeps its bar, a streaming frame is no slower than a still one, and what is over 8 ms is drawing beside others' load | `measure_city.gd`, `measure_city_preset.gd`, `measure_volume.gd` |
+| E106 | E92's playback once a played world reads its directory one chunk's file at a time ([#561]), of a directory on a memory disk; three runs | walking: p50 2.46 to 2.50 ms, p99 3.87 to 5.36, slowest 7.8 to 9.4. Flying: p50 2.71 to 2.77, p99 3.93 to 6.16, slowest 8.3 to 10.4; the node's own time at most 5.3 to 7.6. 842 MB at most. A fourth run, before these, met one frame of 131 ms walking, of which the node's was 0.1 | `measure_playback.gd` |
+
 ## The desktop
 
 The owner's runs of `tools/measure.ps1` ([measuring.md](../guides/measuring.md)),
@@ -748,7 +760,8 @@ Measurements the current code still waits for.
   development machine could measure it now, but there is no such backend to measure
   ([engine-integration.md](../architecture/engine-integration.md#godot-the-solver-stays-on-its-own-device)).
 - **What the single frames of seconds are** that some runs meet outside the node: 2.8 s in one playback
-  of seven (E92) and 5.8 s in one city flight of three (E98).
+  of seven (E92), 5.8 s in one city flight of three (E98), and 2.5 s in one city walk whose frames were
+  also traced. None has been met twice in a row, and nothing in the node or the solver ran for as long.
 - **What a kernel step's floor consists of.** At one chunk, µs per step fits about 11 µs plus
   0.85 µs per cell an invocation owns (K10), and the slowest chunk's step cost stays flat from 1 to
   64 chunks (K11), which rules out barriers as the main cost. The 11 µs is a fit to five points on
@@ -860,6 +873,7 @@ Measurements the current code still waits for.
 [#534]: https://github.com/AntonTegnelov/wave_forge/issues/534
 [#514]: https://github.com/AntonTegnelov/wave_forge/issues/514
 [#277]: https://github.com/AntonTegnelov/wave_forge/issues/277
+[#561]: https://github.com/AntonTegnelov/wave_forge/issues/561
 [#562]: https://github.com/AntonTegnelov/wave_forge/issues/562
 [#563]: https://github.com/AntonTegnelov/wave_forge/issues/563
 [#566]: https://github.com/AntonTegnelov/wave_forge/issues/566
