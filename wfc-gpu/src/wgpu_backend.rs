@@ -90,7 +90,7 @@ impl Mapping {
         let mut progress = self.progress();
         progress.outstanding -= 1;
         if let Err(error) = result {
-            progress.failed.get_or_insert(error.to_string());
+            progress.failed.get_or_insert_with(|| error.to_string());
         }
         if progress.outstanding == 0 {
             self.complete.notify_all();
