@@ -48,6 +48,13 @@ chunk beyond its radius). It also converts between spaces: `chunk_at`, `translat
 The plugin asks for new chunks, starts batches and collects results in two systems per frame, and
 nothing blocks.
 
+On Windows, stay on Vulkan, which wgpu tries first and so Bevy picks where the driver has it. On
+Direct3D 12 (`WGPU_BACKEND=dx12`) Bevy's frames stall even with nothing generating: on the same RTX
+3070, the slowest in a hundred took 13 to 25 ms or more, and on Vulkan 3 ms. wgpu alone draws a like scene evenly on both, so the stalls come from how Bevy drives
+Direct3D 12 and not from the solver, whichever device it runs on
+([measurements.md](../research/measurements.md) D29 to D31,
+[#318](https://github.com/AntonTegnelov/wave_forge/issues/318)).
+
 ## Packs of stages
 
 `WaveForgeStagesPlugin::new(targets, settings, build)` runs a pack of stages
