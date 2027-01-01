@@ -1,0 +1,13 @@
+   Compiling wave_forge v0.1.0 (C:\wave_forge-measure)
+    Finished `release` profile [optimized] target(s) in 35.36s
+     Running tests\interactive_edit.rs (<home>\AppData\Local\wave_forge\target\wave_forge\release\deps\interactive_edit-7eb7de4415472393.exe)
+
+running 1 test
+interactive_edit: first preview 72.80 ms
+interactive_edit: trees: median 0.82 ms, max 0.92 ms; per change: thicket 25 chunks 0.65 ms, trees 9 chunks 0.08 ms
+interactive_edit: roughness: median 72.54 ms, max 72.83 ms; per change: coast 100 chunks 12.55 ms, debris 25 chunks 0.63 ms, eroded 64 chunks 38.23 ms, height 25 chunks 0.60 ms, land 100 chunks 11.51 ms, surface 25 chunks 0.78 ms, trees 9 chunks 0.12 ms, weathered 25 chunks 7.56 ms
+interactive_edit: land: median 76.10 ms, max 78.17 ms; per change: coast 100 chunks 12.76 ms, debris 25 chunks 0.65 ms, eroded 64 chunks 40.51 ms, height 25 chunks 0.60 ms, land 100 chunks 11.64 ms, surface 25 chunks 0.88 ms, trees 9 chunks 0.13 ms, weathered 25 chunks 7.78 ms
+test a_changed_parameter_updates_a_three_by_three_preview ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+

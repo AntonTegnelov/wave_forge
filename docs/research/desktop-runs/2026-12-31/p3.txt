@@ -1,0 +1,2 @@
+measure_first_play kernels=cold playable_s=1.18 town_s=0.88
+measure_first_play kernels=cached playable_s=1.18 town_s=0.89

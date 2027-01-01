@@ -1,0 +1,5 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+measure_city_preset adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus size=1920x1061 reduced=false speed=4.2 frames=17038 p50_ms=1.17 p99_ms=1.65 max_ms=9.58 node_p50_ms=0.19 node_p99_ms=0.37 node_max_ms=7.52

@@ -1,0 +1,4 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+measure_volume: load_s=0.31 chunks=126 volume_ms_per_chunk=3.554 volume_slowest_ms=4.391 surfaces=84 surface_ms_per_chunk=0.268 walk_surfaces=35 walk_surface_ms_per_chunk=0.247 frames=2899 frame_p50_ms=6.90 frame_p99_ms=6.95 frame_max_ms=7.04 walk_node_p50_ms=0.015 walk_node_p99_ms=0.117 walk_node_max_ms=3.473 slowest_frame_ms=4.849 slowest_frame_grounds=2 slowest_frame_grounds_ms=1.454 slowest_frame_bodies=1 slowest_frame_bodies_ms=3.386

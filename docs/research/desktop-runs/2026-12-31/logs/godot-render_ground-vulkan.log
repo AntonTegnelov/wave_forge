@@ -1,0 +1,8 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+render_ground: saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/ground.png, 49 chunks of ground, 25 with grass
+render_ground: saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/grass.png, grass close up
+render_ground: 0.73 ms a frame with grass (25 chunks, 12800 blades drawn, most collapsed where there is no cover), 0.66 ms without, on NVIDIA GeForce RTX 3070
+render_ground: the viewport's GPU time, 0.337 ms a frame with grass, 0.323 ms without

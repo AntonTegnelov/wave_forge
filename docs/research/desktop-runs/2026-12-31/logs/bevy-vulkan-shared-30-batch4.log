@@ -1,0 +1,8 @@
+2026-12-31T13:47:34.109440Z  INFO bevy_render::renderer: AdapterInfo { name: "NVIDIA GeForce RTX 3070", vendor: 4318, device: 9348, device_type: DiscreteGpu, device_pci_bus_id: "0000:07:00.0", driver: "NVIDIA", driver_info: "621.24", backend: Vulkan, subgroup_min_size: 32, subgroup_max_size: 32, transient_saves_memory: Some(false), limit_bucket: None }
+2026-12-31T13:47:34.222878Z  INFO bevy_pbr::cluster: GPU clustering is supported on this device.
+2026-12-31T13:47:34.222919Z  INFO bevy_render::batching::gpu_preprocessing: GPU preprocessing is fully supported on this device.
+2026-12-31T13:47:34.276063Z ERROR bevy_core_pipeline::tonemapping: TonyMcMapFace tonemapping requires the `tonemapping_luts` feature.
+                    Either enable the `tonemapping_luts` feature for bevy in `Cargo.toml` (recommended),
+                    or use a different `Tonemapping` method for your `Camera2d`/`Camera3d`.
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=4 speed=30 phase=idle frames=9089 p50_ms=2.16 p99_ms=2.67 max_ms=5.06 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=4 speed=30 phase=streaming frames=8790 p50_ms=2.19 p99_ms=4.02 max_ms=7.47 chunks=740
