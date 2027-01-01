@@ -18,7 +18,7 @@ use crate::ChunkCoord;
 use crate::frozen::FrozenStore;
 use crate::scheduler::FocusPoint;
 use crate::worker::panic_message;
-use std::collections::btree_map::Entry;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::panic::AssertUnwindSafe;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
@@ -35,8 +35,7 @@ const TOWN_WAIT: Duration = Duration::from_millis(10);
 enum Order {
     Request {
         focus: Vec<FocusPoint>,
-        /// Each target and its own radius, if it has one.
-        targets: Vec<(String, Option<u32>)>,
+        targets: Vec<Target>,
     },
     Facts(Facts),
     Edits(Edits),
@@ -492,8 +491,14 @@ impl Drop for StageWorker {
     }
 }
 
-/// The playback thread of [`StageWorker::play`]: each request's chunks of its targets from the
-/// store, those no longer asked for dropped.
+/// A target of a request and its own radius, if it has one.
+type Target = (String, Option<u32>);
+
+/// A target's chunk, in the target's own lattice.
+type TargetChunk = (String, ChunkCoord);
+
+/// The thread of a played world: serves requests from `store` until it is told to stop, and reports
+/// why if it cannot go on.
 fn play(
     pack: &Pack,
     size: [u32; 2],
@@ -501,85 +506,159 @@ fn play(
     orders: &Receiver<Order>,
     reports: &Sender<Report>,
 ) {
-    let mut held: BTreeSet<(String, ChunkCoord)> = BTreeSet::new();
-    for order in orders {
-        let (focus, targets) = match order {
-            Order::Stop => return,
-            Order::Request { focus, targets } => (focus, targets),
-            Order::Facts(_)
-            | Order::Edits(_)
-            | Order::Params(_)
-            | Order::Focus { .. }
-            | Order::Painting { .. }
-            | Order::Save
-            | Order::Load(_)
-            | Order::ScatterReport { .. } => {
-                let _ = reports.send(Report::Failed(
-                    "a played world was generated once and changes only by being run again"
-                        .to_owned(),
-                ));
-                return;
+    if let Err(reason) = serve(pack, size, store.as_mut(), orders, reports) {
+        let _ = reports.send(Report::Failed(reason));
+    }
+}
+
+/// Reads one entry of the store at a time and looks for orders between two of them, since a slow
+/// disk can take seconds over an entry: a stop then waits for one entry at most, and a request that
+/// a newer one replaced is not read further. Each entry is reported as it is read, so a player who
+/// moves on before a request is done still gets what was read of it.
+fn serve(
+    pack: &Pack,
+    size: [u32; 2],
+    store: &mut dyn FrozenStore,
+    orders: &Receiver<Order>,
+    reports: &Sender<Report>,
+) -> Result<(), String> {
+    let mut held: BTreeSet<TargetChunk> = BTreeSet::new();
+    let mut targets: Vec<Target> = Vec::new();
+    // The entries the newest request still lacks, nearest last, and what to take from each.
+    let mut unread: Vec<(ChunkCoord, Vec<TargetChunk>)> = Vec::new();
+    loop {
+        // With nothing left to read there is nothing to do until an order arrives.
+        let awaited = if unread.is_empty() {
+            match orders.recv() {
+                Ok(order) => Some(order),
+                Err(_) => return Ok(()),
             }
+        } else {
+            None
         };
-        // Each target's chunks around the focus points, in its own lattice, inside the bound, and
-        // as a runtime would hold them, every other target a target reads within its reach of it.
-        let mut needed: BTreeSet<(String, ChunkCoord)> = BTreeSet::new();
-        for (target, radius) in &targets {
-            let Some(reach) = pack.reach(target, size) else {
-                let _ = reports.send(Report::Failed(format!("no stage is named {target:?}")));
-                return;
+        let mut newest = None;
+        for order in awaited.into_iter().chain(orders.try_iter()) {
+            match order {
+                Order::Stop => return Ok(()),
+                Order::Request { focus, targets } => newest = Some((focus, targets)),
+                Order::Facts(_)
+                | Order::Edits(_)
+                | Order::Params(_)
+                | Order::Focus { .. }
+                | Order::Painting { .. }
+                | Order::Save
+                | Order::Load(_)
+                | Order::ScatterReport { .. } => {
+                    return Err(
+                        "a played world was generated once and changes only by being run again"
+                            .to_owned(),
+                    );
+                }
+            }
+        }
+        if let Some((focus, asked)) = newest {
+            let needed = chunks_needed(pack, size, &focus, &asked)?;
+            let gone: Vec<TargetChunk> = held.difference(&needed).cloned().collect();
+            held.retain(|chunk| needed.contains(chunk));
+            if !gone.is_empty() {
+                let _ = reports.send(Report::Dropped(gone));
+            }
+            unread = entries_nearest_last(pack, size, &focus, needed.difference(&held));
+            targets = asked;
+        }
+        if let Some((at, wanted)) = unread.pop() {
+            let arrived = read_entry(store, at, &wanted, &targets)?;
+            held.extend(wanted);
+            let _ = reports.send(Report::Generated(arrived, Vec::new()));
+        }
+    }
+}
+
+/// Each target's chunks around the focus points, in its own lattice, inside the bound, and as a
+/// runtime would hold them, every other target a target reads within its reach of it.
+///
+/// # Errors
+/// If the pack has no stage of a target's name.
+fn chunks_needed(
+    pack: &Pack,
+    size: [u32; 2],
+    focus: &[FocusPoint],
+    targets: &[Target],
+) -> Result<BTreeSet<TargetChunk>, String> {
+    let mut needed = BTreeSet::new();
+    for (target, radius) in targets {
+        let reach = pack
+            .reach(target, size)
+            .ok_or_else(|| format!("no stage is named {target:?}"))?;
+        for (stage, _) in targets {
+            let Some(&cells) = reach.get(stage) else {
+                continue;
             };
-            for (stage, _) in &targets {
-                let Some(&cells) = reach.get(stage) else {
-                    continue;
-                };
-                let scale = pack.scale(stage).expect("a stage the pack names");
-                // The reach in chunks of the WFC lattice, as the focus points' radii are.
-                let beyond = [0, 1].map(|axis| cells[axis].div_ceil(size[axis]) as i32);
-                for point in &focus {
-                    let radius = radius.unwrap_or(point.radius) as i32;
-                    let within = beyond.map(|beyond| radius + beyond);
-                    for chunk in super::runtime::chunks_around(point.chunk, within, scale) {
-                        let [sx, sy] = size.map(|side| (side * scale) as f32);
-                        let min = [chunk.x as f32 * sx, chunk.y as f32 * sy];
-                        if pack
-                            .bound()
-                            .is_none_or(|bound| bound.meets(min, [min[0] + sx, min[1] + sy]))
-                        {
-                            needed.insert((stage.clone(), chunk));
-                        }
+            let scale = pack.scale(stage).expect("a stage the pack names");
+            // The reach in chunks of the WFC lattice, as the focus points' radii are.
+            let beyond = [0, 1].map(|axis| cells[axis].div_ceil(size[axis]) as i32);
+            for point in focus {
+                let radius = radius.unwrap_or(point.radius) as i32;
+                let within = beyond.map(|beyond| radius + beyond);
+                for chunk in super::runtime::chunks_around(point.chunk, within, scale) {
+                    let [sx, sy] = size.map(|side| (side * scale) as f32);
+                    let min = [chunk.x as f32 * sx, chunk.y as f32 * sy];
+                    if pack
+                        .bound()
+                        .is_none_or(|bound| bound.meets(min, [min[0] + sx, min[1] + sy]))
+                    {
+                        needed.insert((stage.clone(), chunk));
                     }
                 }
             }
         }
-        let gone: Vec<(String, ChunkCoord)> = held.difference(&needed).cloned().collect();
-        let mut arrived = Vec::new();
-        // A run kept each chunk's targets together: read each chunk's entry once.
-        let mut entries: BTreeMap<ChunkCoord, Vec<(String, Vec<u8>)>> = BTreeMap::new();
-        for (stage, chunk) in needed.difference(&held) {
-            let scale = pack.scale(stage).expect("a stage the pack names");
-            let at = super::world_run::entry_of(pack, scale, *chunk, size);
-            let products = match entries.entry(at) {
-                Entry::Occupied(kept) => kept.into_mut(),
-                Entry::Vacant(vacant) => {
-                    let entry = super::world_run::kept(store.as_mut(), at).and_then(|entry| {
-                        if entry.is_none() {
-                            let targets: Vec<&str> =
-                                targets.iter().map(|(target, _)| target.as_str()).collect();
-                            super::world_run::refuse_older_layout(store.as_mut(), &targets, at)?;
-                        }
-                        Ok(entry.map_or_else(Vec::new, |entry| entry.products))
-                    });
-                    match entry {
-                        Ok(entry) => vacant.insert(entry),
-                        Err(error) => {
-                            let _ = reports.send(Report::Failed(error.to_string()));
-                            return;
-                        }
-                    }
-                }
-            };
-            let product = products
+    }
+    Ok(needed)
+}
+
+/// The store's entries that hold `chunks`, each once with the chunks to take from it, the nearest
+/// to a focus point last. A player who keeps moving replaces requests before they are done, and
+/// reading the nearest first is what still fills the ground around them.
+fn entries_nearest_last<'chunks>(
+    pack: &Pack,
+    size: [u32; 2],
+    focus: &[FocusPoint],
+    chunks: impl Iterator<Item = &'chunks TargetChunk>,
+) -> Vec<(ChunkCoord, Vec<TargetChunk>)> {
+    let mut entries: BTreeMap<ChunkCoord, Vec<TargetChunk>> = BTreeMap::new();
+    for (stage, chunk) in chunks {
+        let scale = pack.scale(stage).expect("a stage the pack names");
+        entries
+            .entry(super::world_run::entry_of(pack, scale, *chunk, size))
+            .or_default()
+            .push((stage.clone(), *chunk));
+    }
+    let mut entries: Vec<_> = entries.into_iter().collect();
+    entries.sort_by_key(|(at, _)| Reverse(focus.iter().map(|point| point.distance(*at)).min()));
+    entries
+}
+
+/// The products of `wanted` from the store's entry at `at`, which a run kept them in together.
+///
+/// # Errors
+/// If the store fails, or does not hold them all.
+fn read_entry(
+    store: &mut dyn FrozenStore,
+    at: ChunkCoord,
+    wanted: &[TargetChunk],
+    targets: &[Target],
+) -> Result<Vec<(String, ChunkCoord, Arc<Product>)>, String> {
+    let entry = super::world_run::kept(store, at).map_err(|error| error.to_string())?;
+    if entry.is_none() {
+        let targets: Vec<&str> = targets.iter().map(|(target, _)| target.as_str()).collect();
+        super::world_run::refuse_older_layout(store, &targets, at)
+            .map_err(|error| error.to_string())?;
+    }
+    let products = entry.map_or_else(Vec::new, |entry| entry.products);
+    wanted
+        .iter()
+        .map(|(stage, chunk)| {
+            let (_, bytes) = products
                 .iter()
                 .find(|(name, _)| name == stage)
                 .ok_or_else(|| {
@@ -587,28 +666,13 @@ fn play(
                         "the store holds no chunk {chunk:?} of stage {stage:?}; run the world \
                          with it as a target"
                     )
-                })
-                .and_then(|(_, bytes)| {
-                    super::codec::decode(bytes).map_err(|error| {
-                        format!("the store's chunk {chunk:?} of stage {stage:?}: {error}")
-                    })
-                });
-            match product {
-                Ok(product) => arrived.push((stage.clone(), *chunk, Arc::new(product))),
-                Err(reason) => {
-                    let _ = reports.send(Report::Failed(reason));
-                    return;
-                }
-            }
-        }
-        held = needed;
-        if !gone.is_empty() {
-            let _ = reports.send(Report::Dropped(gone));
-        }
-        if !arrived.is_empty() {
-            let _ = reports.send(Report::Generated(arrived, Vec::new()));
-        }
-    }
+                })?;
+            let product = super::codec::decode(bytes).map_err(|error| {
+                format!("the store's chunk {chunk:?} of stage {stage:?}: {error}")
+            })?;
+            Ok((stage.clone(), *chunk, Arc::new(product)))
+        })
+        .collect()
 }
 
 /// The thread: build, then alternate between taking orders and a step of generation.

@@ -124,8 +124,6 @@ Each is a gap between the code and the design or the stories, with where it is t
 - **Two bars are missed on the development machine.** The slowest frame walking is 11 to 37 ms where P1
   asks for 8 ([#563](https://github.com/AntonTegnelov/wave_forge/issues/563)), and the editor's preview shows a changed height in about 0.45 s
   where P6 asks for 0.2 ([#562](https://github.com/AntonTegnelov/wave_forge/issues/562)).
-- **Quitting a played world can hang on a slow disk**, since it reads every queued chunk first
-  ([#561](https://github.com/AntonTegnelov/wave_forge/issues/561)).
 - **Every number is from an NVIDIA GPU**, the development machine's GTX 1080 or the owner's RTX 3070
   ([measurements.md](../research/measurements.md) E90 to E102, D1 to D49)
   ([#39](https://github.com/AntonTegnelov/wave_forge/issues/39)).
