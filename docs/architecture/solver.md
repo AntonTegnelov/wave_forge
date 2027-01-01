@@ -1,7 +1,7 @@
 # The solver
 
 How one region is solved: the model the solver works on, the block kernel that solves a batch of
-regions in one GPU dispatch, and the seams around it. How regions become a streamed world is in
+regions in one GPU submission, and the seams around it. How regions become a streamed world is in
 [world.md](world.md). The numbers each decision rests on are in
 [measurements.md](../research/measurements.md), and the story of the solver this one replaced is in
 [per-collapse-solver.md](../research/per-collapse-solver.md).
@@ -125,15 +125,30 @@ world decides what to do: it repairs the chunk ([world.md](world.md#repairs)).
 ### Where each step runs
 
 Measurement settled it ([#7](https://github.com/AntonTegnelov/wave_forge/issues/7)): **everything
-runs on the device, inside one dispatch per batch.** In the order the measurements forced it:
+runs on the device, in one submission per batch.** In the order the measurements forced it:
 
 - A per-collapse loop is dominated by what surrounds each collapse, not by the collapse. Every
   round-trip drained the queue and copied the grid. With the whole region in workgroup memory there
   is no round-trip to pay for.
 - Per-step cost tracks per-cell sweep work, not the number of barriers, so a kernel that sweeps a
   whole region per step is not wasteful.
-- A dispatch lasts as long as its slowest region, so many regions per dispatch is what makes the
-  device pay off.
+- A batch lasts as long as its slowest region, so many regions per batch is what makes the device
+  pay off.
+
+**Beside an engine that draws on a device of its own, a batch is split into many short dispatches**
+(`SolverConfig::beside_rendering`, which Godot's nodes use). A GPU does not draw in the middle of a
+dispatch: a batch solved in one held a Godot frame up for as long as the batch took, up to 40 ms
+([measurements.md](../research/measurements.md) E104). So a region that has taken
+`SolverConfig::slice_steps` steps in a dispatch pauses, and the next of the batch's
+`SolverConfig::slices` dispatches carries on. It pauses only at a fixpoint, before it chooses, where
+its domains are already the newest entry of its checkpoint ring: what remains to keep is a few
+counters, and resuming is the restore that undo does. The result and the work counted are the same
+however a batch is split. All the dispatches are recorded in one submission, so the host hears once,
+and a region that is done costs the remaining ones next to nothing. The last dispatch has no limit
+of its own, and the budget of steps still caps every region.
+Splitting makes a batch a third to three quarters slower, since each dispatch waits for its slowest
+region, so it is not the default: a bake or a test draws nothing, and on a device the engine shares,
+as Bevy's, one queue runs the whole batch before the frame behind it either way.
 
 The CPU reference solver (`wfc_core::reference`) stays, behind a feature, as the fixpoint oracle and
 the yardstick GPU numbers are printed against. It is not a fallback
@@ -157,7 +172,7 @@ A batch of equally shaped regions goes in with their starting domains, ids, seed
 budget; per region, a status, statistics and the domains come back. A batch can be a **portfolio**:
 one problem with different seeds, where a region stops once a lower one has solved.
 
-The seam is job-based rather than async because the work is one dispatch, and what differs between
+The seam is job-based rather than async because the work is one submission, and what differs between
 engines is only where the waiting happens ([overview.md](overview.md#threads)). `accepts` exists
 because a region's workgroup memory is a hard device limit, so the world can ask before it builds a
 batch that would be refused.
@@ -261,6 +276,10 @@ Each has its evidence in [measurements.md](../research/measurements.md) or
   asks for its first town long after start. A game with a loading screen can already compile ahead
   itself: `BlockSolver::warm` takes the shapes `WorldGenerator::kernel_shapes` lists for a town world,
   before the solver is handed to `WfcTowns`.
+- **A low-priority GPU queue for the solver's own device**, through `VK_KHR_global_priority`, so the
+  driver would prefer the engine's frame: on the development machine the streamed city's slowest
+  frame was the same with it and without (E104). Priority decides which queue goes next, not when a
+  running dispatch stops.
 - **Nogood recording:** it helped the old solver on constraint-heavy rule sets, but the block kernel
   with checkpoint undo and a 32-seed repair portfolio places every chunk of the reference worlds
   without it.

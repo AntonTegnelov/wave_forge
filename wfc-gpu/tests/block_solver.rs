@@ -210,6 +210,41 @@ fn the_result_does_not_depend_on_invocations_per_workgroup() {
 }
 
 #[test]
+fn the_result_does_not_depend_on_how_a_batch_is_split_into_dispatches() {
+    let chunk = OneChunk::city(ChunkShape::cube(8));
+    let runs: Vec<(u32, u32)> = (0..32).map(|seed| (seed, 100 + seed)).collect();
+
+    let solved = [(1, 1), (4, 50), (200, 2)].map(|(slices, slice_steps)| {
+        let mut solver = chunk.solver(SolverConfig {
+            slices,
+            slice_steps,
+            ..SolverConfig::default()
+        });
+        let job = solver
+            .start(chunk.batch(&runs))
+            .expect("a well-formed batch");
+        let result = solver.wait(job).expect("the dispatches finish");
+        // Sweeps vary with the order lanes run in, and the steps that count them.
+        let counts: Vec<[u32; 5]> = result
+            .stats
+            .iter()
+            .map(|s| [s.collapses, s.restarts, s.backtracks, s.tries, s.work])
+            .collect();
+        (result.statuses, counts, result.domains)
+    });
+
+    assert!(
+        solved[0]
+            .1
+            .iter()
+            .any(|[_, _, backtracks, ..]| *backtracks > 0),
+        "a batch that never undoes a round would not test the checkpoints"
+    );
+    assert_eq!(solved[0], solved[1], "split into 4");
+    assert_eq!(solved[0], solved[2], "split at every round");
+}
+
+#[test]
 fn the_result_does_not_depend_on_where_the_rule_table_is_read() {
     let chunk = OneChunk::city(ChunkShape::cube(8));
     let runs = [(3, 11), (4, 12)];

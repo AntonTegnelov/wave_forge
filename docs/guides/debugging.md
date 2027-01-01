@@ -6,7 +6,7 @@ is covered in [testing.md](testing.md), and the GPU drivers of the dev container
 
 ## Why this program is hard to debug
 
-- **The solve happens inside one dispatch.** A region's domains live in workgroup memory from the
+- **The solve happens inside one submission.** A region's domains live in workgroup memory from the
   first propagation to the last collapse, so there is nothing to step through, nothing to print
   from, and no intermediate state on the host at all. What comes back is tiles, a status and a
   handful of counters.
@@ -37,7 +37,7 @@ configuration and requests give the same world on any machine, within the limits
 - Save the output and render it: `wave-forge --output grid.txt` then `wfc-render`
   ([testing.md](testing.md#rendering-tools)).
 - Shrink it: one chunk with the smallest rule set that still fails is worth more than any amount of
-  logging. A single-chunk world is one dispatch, which is the smallest unit that can be wrong. For a
+  logging. A single-chunk world is one batch, which is the smallest unit that can be wrong. For a
   pack, drop every stage the failing one does not read.
 
 ### 2. Let invariants find the bug
@@ -131,7 +131,7 @@ A stage runtime reports what went wrong by name, so the first step is reading th
 The host sees wall clock around a dispatch and nothing else: there are no GPU timestamp queries.
 That is enough for the two questions that usually matter, because the benchmarks print both:
 
-- Milliseconds per chunk against the chunks per dispatch, which is what says whether a batch is big
+- Milliseconds per chunk against the chunks per batch, which is what says whether a batch is big
   enough.
 - The CPU reference on one thread and on every thread, which is what says whether the device is
   worth using at all for a given shape.
@@ -149,9 +149,11 @@ In Godot, what matters is the time the extension takes from Godot's own thread. 
   `navigation_source_ms_*`, `navigation_finish_ms_*`). A slow start whose source time is small was
   spent handing the triangles to Godot. `WaveForgeStages.stats()` reports `process_ms_*` for its node.
 - **The slowest frame since the start, broken down:** `slowest_frame_ms` in all,
-  `slowest_frame_events` drained and `slowest_frame_signals_ms` emitting them (the handlers connected
+  `slowest_frame_events` signalled and `slowest_frame_signals_ms` emitting them (the handlers connected
   to the signals included), `slowest_frame_colliders` chunks given bodies in
-  `slowest_frame_colliders_ms`, and `slowest_frame_navigation_ms`.
+  `slowest_frame_colliders_ms`, and `slowest_frame_navigation_ms`. `WaveForgeStages` splits its
+  slowest frame further, and `last_frame_cost()` gives the same parts for its last frame, so a script
+  can print what a slow frame of a walk was spent on, as `measure_city_preset.gd` does.
 
 Godot's own `Performance.TIME_PROCESS` is the slowest frame of the last second, not each frame's
 time, so it says that a frame was slow but not why. When `verify.gd` finds Godot's slowest frame

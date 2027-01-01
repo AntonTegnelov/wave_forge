@@ -84,7 +84,7 @@ for a solver that sweeps large grids:
   specialised per region shape; nothing on a hot path pays for a virtual call. Specialisation is not
   only about calls: the same kernel with its mask words in a loop rather than written out is
   measurably slower, because an indexed mask lands in scratch memory.
-- **Nothing crosses the boundary per collapse.** A batch of regions costs one upload, one dispatch
+- **Nothing crosses the boundary per collapse.** A batch of regions costs one upload, one submission
   and one readback; a region's domains stay in workgroup memory for the whole solve.
 - **Fewer per-iteration allocations:** bind groups, encoders and staging buffers are created once
   and reused.

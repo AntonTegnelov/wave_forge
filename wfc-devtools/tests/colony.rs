@@ -24,7 +24,7 @@ use wave_forge::loader::parse_rule_file;
 use wave_forge::stages::regions::{Attempt, Curve, CurveId, RegionInput, RegionJob};
 use wave_forge::stages::{Facts, GivenRow, Pack, Runtime, StageError, Value};
 use wave_forge::towns::{WfcTowns, gpu_solver};
-use wave_forge::{ChunkCoord, ChunkShape, FocusPoint};
+use wave_forge::{ChunkCoord, ChunkShape, FocusPoint, SolverConfig};
 
 const SEED: u64 = 3;
 const SIZE: [u32; 2] = [8, 8];
@@ -158,7 +158,7 @@ fn runtime() -> Runtime {
             .with_rules(
                 name,
                 parse_rule_file(&text).expect("a module set"),
-                gpu_solver,
+                |rules| gpu_solver(rules, SolverConfig::default()),
             )
             .expect("a compute device");
     }

@@ -274,3 +274,35 @@ differs by workload, so a scaled number would be a guess. A second script in Bas
 two lists of the same runs, which would drift apart. A desktop run every few months on a schedule: a
 standing request the owner asked not to get. Dropping the desktop altogether: Direct3D 12 is
 Godot's default on Windows, and nothing else here measures it.
+
+## 2027-01-01: what bounds P1's slowest frame (#563)
+
+**Problem.** P1 asks for no frame over 8 ms on the development machine. Three walks had frames of 11 to
+37 ms. What the node and the solver did in them is now split: bodies and grounds over frames, and a
+batch over short dispatches that Godot draws between. Frames over 8 ms are left: 10.6 to 16.8 ms on a
+busy host and 7.0 to 12.8 on a quieter one (E104, E105).
+
+**Choice.** #563 closes on the node's share. Streaming, the city's slowest frame is the same as
+standing still with nothing to generate, 16.1 to 17.4 ms under load and 9 to 10 without, so what is
+left is Godot drawing 81 chunks with shadows on a GTX 1080 beside other containers. The bar stays as it
+is, and it is judged again by the release's desktop run.
+
+**Not taken.** Raising the bar to what this machine draws: the story is about what generating costs a
+player, and the desktop measured 8.4 to 10.0 ms before this (D27). Drawing less in the walk, by a shorter view
+or no shadows, would pass the bar and measure something a game does not do. Splitting batches finer:
+256 dispatches cost a batch another tenth and a streaming frame has nothing left to win.
+
+## 2027-01-01: who splits its batches
+
+**Problem.** Splitting a batch into dispatches lets an engine draw in between, and makes the batch a third
+to three quarters slower (E104).
+
+**Choice.** `SolverConfig::beside_rendering` is asked for, and Godot's nodes ask. The library's default,
+a bake with the library alone and Bevy's plugin on Bevy's device solve in one dispatch: nothing draws
+beside the first two, and in the third one queue runs the whole batch before the next frame either
+way.
+
+**Not taken.** Splitting always: slower bakes, and longer waits behind a batch in Bevy. An inspector
+property: a choice nobody can make without measuring. A low-priority queue for the solver's device,
+which changed nothing (E104). To switch, change `beside_rendering`'s two numbers or pass another
+config where the nodes build their solver.

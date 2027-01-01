@@ -28,6 +28,8 @@ var last_usec := 0
 var frames := PackedFloat64Array()
 ## The node's own time on Godot's thread in each frame of the walk.
 var node_frames := PackedFloat64Array()
+## What the node's slowest frame of the walk spent its time on (`last_frame_cost`).
+var node_slowest := {"ms": 0.0}
 var loaded := {}
 
 func _initialize() -> void:
@@ -78,6 +80,8 @@ func _process(delta: float) -> bool:
 		"walk":
 			frames.append((now - last_usec) / 1000.0)
 			node_frames.append(world.last_frame_ms())
+			if node_frames[-1] > node_slowest["ms"]:
+				node_slowest = world.last_frame_cost()
 			last_usec = now
 			walker.x += speed * delta
 			world.follow(walker)
@@ -95,14 +99,15 @@ func _report(stats: Dictionary) -> void:
 	var caves: Dictionary = stats["stages"]["caves"]
 	var walked: int = stats["volume_surfaces"] - loaded["surfaces"]
 	var walked_ms: float = stats["volume_surfaces_ms"] - loaded["surfaces_ms"]
-	print("measure_volume: load_s=%.2f chunks=%d volume_ms_per_chunk=%.3f volume_slowest_ms=%.3f surfaces=%d surface_ms_per_chunk=%.3f walk_surfaces=%d walk_surface_ms_per_chunk=%.3f frames=%d frame_p50_ms=%.2f frame_p99_ms=%.2f frame_max_ms=%.2f walk_node_p50_ms=%.3f walk_node_p99_ms=%.3f walk_node_max_ms=%.3f slowest_frame_ms=%.3f slowest_frame_grounds=%d slowest_frame_grounds_ms=%.3f slowest_frame_bodies=%d slowest_frame_bodies_ms=%.3f" % [
+	print("measure_volume: load_s=%.2f chunks=%d volume_ms_per_chunk=%.3f volume_slowest_ms=%.3f surfaces=%d surface_ms_per_chunk=%.3f walk_surfaces=%d walk_surface_ms_per_chunk=%.3f frames=%d frame_p50_ms=%.2f frame_p99_ms=%.2f frame_max_ms=%.2f walk_node_p50_ms=%.3f walk_node_p99_ms=%.3f walk_node_max_ms=%.3f slowest_frame_ms=%.3f slowest_frame_grounds=%d slowest_frame_grounds_ms=%.3f slowest_frame_bodies=%d slowest_frame_bodies_ms=%.3f walk_node_slowest=%s" % [
 		loaded["load_s"], caves["products"], caves["ms"] / max(caves["products"], 1), caves["slowest_ms"],
 		stats["volume_surfaces"], stats["volume_surfaces_ms"] / max(stats["volume_surfaces"], 1),
 		walked, walked_ms / max(walked, 1),
 		frames.size(), sorted[sorted.size() / 2], sorted[int(sorted.size() * 0.99)], sorted[sorted.size() - 1],
 		node[node.size() / 2], node[int(node.size() * 0.99)], node[node.size() - 1],
 		stats["slowest_frame_ms"], stats["slowest_frame_grounds"], stats["slowest_frame_grounds_ms"],
-		stats["slowest_frame_bodies"], stats["slowest_frame_bodies_ms"]])
+		stats["slowest_frame_bodies"], stats["slowest_frame_bodies_ms"],
+		JSON.stringify(node_slowest).replace(" ", "")])
 
 func _fail(message: String) -> void:
 	printerr("measure_volume: " + message)

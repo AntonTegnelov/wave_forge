@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
-description = "The GPU solver for Wave Forge: one workgroup solves one region per dispatch."
+description = "The GPU solver for Wave Forge: one workgroup solves one region."
 
 [dependencies]
 bytemuck = { version = "1.25.2", features = ["derive"] }

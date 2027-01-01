@@ -129,7 +129,8 @@ pub trait ComputeBackend: Sync {
     /// Writes host data into a buffer.
     fn write(&self, buffer: &Self::Buffer, offset: u64, words: &[u32]);
 
-    /// Runs `workgroups` workgroups of `pipeline` and copies each `readbacks` pair from its output
+    /// Runs `workgroups` workgroups of `pipeline` `times` times, each run seeing what the one before
+    /// wrote, and copies each `readbacks` pair from its output
     /// buffer into its readback buffer.
     ///
     /// # Errors
@@ -139,6 +140,7 @@ pub trait ComputeBackend: Sync {
         pipeline: &Self::Pipeline,
         binding: &Self::Binding,
         workgroups: u32,
+        times: u32,
         readbacks: &[(&Self::Buffer, &Self::Buffer)],
     ) -> Result<Self::Submission, BackendError>;
 

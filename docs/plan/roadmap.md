@@ -68,8 +68,7 @@ top. Since 2026-12-19 the owner has delegated the open decisions to that run, wh
 with the path not taken in [decisions.md](decisions.md). In outline: G5's and G4's WFC regions
 ([#440](https://github.com/AntonTegnelov/wave_forge/issues/440)), the maximal continent's look, time
 and playback ([#310](https://github.com/AntonTegnelov/wave_forge/issues/310),
-[#319](https://github.com/AntonTegnelov/wave_forge/issues/319),
-[#442](https://github.com/AntonTegnelov/wave_forge/issues/442)), the editor's remaining authoring
+[#319](https://github.com/AntonTegnelov/wave_forge/issues/319)), the editor's remaining authoring
 pieces ([#48](https://github.com/AntonTegnelov/wave_forge/issues/48)), the stories still in
 progress, approachability ([#190](https://github.com/AntonTegnelov/wave_forge/issues/190)) and
 release candidates that are prepared and never published.

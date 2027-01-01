@@ -662,7 +662,10 @@ grounds at once, 8 ms once ground was given 2 ms a frame
 [#307](https://github.com/AntonTegnelov/wave_forge/issues/307)). With the valley pack's stages, the stages node's own time while a capsule walks through a town at 4 m/s is 0.31 to 0.38 ms at the 99th percentile, on dozen and on lavapipe ([measurements.md](../research/measurements.md) E57), and no frame emits more than 256 signals (E31); that walk is at 4 m/s, not 4.2. With collider bodies bounded per frame, twenty runs of the city check stayed under Godot's 8 ms bar, the slowest at 7.0 ms (E43), but a later run went over it at 11.8 ms, a host stall landing in the start of a navigation bake (E46, [#157](https://github.com/AntonTegnelov/wave_forge/issues/157)). Walking at 4.2 m/s through density volumes (a cave pack) with surfaces meshed on a thread of their own, the slowest frame is 5.6 ms and the node's own time 0.07 ms at the 99th percentile (E54); on the owner's desktop both bars hold (D21). On the development machine the node's own time holds its
 bar but in one run on a busy CPU, 1.44 to 2.10 ms at the 99th percentile walking the small city preset
 and 0.71 to 0.85 in the caves, and the slowest frame does not: 16 to 24 and 11 to 17 ms, and 34 to 37
-walking the streamed city (E94, E98, E100, [#563](https://github.com/AntonTegnelov/wave_forge/issues/563)).
+walking the streamed city (E94, E98, E100). Since the node splits its work over frames and the solver
+its batches into short dispatches, the node takes at most 6 ms and a frame while the city streams is no
+slower than one while nothing does; what stays over 8 ms, 10.6 to 16.8 on a busy host, is drawing
+(E104, E105, [decisions.md](../plan/decisions.md)).
 
 ### P2. Long view distance
 
@@ -860,7 +863,8 @@ back at 1080p it walks and flies at p99 1.6 to 1.8 ms a frame with no stage run,
 single frames of 267 ms on Vulkan and 1 124 ms on Direct3D 12, over the 16.7 ms bar (D25). On the
 reference machine it runs at p99 3.8 to 6.2 ms, and single frames still miss the bar: 17 to 27 ms
 walking and 16 to 23 flying, nearly all of it the node's own time, and once in seven runs 2.8 s
-outside the node (E92, [#442](https://github.com/AntonTegnelov/wave_forge/issues/442)).
+outside the node (E92). Reading the directory a file at a time, its slowest frame is 7.8 to 10.4 ms in
+three runs, walking and flying, under the bar (E106).
 
 ### M2. Generate a maximal world once before play
 

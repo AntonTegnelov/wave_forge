@@ -11,6 +11,7 @@
 //! `PhysicsServer3D` with every shape added before the body joins the space.
 
 use crate::audio::{EmitterPlayers, InteriorBuses, RegionAudio};
+use crate::concave::Triangle;
 use crate::decals::RegionDecals;
 use crate::gi::Gi;
 use crate::grass::{Grass, GrassFade};
@@ -20,7 +21,8 @@ use crate::placements::{Item, Placements};
 use crate::radius;
 use crate::stage_navigation::StageNavigation;
 use crate::timings::Timings;
-use crate::{BODIES_PER_FRAME, RECENT_FRAMES, from_vector, local_id, to_vector};
+use crate::turns::{Turns, Work};
+use crate::{BODIES_PER_FRAME, RECENT_FRAMES, SIGNALS_BUDGET_MS, from_vector, local_id, to_vector};
 use godot::builtin::math::ApproxEq;
 use godot::classes::base_material_3d::{Flags, ShadingMode};
 use godot::classes::image::Format as ImageFormat;
@@ -553,12 +555,17 @@ pub struct WaveForgeStages {
     /// The most any frame has spent keeping navigation regions, in milliseconds.
     slowest_navigation_ms: f64,
     /// How long the node's last frame took on Godot's thread, in milliseconds.
-    last_frame_ms: f64,
+    last_frame: FrameCost,
     /// Signals not yet emitted, in the order their events arrived.
     pending: VecDeque<StageEvent>,
-    /// Each chunk's static body and the shapes of its ground and its volume's surface, which the
-    /// body does not own, and what it holds, to tell when it has to be built again.
-    bodies: HashMap<ChunkCoord, (Rid, Vec<Rid>, BodyContents)>,
+    /// Each chunk's static body, with everything it holds.
+    bodies: HashMap<ChunkCoord, Body>,
+    /// The body being built, over as many frames as its volume's surface takes.
+    growing: Option<GrowingBody>,
+    /// The collision shapes the physics server has built ([`Self::build_shapes`]).
+    built_shapes: HashSet<Rid>,
+    /// Whose turn it is on a busy frame.
+    turns: Turns,
     /// Chunks within `collider_radius` still waiting for a body after the last frame.
     bodies_pending: usize,
     /// Each chunk's navigation region, and what the colliders of the chunk and its neighbours
@@ -646,10 +653,6 @@ impl VolumeLayer {
 /// thousands of products at once, and emitting each costs a microsecond or two before any handler
 /// a game connected runs, so the rest wait for the next frames.
 const SIGNALS_PER_FRAME: usize = 256;
-/// How long one frame may spend emitting those signals, in milliseconds, after its first: the
-/// handlers a game connected run inside it, and on a shared CPU one that reads what arrived can
-/// take ten microseconds, which 256 of make two milliseconds (measurements.md, E68).
-const SIGNALS_BUDGET_MS: f64 = 0.5;
 
 /// The most chunks one frame gives ground. A wide request makes dozens buildable at once, and
 /// building each takes tenths of a millisecond on Godot's thread, so the rest wait for the next
@@ -659,6 +662,8 @@ const GROUNDS_PER_FRAME: usize = 8;
 /// a ground's surface and its material costs a millisecond and more on some drivers
 /// (measurements.md E55).
 const GROUNDS_BUDGET_MS: f64 = 2.0;
+/// How much of [`GROUNDS_BUDGET_MS`] may go to meshing grounds, which leaves the rest to draw them.
+const GROUNDS_MESHING_MS: f64 = 1.0;
 /// How long one frame may spend building bodies, in milliseconds, after its first: half the node's
 /// whole frame bar of 2 ms at the 99th percentile (measurements.md, the stages check, E64), so a
 /// frame that builds bodies leaves room for the rest of its work.
@@ -693,6 +698,8 @@ struct FrameCost {
     /// Chunks whose ground or volume surface was built, and the milliseconds that took.
     grounds: usize,
     grounds_ms: f64,
+    /// The milliseconds spent building and drawing the far ground, which `grounds_ms` leaves out.
+    far_grounds_ms: f64,
     /// Chunks whose body was built, and the milliseconds that took.
     bodies: usize,
     bodies_ms: f64,
@@ -702,6 +709,40 @@ struct FrameCost {
     /// Nodes placed from bound scenes, and the milliseconds placing took, MultiMeshes included.
     placed: usize,
     placements_ms: f64,
+    /// The milliseconds spent on occluders, grass, sound and decals.
+    dressing_ms: f64,
+}
+
+impl FrameCost {
+    /// Each part by name, for scripts.
+    fn parts(&self) -> [(&'static str, Variant); 13] {
+        [
+            ("ms", self.ms.to_variant()),
+            ("events", (self.events as i64).to_variant()),
+            ("signals_ms", self.signals_ms.to_variant()),
+            ("grounds", (self.grounds as i64).to_variant()),
+            ("grounds_ms", self.grounds_ms.to_variant()),
+            ("far_grounds_ms", self.far_grounds_ms.to_variant()),
+            ("bodies", (self.bodies as i64).to_variant()),
+            ("bodies_ms", self.bodies_ms.to_variant()),
+            ("navigation_ms", self.navigation_ms.to_variant()),
+            ("dressing_ms", self.dressing_ms.to_variant()),
+            ("placed", (self.placed as i64).to_variant()),
+            ("placements_ms", self.placements_ms.to_variant()),
+            (
+                "rest_ms",
+                (self.ms
+                    - self.signals_ms
+                    - self.grounds_ms
+                    - self.far_grounds_ms
+                    - self.bodies_ms
+                    - self.navigation_ms
+                    - self.dressing_ms
+                    - self.placements_ms)
+                    .to_variant(),
+            ),
+        ]
+    }
 }
 
 /// A Godot `FastNoiseLite` resource as the library's noise configuration, every property read as
@@ -916,6 +957,32 @@ fn solve_stages(pack: &Pack) -> Vec<String> {
         .collect()
 }
 
+/// A chunk's static body.
+struct Body {
+    body: Rid,
+    /// The shapes of its ground and its volume's surface, which the body does not own.
+    shapes: Vec<Rid>,
+    /// What it holds, to tell when it has to be built again.
+    held: BodyContents,
+}
+
+impl Body {
+    fn free(self, physics: &mut Gd<PhysicsServer3D>) {
+        physics.free_rid(self.body);
+        for shape in self.shapes {
+            physics.free_rid(shape);
+        }
+    }
+}
+
+/// A chunk's body that still lacks pieces of its volume's surface. It stands in the world already,
+/// but the chunk counts as having no body, or its old one, until it is whole.
+struct GrowingBody {
+    chunk: ChunkCoord,
+    body: Body,
+    missing: Vec<Vec<Triangle>>,
+}
+
 /// What a chunk's body was built from: whether it has the ground, and which Solve stages' towns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct BodyContents {
@@ -924,6 +991,12 @@ struct BodyContents {
     /// The revision of the chunk's volume surface, if it has triangles.
     volume: Option<u64>,
     towns: Vec<String>,
+}
+
+impl BodyContents {
+    const fn is_empty(&self) -> bool {
+        self.ground.is_none() && self.volume.is_none() && self.towns.is_empty()
+    }
 }
 
 #[godot_api]
@@ -1031,9 +1104,12 @@ impl INode for WaveForgeStages {
             fluid: None,
             volume_revisions: 0,
             volume_ms: 0.0,
-            last_frame_ms: 0.0,
+            last_frame: FrameCost::default(),
             ground_due: std::collections::BTreeSet::new(),
             bodies: HashMap::new(),
+            growing: None,
+            built_shapes: HashSet::new(),
+            turns: Turns::default(),
             bodies_pending: 0,
             navigation_radius: -1,
             navigation_template: None,
@@ -1362,6 +1438,7 @@ impl INode for WaveForgeStages {
                 .filter(|event| !matches!(event, StageEvent::Saved | StageEvent::Judged { .. })),
         );
         let mut frame = FrameCost::default();
+        self.turns.begin();
         let signalling = std::time::Instant::now();
         while frame.events < SIGNALS_PER_FRAME
             && (frame.events == 0 || elapsed_ms(signalling) < SIGNALS_BUDGET_MS)
@@ -1401,15 +1478,24 @@ impl INode for WaveForgeStages {
                     .filter(|chunk| !self.grounds.contains_key(chunk)),
             )
             .collect();
-        self.update_far_ground(&near_changed);
+        frame.grounds_ms = elapsed_ms(grounding);
+        let reaching = std::time::Instant::now();
+        self.note_near_changes(&near_changed);
+        self.update_far_ground(processing);
+        frame.far_grounds_ms = elapsed_ms(reaching);
         let drawing = std::time::Instant::now();
         frame.grounds +=
             self.update_layer(false, &layers[0].0, &layers[0].1, self.volume_budget_ms);
         let left = self.volume_budget_ms - elapsed_ms(drawing);
         frame.grounds += self.update_layer(true, &layers[1].0, &layers[1].1, left);
-        frame.grounds_ms = elapsed_ms(grounding);
+        frame.grounds_ms += elapsed_ms(drawing);
         let building = std::time::Instant::now();
-        frame.bodies = self.update_colliders();
+        if self.turns.take(Work::Bodies, elapsed_ms(processing)) {
+            frame.bodies = self.update_colliders();
+        } else {
+            // What this frame made due is not counted yet.
+            self.bodies_pending = self.bodies_pending.max(1);
+        }
         frame.bodies_ms = elapsed_ms(building);
         let navigating = std::time::Instant::now();
         // A bake is started only on a frame that has not already spent much of Godot's time, so
@@ -1426,19 +1512,25 @@ impl INode for WaveForgeStages {
         }
         frame.navigation_ms = elapsed_ms(navigating);
         self.slowest_navigation_ms = self.slowest_navigation_ms.max(frame.navigation_ms);
+        let dressing = std::time::Instant::now();
         self.update_occluders(&towns);
-        self.update_grass();
+        if self.turns.take(Work::Grass, elapsed_ms(processing)) {
+            self.update_grass();
+        }
         sounds_changed.extend_from_slice(&near_changed);
         decals_changed.extend_from_slice(&near_changed);
         self.update_audio(&sounds_changed);
         self.update_decals(&decals_changed);
+        frame.dressing_ms = elapsed_ms(dressing);
         let placing = std::time::Instant::now();
         self.give_mesh_shapes();
-        frame.placed = self.update_placements();
+        if self.turns.take(Work::Placements, elapsed_ms(processing)) {
+            frame.placed = self.update_placements();
+        }
         frame.placements_ms = elapsed_ms(placing);
         frame.ms = elapsed_ms(processing);
         self.process_ms.push(frame.ms);
-        self.last_frame_ms = frame.ms;
+        self.last_frame = frame;
         if frame.ms > self.slowest_frame.ms {
             self.slowest_frame = frame;
         }
@@ -1775,13 +1867,16 @@ impl WaveForgeStages {
             if !solves {
                 return Ok(runtime);
             }
+            let solver = wave_forge::SolverConfig::beside_rendering();
             let mut towns = WfcTowns::new(shape);
             for (name, file) in &rules {
                 towns = match &cache {
                     Some(dir) => towns.with_rules(name, file.clone(), |rules| {
-                        wave_forge::towns::gpu_solver_cached(rules, dir)
+                        wave_forge::towns::gpu_solver_cached(rules, solver, dir)
                     }),
-                    None => towns.with_rules(name, file.clone(), wave_forge::towns::gpu_solver),
+                    None => towns.with_rules(name, file.clone(), |rules| {
+                        wave_forge::towns::gpu_solver(rules, solver)
+                    }),
                 }
                 .map_err(|error| error.to_string())?;
             }
@@ -3685,7 +3780,21 @@ impl WaveForgeStages {
     /// read every frame, which building all of `stats()` is not.
     #[func]
     fn last_frame_ms(&self) -> f64 {
-        self.last_frame_ms
+        self.last_frame.ms
+    }
+
+    /// What the node's last frame spent its time on: `ms` in all, and of it `signals_ms` emitting
+    /// `events` signals, `grounds_ms` building `grounds` near grounds and volume surfaces,
+    /// `far_grounds_ms`, `bodies_ms` building `bodies`, `navigation_ms`, `placements_ms` placing
+    /// `placed` nodes, `dressing_ms` on occluders, grass, sound and decals, and `rest_ms` taking in
+    /// what the stages' thread sent. A game that logs it for its slow frames sees what they were.
+    #[func]
+    fn last_frame_cost(&self) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        for (part, value) in self.last_frame.parts() {
+            out.set(&part.to_variant(), &value);
+        }
+        out
     }
 
     /// What the node has cost Godot's thread: `process_ms_median`, `_p99` and `_max` over recent
@@ -3732,7 +3841,7 @@ impl WaveForgeStages {
         );
         out.set(
             &"last_frame_ms".to_variant(),
-            &self.last_frame_ms.to_variant(),
+            &self.last_frame.ms.to_variant(),
         );
         out.set(
             &"volume_surfaces".to_variant(),
@@ -3777,26 +3886,13 @@ impl WaveForgeStages {
             &"pooled_nodes".to_variant(),
             &(self.placements.pooled() as i64).to_variant(),
         );
-        let slowest = self.slowest_frame;
-        for (key, value) in [
-            ("slowest_frame_ms", slowest.ms),
-            ("slowest_frame_signals_ms", slowest.signals_ms),
-            ("slowest_frame_grounds_ms", slowest.grounds_ms),
-            ("slowest_frame_bodies_ms", slowest.bodies_ms),
-            ("slowest_frame_navigation_ms", slowest.navigation_ms),
-            ("slowest_frame_placements_ms", slowest.placements_ms),
-            ("slowest_navigation_ms", self.slowest_navigation_ms),
-        ] {
-            out.set(&key.to_variant(), &value.to_variant());
+        for (part, value) in self.slowest_frame.parts() {
+            out.set(&format!("slowest_frame_{part}").to_variant(), &value);
         }
-        for (key, count) in [
-            ("slowest_frame_events", slowest.events),
-            ("slowest_frame_grounds", slowest.grounds),
-            ("slowest_frame_bodies", slowest.bodies),
-            ("slowest_frame_placed", slowest.placed),
-        ] {
-            out.set(&key.to_variant(), &(count as i64).to_variant());
-        }
+        out.set(
+            &"slowest_navigation_ms".to_variant(),
+            &self.slowest_navigation_ms.to_variant(),
+        );
         if let Some([median, p99, max]) = self.process_ms.summary() {
             out.set(&"process_ms_median".to_variant(), &median.to_variant());
             out.set(&"process_ms_p99".to_variant(), &p99.to_variant());
@@ -4065,7 +4161,10 @@ impl WaveForgeStages {
         let mut built = Vec::new();
         let view = self.view_radius.max(0);
         for chunk in due {
-            if built.len() == GROUNDS_PER_FRAME {
+            // A mesh built past the budget would be thrown away and built again on a later frame.
+            if built.len() == GROUNDS_PER_FRAME
+                || (!built.is_empty() && elapsed_ms(building) >= GROUNDS_MESHING_MS)
+            {
                 break;
             }
             // Looked at now: built, already built, or waiting for a field around it, whose arrival
@@ -4334,7 +4433,7 @@ impl WaveForgeStages {
                     holder.add_child(&instance(mesh, name, corner));
                     if !fluid {
                         let mut faces = ConcavePolygonShape3D::new_gd();
-                        faces.set_faces(&surface_faces(&surface.mesh));
+                        faces.set_faces(&surface_triangles(&surface.mesh).flatten().collect());
                         let at = Transform3D::new(Basis::IDENTITY, corner);
                         holder.add_child(&body("SurfaceBody", faces.upcast(), at));
                     }
@@ -4749,35 +4848,43 @@ impl WaveForgeStages {
         }
     }
 
-    /// Draws the far ground of the coarse chunks that are due, nearest the followed position first
-    /// and within [`FAR_GROUNDS_BUILD_BUDGET_MS`] a frame, the finest level's leaving out the chunks
-    /// whose near ground is drawn and walled off where it meets them ([`far_ground`]). Near ground
-    /// that comes or goes on or beside a lattice chunk a coarse one covers makes it due too. Each
-    /// chunk built, freed or taken over by another level draws its group again, once none of the
-    /// group's chunks is still due, so that a group whose chunks are all due is drawn once and not
-    /// once for each; the groups waiting are drawn nearest first within [`FAR_GROUNDS_BUDGET_MS`],
-    /// at least one a frame.
-    fn update_far_ground(&mut self, near_changed: &[ChunkCoord]) {
-        let mut levels = std::mem::take(&mut self.far_levels);
-        if let Some(finest) = levels.first_mut() {
+    /// Makes the far ground due that leaves out or meets the near ground of the chunks
+    /// `near_changed`, which came or went.
+    fn note_near_changes(&mut self, near_changed: &[ChunkCoord]) {
+        if let Some(finest) = self.far_levels.first_mut() {
             for &fine in near_changed {
                 finest
                     .due
                     .extend(far_chunks_reading(fine, finest.level.scale));
             }
         }
+    }
+
+    /// Draws the far ground of the coarse chunks that are due, nearest the followed position first
+    /// and within [`FAR_GROUNDS_BUILD_BUDGET_MS`] a frame, the finest level's leaving out the chunks
+    /// whose near ground is drawn and walled off where it meets them ([`far_ground`]). Each
+    /// chunk built, freed or taken over by another level draws its group again, once none of the
+    /// group's chunks is still due, so that a group whose chunks are all due is drawn once and not
+    /// once for each; the groups waiting are drawn nearest first within [`FAR_GROUNDS_BUDGET_MS`],
+    /// at least one a frame that draws them. Either waits for its turn on a `frame` already busy.
+    fn update_far_ground(&mut self, frame: std::time::Instant) {
+        let mut levels = std::mem::take(&mut self.far_levels);
         let scenario = self
             .base()
             .get_viewport()
             .and_then(|viewport| viewport.find_world_3d())
             .map(|world| world.get_scenario());
         if let Some(scenario) = scenario {
-            self.build_far_chunks(&mut levels);
+            if self.turns.take(Work::FarChunks, elapsed_ms(frame)) {
+                self.build_far_chunks(&mut levels);
+            }
             let focus = self.followed.unwrap_or(ChunkCoord::new(0, 0, 0));
             // A chunk built or dropped has its group drawn again, so without any the same chunks
             // are drawn until the player reaches another one.
             let unchanged = levels.iter().all(|level| level.redraw.is_empty());
-            if !unchanged || self.far_settled != Some(focus) {
+            if (!unchanged || self.far_settled != Some(focus))
+                && self.turns.take(Work::FarGroups, elapsed_ms(frame))
+            {
                 let settled = self.draw_far_groups(&mut levels, focus, scenario);
                 self.far_settled = settled.then_some(focus);
             }
@@ -5281,16 +5388,24 @@ impl WaveForgeStages {
         let solves = solve_stages(&pack);
         let contents = |this: &Self, chunk: ChunkCoord| this.body_contents(&solves, chunk);
         let mut physics = PhysicsServer3D::singleton();
-        let stale: Vec<ChunkCoord> = self
+        // A body whose contents changed stays until the new one is whole, so nothing standing on it
+        // falls through meanwhile; one that would hold nothing goes at once.
+        let gone: Vec<ChunkCoord> = self
             .bodies
-            .iter()
-            .filter(|(chunk, (_, _, held))| !within(**chunk) || *held != contents(self, **chunk))
-            .map(|(chunk, _)| *chunk)
+            .keys()
+            .copied()
+            .filter(|&chunk| !within(chunk) || contents(self, chunk).is_empty())
             .collect();
-        for chunk in stale {
-            if let Some((body, shape, _)) = self.bodies.remove(&chunk) {
-                physics.free_rid(body);
-                shape.into_iter().for_each(|shape| physics.free_rid(shape));
+        for chunk in gone {
+            if let Some(body) = self.bodies.remove(&chunk) {
+                body.free(&mut physics);
+            }
+        }
+        if let Some(growing) = self.growing.take() {
+            if within(growing.chunk) && growing.body.held == contents(self, growing.chunk) {
+                self.growing = Some(growing);
+            } else {
+                growing.body.free(&mut physics);
             }
         }
         let Some(space) = self
@@ -5307,15 +5422,17 @@ impl WaveForgeStages {
                 (focus.y - radius.max(0)..=focus.y + radius.max(0))
                     .map(move |y| ChunkCoord::new(x, y, 0))
             })
-            .filter(|chunk| radius >= 0 && !self.bodies.contains_key(chunk))
+            .filter(|_| radius >= 0)
             .map(|chunk| (chunk, contents(self, chunk)))
-            .filter(|(_, held)| {
-                held.ground.is_some() || held.volume.is_some() || !held.towns.is_empty()
+            .filter(|(chunk, held)| {
+                !held.is_empty() && self.bodies.get(chunk).is_none_or(|body| body.held != *held)
             })
             .collect();
-        // Nearest first, and a few a frame, as the city node does.
+        // Nearest first, and a few a frame, as the city node does; the one being built before any.
+        let growing = self.growing.as_ref().map(|growing| growing.chunk);
         wanted.sort_by_key(|(chunk, _)| {
             (
+                Some(*chunk) != growing,
                 (chunk.x - focus.x).abs().max((chunk.y - focus.y).abs()),
                 *chunk,
             )
@@ -5325,49 +5442,118 @@ impl WaveForgeStages {
         let owner = u64::from_ne_bytes(self.base().instance_id().to_i64().to_ne_bytes());
         let building = std::time::Instant::now();
         let mut count = 0;
+        // A volume's surface is thousands of triangles, milliseconds to build, so a body takes it a
+        // piece at a time and stops at a time budget.
+        let mut any = self.build_shapes(&mut physics, space);
+        let spent = |any: bool| any && elapsed_ms(building) >= BODIES_BUDGET_MS;
         for (chunk, held) in wanted {
-            // A volume's surface is a concave shape of thousands of triangles, milliseconds to
-            // build, so bodies stop at a time budget too.
-            if count > 0 && elapsed_ms(building) >= BODIES_BUDGET_MS {
+            if spent(any) {
+                break;
+            }
+            let mut growing = match self.growing.take() {
+                Some(growing) => growing,
+                None => {
+                    any = true;
+                    self.start_body(&mut physics, chunk, held, space, owner)
+                }
+            };
+            while !spent(any)
+                && let Some(piece) = growing.missing.pop()
+            {
+                any = true;
+                let shape = self.add_piece(&mut physics, growing.body.body, chunk, &piece);
+                growing.body.shapes.push(shape);
+            }
+            if !growing.missing.is_empty() {
+                self.growing = Some(growing);
                 break;
             }
             count += 1;
-            let body = physics.body_create();
-            physics.body_set_mode(body, BodyMode::STATIC);
-            let mut shapes: Vec<Rid> = Vec::new();
-            if held.ground.is_some() {
-                shapes.extend(self.add_ground_shape(&mut physics, body, chunk));
+            if let Some(old) = self.bodies.insert(chunk, growing.body) {
+                old.free(&mut physics);
             }
-            if held.volume.is_some() {
-                shapes.push(self.add_volume_shape(&mut physics, body, chunk));
-            }
-            for stage in &held.towns {
-                let shapes = &self.collision_shapes;
-                let Some((sets, lift)) =
-                    self.town_sets(stage, chunk, |name| shapes.contains_key(name))
-                else {
-                    continue;
-                };
-                for set in sets {
-                    let shape = shapes[&set.name].get_rid();
-                    for row in set.transforms([1.0; 3]).chunks(12) {
-                        let basis = Basis::from_rows(
-                            Vector3::new(row[0], row[1], row[2]),
-                            Vector3::new(row[4], row[5], row[6]),
-                            Vector3::new(row[8], row[9], row[10]),
-                        );
-                        let at =
-                            Transform3D::new(basis, Vector3::new(row[3], row[7] + lift, row[11]));
-                        physics.body_add_shape_ex(body, shape).transform(at).done();
-                    }
-                }
-            }
-            physics.body_attach_object_instance_id(body, owner);
-            physics.body_set_space(body, space);
-            self.bodies.insert(chunk, (body, shapes, held));
         }
         self.bodies_pending = waiting - count;
         count
+    }
+
+    /// Has the physics server build the modules' collision shapes that it has not, within the
+    /// bodies' budget after the first, and returns whether it built any. It builds a shape when the
+    /// first body holding it enters a space, and a town's first body, holding dozens of meshes'
+    /// shapes, took 4 ms for it, so each is built ahead on a body of its own.
+    fn build_shapes(&mut self, physics: &mut Gd<PhysicsServer3D>, space: Rid) -> bool {
+        let building = std::time::Instant::now();
+        let unbuilt: Vec<Rid> = self
+            .collision_shapes
+            .values()
+            .map(|shape| shape.get_rid())
+            .filter(|shape| !self.built_shapes.contains(shape))
+            .collect();
+        let any = !unbuilt.is_empty();
+        for shape in unbuilt {
+            let body = physics.body_create();
+            physics.body_set_mode(body, BodyMode::STATIC);
+            physics.body_set_collision_layer(body, 0);
+            physics.body_set_collision_mask(body, 0);
+            physics.body_add_shape(body, shape);
+            physics.body_set_space(body, space);
+            physics.free_rid(body);
+            self.built_shapes.insert(shape);
+            if elapsed_ms(building) >= BODIES_BUDGET_MS {
+                break;
+            }
+        }
+        any
+    }
+
+    /// A body for `chunk` in `space` with its ground and its towns' shapes, and the pieces of its
+    /// volume's surface it still lacks.
+    fn start_body(
+        &self,
+        physics: &mut Gd<PhysicsServer3D>,
+        chunk: ChunkCoord,
+        held: BodyContents,
+        space: Rid,
+        owner: u64,
+    ) -> GrowingBody {
+        let body = physics.body_create();
+        physics.body_set_mode(body, BodyMode::STATIC);
+        let mut shapes: Vec<Rid> = Vec::new();
+        if held.ground.is_some() {
+            shapes.extend(self.add_ground_shape(physics, body, chunk));
+        }
+        for stage in &held.towns {
+            let shapes = &self.collision_shapes;
+            let Some((sets, lift)) = self.town_sets(stage, chunk, |name| shapes.contains_key(name))
+            else {
+                continue;
+            };
+            for set in sets {
+                let shape = shapes[&set.name].get_rid();
+                for row in set.transforms([1.0; 3]).chunks(12) {
+                    let basis = Basis::from_rows(
+                        Vector3::new(row[0], row[1], row[2]),
+                        Vector3::new(row[4], row[5], row[6]),
+                        Vector3::new(row[8], row[9], row[10]),
+                    );
+                    let at = Transform3D::new(basis, Vector3::new(row[3], row[7] + lift, row[11]));
+                    physics.body_add_shape_ex(body, shape).transform(at).done();
+                }
+            }
+        }
+        let missing = match (&self.rock, held.volume) {
+            (Some(rock), Some(_)) => {
+                crate::concave::pieces(surface_triangles(&rock.built[&chunk].mesh).collect())
+            }
+            _ => Vec::new(),
+        };
+        physics.body_attach_object_instance_id(body, owner);
+        physics.body_set_space(body, space);
+        GrowingBody {
+            chunk,
+            body: Body { body, shapes, held },
+            missing,
+        }
     }
 
     /// A chunk's ground as a height map: its vertices along x and z, each vertex's height in cells
@@ -5428,23 +5614,21 @@ impl WaveForgeStages {
         Some(shape)
     }
 
-    /// Adds a chunk's volume surface to `body` as a concave polygon and returns the shape, which the
-    /// caller frees with the body. Only its front faces collide, which face from solid to empty.
-    fn add_volume_shape(
+    /// Adds a piece of a chunk's volume surface to `body` as a concave polygon and returns the
+    /// shape, which the caller frees with the body. Only its front faces collide, which face from
+    /// solid to empty.
+    fn add_piece(
         &self,
         physics: &mut Gd<PhysicsServer3D>,
         body: Rid,
         chunk: ChunkCoord,
+        piece: &[Triangle],
     ) -> Rid {
-        let mesh = &self
-            .rock
-            .as_ref()
-            .expect("a volume shape is added while the volume is drawn")
-            .built[&chunk]
-            .mesh;
-        let faces = surface_faces(mesh);
         let mut data = VarDictionary::new();
-        data.set(&"faces".to_variant(), &faces.to_variant());
+        data.set(
+            &"faces".to_variant(),
+            &crate::concave::faces(piece).to_variant(),
+        );
         data.set(&"backface_collision".to_variant(), &false.to_variant());
         let shape = physics.concave_polygon_shape_create();
         physics.shape_set_data(shape, &data.to_variant());
@@ -5735,9 +5919,9 @@ impl WaveForgeStages {
 
     fn free_bodies(&mut self) {
         let mut physics = PhysicsServer3D::singleton();
-        for (_, (body, shape, _)) in self.bodies.drain() {
-            physics.free_rid(body);
-            shape.into_iter().for_each(|shape| physics.free_rid(shape));
+        let growing = self.growing.take().map(|growing| growing.body);
+        for body in self.bodies.drain().map(|(_, body)| body).chain(growing) {
+            body.free(&mut physics);
         }
     }
 
@@ -7267,17 +7451,15 @@ fn own(node: &Gd<Node>, root: &Gd<Node>) {
     }
 }
 
-/// A volume surface's triangles as a concave polygon's faces, three corners each in Godot's
-/// winding: its front faces wind clockwise, the library's counter-clockwise.
-fn surface_faces(mesh: &VolumeMesh) -> PackedVector3Array {
-    mesh.indices
-        .chunks(3)
-        .flat_map(|triangle| [triangle[0], triangle[2], triangle[1]])
-        .map(|index| {
+/// A volume surface's triangles in Godot's winding: its front faces wind clockwise, the library's
+/// counter-clockwise.
+fn surface_triangles(mesh: &VolumeMesh) -> impl Iterator<Item = Triangle> {
+    mesh.indices.chunks(3).map(|triangle| {
+        [triangle[0], triangle[2], triangle[1]].map(|index| {
             let [x, y, z] = mesh.positions[index as usize];
             Vector3::new(x, y, z)
         })
-        .collect()
+    })
 }
 
 /// A town chunk's module instances of the modules `wanted` keeps, in chunks of `shape` with cells

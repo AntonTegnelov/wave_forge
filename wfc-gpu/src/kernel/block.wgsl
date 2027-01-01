@@ -1,4 +1,7 @@
-// One workgroup solves one whole region, start to finish, inside a single dispatch.
+// One workgroup solves one whole region. A batch is several short dispatches of this kernel rather
+// than one long one, since a GPU cannot draw an engine's frame in the middle of a dispatch: a
+// region that has taken its steps pauses at a fixpoint, which its checkpoint ring holds already,
+// and the next dispatch restores it and carries on as if it had never stopped.
 //
 // The region's domains live in workgroup memory, so a collapse and the propagation it causes never
 // leave the device: the host hears from a region twice, when it is handed over and when it is done.
@@ -42,6 +45,10 @@ const DONE: u32 = 3u;
 const SELECT: u32 = 4u;
 const RESTORE: u32 = 5u;
 
+// What the progress word of a region's record holds: zero before its first dispatch, FINISHED once
+// it is done, and otherwise how many dispatches have paused it.
+const FINISHED: u32 = NONE;
+
 const STATUS_OK: u32 = 0u;
 const STATUS_FAILED: u32 = 1u;
 const STATUS_CAP: u32 = 2u;
@@ -72,8 +79,10 @@ struct Params {
     // 1 when the regions are one problem tried with different seeds: a region stops once a lower
     // one has solved, since only the lowest that solves is wanted.
     portfolio: u32,
-    pad1: u32,
-    pad2: u32,
+    // Dispatches the batch is given, and the steps one may take before it pauses a region that the
+    // next carries on. The last runs every region to its end.
+    slices: u32,
+    slice_steps: u32,
 };
 
 struct Ctrl {
@@ -178,6 +187,52 @@ fn cell_key(c: u32, mask: Mask) -> u32 {
         return (count << 16u) | c;
     }
     return NONE;
+}
+
+// Where a region stands, from the record the last dispatch left.
+fn resume(region: u32) -> Ctrl {
+    let record = 1u + region * STATS;
+    let progress = atomicLoad(&stats[record + 9u]);
+    var st = Ctrl(LOAD, 1u, STATUS_OK, 0u, NONE, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+    if (progress == FINISHED) {
+        st.phase = DONE;
+    } else if (progress != 0u) {
+        st.phase = RESTORE;
+        st.sweeps = atomicLoad(&stats[record + 1u]);
+        st.collapses = atomicLoad(&stats[record + 2u]);
+        st.restarts = atomicLoad(&stats[record + 3u]);
+        st.contra_cell = atomicLoad(&stats[record + 4u]);
+        st.steps = atomicLoad(&stats[record + 5u]);
+        st.backtracks = atomicLoad(&stats[record + 6u]);
+        st.tries = atomicLoad(&stats[record + 7u]);
+        st.work = atomicLoad(&stats[record + 8u]);
+        st.sweep = atomicLoad(&stats[record + 10u]);
+        st.step = atomicLoad(&stats[record + 11u]);
+        st.undo = atomicLoad(&stats[record + 12u]);
+        st.fail_step = atomicLoad(&stats[record + 13u]);
+        st.max_step = atomicLoad(&stats[record + 14u]);
+    }
+    return st;
+}
+
+// Leaves a region's record for the host, or for the dispatch that resumes it.
+fn save(region: u32, st: Ctrl, progress: u32) {
+    let record = 1u + region * STATS;
+    atomicStore(&stats[record], st.status);
+    atomicStore(&stats[record + 1u], st.sweeps);
+    atomicStore(&stats[record + 2u], st.collapses);
+    atomicStore(&stats[record + 3u], st.restarts);
+    atomicStore(&stats[record + 4u], st.contra_cell);
+    atomicStore(&stats[record + 5u], st.steps);
+    atomicStore(&stats[record + 6u], st.backtracks);
+    atomicStore(&stats[record + 7u], st.tries);
+    atomicStore(&stats[record + 8u], st.work);
+    atomicStore(&stats[record + 9u], progress);
+    atomicStore(&stats[record + 10u], st.sweep);
+    atomicStore(&stats[record + 11u], st.step);
+    atomicStore(&stats[record + 12u], st.undo);
+    atomicStore(&stats[record + 13u], st.fail_step);
+    atomicStore(&stats[record + 14u], st.max_step);
 }
 
 // One gather sweep over this lane's cells; also leaves each lane's best selection key and, when
@@ -292,11 +347,18 @@ fn solve_region(
     let id = ids[region];
     let seed = seeds[region];
     let base = region * CELLS * W;
-    var st = Ctrl(LOAD, 1u, STATUS_OK, 0u, NONE, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+    if (lane == 0u) {
+        ctrl = resume(region);
+    }
+    var st = workgroupUniformLoad(&ctrl);
+    if (st.phase == DONE) {
+        return;
+    }
+    let first_step = st.steps;
+    {RULES_LOAD}
     loop {
         // Per-lane work for the current state. No barriers in here.
         if (st.phase == LOAD) {
-            {RULES_LOAD}
             for (var c = lane; c < CELLS; c += WG) {
                 dom_store(c, init_load(base + c * W));
                 atomicStore(&epoch[c], st.sweep);
@@ -409,16 +471,7 @@ fn solve_region(
                 }
             } else if (st.phase == WRITE) {
                 next.phase = DONE;
-                let record = 1u + region * STATS;
-                atomicStore(&stats[record], next.status);
-                atomicStore(&stats[record + 1u], next.sweeps);
-                atomicStore(&stats[record + 2u], next.collapses);
-                atomicStore(&stats[record + 3u], next.restarts);
-                atomicStore(&stats[record + 4u], next.contra_cell);
-                atomicStore(&stats[record + 5u], next.steps);
-                atomicStore(&stats[record + 6u], next.backtracks);
-                atomicStore(&stats[record + 7u], next.tries);
-                atomicStore(&stats[record + 8u], next.work);
+                save(region, next, FINISHED);
             }
             // A region that has just solved tells the rest of its portfolio; one still working
             // stops if a lower region already has. The lowest region that solves is the same
@@ -447,6 +500,19 @@ fn solve_region(
             } else if (running && next.work >= params.max_steps) {
                 next.status = STATUS_CAP;
                 next.phase = WRITE;
+            }
+            // Only before a selection: the domains are then the checkpoint of this round, and what
+            // resumes is exactly what would have gone on. Restoring is a step, which the pause
+            // takes back, so a paused region counts the work an unpaused one does.
+            if (next.phase == SELECT && params.undo != 0u
+                && next.steps - first_step >= params.slice_steps) {
+                let paused = atomicLoad(&stats[1u + region * STATS + 9u]) + 1u;
+                if (paused < params.slices) {
+                    next.steps -= 1u;
+                    next.work -= 1u;
+                    save(region, next, paused);
+                    next.phase = DONE;
+                }
             }
             ctrl = next;
         }

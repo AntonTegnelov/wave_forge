@@ -2,7 +2,7 @@
 //!
 //! A world is a lattice of chunks. You describe what the world allows with a [`Ruleset`] and a
 //! [`Prior`], say where generation is wanted with [`FocusPoint`]s, and the generator solves the
-//! chunks around them on a GPU, one batch per dispatch. Nothing here needs an async runtime: work
+//! chunks around them on a GPU, one batch per submission. Nothing here needs an async runtime: work
 //! is started with [`WorldGenerator::tick`] and collected with [`WorldGenerator::poll`], so an
 //! engine decides where blocking happens, or a [`Worker`] does it on a thread.
 //!
@@ -148,7 +148,7 @@ pub struct RepairPolicy {
     pub max_halo: u32,
     /// How hard each seed of a repair tries before a wider halo is the better move.
     pub budget: SolveBudget,
-    /// How many seeds a repair tries side by side, in one dispatch. The lowest that solves is kept.
+    /// How many seeds a repair tries side by side, in one batch. The lowest that solves is kept.
     pub seeds: u32,
 }
 

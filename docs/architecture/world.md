@@ -22,7 +22,7 @@ second cell of halo did not help further.
 
 Two rules shape every batch, and between them they are the whole scheduler:
 
-- **Chunks that share a face never ride in one dispatch.** Each would read the other's cells, so a
+- **Chunks that share a face never ride in one batch.** Each would read the other's cells, so a
   batch takes one parity of the lattice: `(x + y + z) & 1`.
 - **A chunk waits for the face neighbours it reads.** Parity 0 goes first and reads nothing; parity
   1 follows and reads all of its face neighbours.
@@ -46,7 +46,7 @@ wider halo is tried, up to the widest that fits both the device's workgroup memo
 below that keeps repairs of one class apart.
 
 **A repair is a portfolio.** It solves the same region once per seed of `RepairPolicy::seeds` (32
-by default) in one dispatch and keeps the lowest seed that solved, so the outcome depends only on the
+by default) in one batch and keeps the lowest seed that solved, so the outcome depends only on the
 configuration. A seed stops as soon as a lower one has solved, since it can no longer be the one
 kept, so a repair costs about as long as the seeds up to its winner. The seeds are hashed from the
 world seed, the halo and their position, all different from the first attempt's sequence.

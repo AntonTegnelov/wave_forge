@@ -310,3 +310,46 @@ fn every_reported_success_is_a_valid_chunk() {
         assert!(invalid.is_empty(), "radius {radius}, undo {undo}");
     }
 }
+
+/// What splitting a batch into dispatches (`SolverConfig::slices`) costs it, against solving it in
+/// one: the median of 15 rounds that take the configurations in turn.
+#[test]
+#[ignore = "benchmark; run with --ignored in release mode"]
+fn a_batch_split_into_dispatches_against_one() {
+    let (ruleset, region, init) = lone_chunk();
+    let configs = [(1, 1), (32, 128), (64, 32), (128, 16), (256, 8)];
+    let mut solvers = configs.map(|(slices, slice_steps)| {
+        let backend = WgpuBackend::from_env().expect("a compute device");
+        let config = SolverConfig {
+            slices,
+            slice_steps,
+            ..SolverConfig::default()
+        };
+        BlockSolver::new(backend, Arc::clone(&ruleset), config).expect("a solver")
+    });
+    for regions in [1, 16, 64, 256] {
+        let mut samples = [const { Vec::new() }; 5];
+        let mut steps = 0;
+        for round in 0..17 {
+            for (solver, samples) in solvers.iter_mut().zip(&mut samples) {
+                let started = Instant::now();
+                let job = solver
+                    .start(repeated(&region, &init, regions, 7))
+                    .expect("a well-formed batch");
+                let result = solver.wait(job).expect("the dispatches finish");
+                // The first rounds build the kernel and wake the device.
+                if round > 1 {
+                    samples.push(started.elapsed().as_secs_f64() * 1000.0);
+                }
+                steps = result.stats.iter().map(|s| s.steps).max().expect("regions");
+            }
+        }
+        for ((slices, slice_steps), samples) in configs.into_iter().zip(samples) {
+            eprintln!(
+                "block_solver: split regions={regions} slices={slices} slice_steps={slice_steps} \
+                 wall_ms={:.2} max_steps={steps}",
+                median(samples)
+            );
+        }
+    }
+}

@@ -1,7 +1,7 @@
-//! The GPU solver: one workgroup solves one whole region inside a single dispatch.
+//! The GPU solver: one workgroup solves one whole region.
 //!
 //! A region's domains live in workgroup memory for the whole solve, so propagation, selection and
-//! recovery never leave the device and a batch of regions costs one dispatch and one readback
+//! recovery never leave the device and a batch of regions costs one submission and one readback
 //! (docs/architecture/solver.md, "The block kernel"). [`BlockSolver`] is the [`wfc_core::Solver`]
 //! over it, and [`ComputeBackend`] is everything it needs from a device, so an engine that owns its
 //! own compute API supplies a backend rather than a solver: Godot's `RenderingDevice` takes SPIR-V

@@ -653,7 +653,7 @@ impl<S: Solver> WorldGenerator<S> {
     }
 
     /// Repairs one chunk: its region with the halo released, solved once per seed of the repair
-    /// policy in one dispatch. A chunk that exhausted a first attempt usually has an arrangement
+    /// policy in one batch. A chunk that exhausted a first attempt usually has an arrangement
     /// that another seed finds (docs/architecture/world.md, "Repairs"), and the seeds run side by
     /// side, so trying many costs about as much as trying one.
     fn start_repair(&mut self, chunk: ChunkCoord, halo: u32, replay: bool) -> Result<(), Error> {
