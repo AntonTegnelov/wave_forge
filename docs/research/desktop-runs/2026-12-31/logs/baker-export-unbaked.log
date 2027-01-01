@@ -1,0 +1,1049 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+[   0% ] first_scan_filesystem | Started Project initialization (5 steps)
+[   0% ] first_scan_filesystem | Scanning file structure...
+[  16% ] first_scan_filesystem | Loading global class names...
+[  33% ] first_scan_filesystem | Verifying GDExtensions...
+[  50% ] first_scan_filesystem | Creating autoload scripts...
+[  66% ] first_scan_filesystem | Initializing plugins...
+[  83% ] first_scan_filesystem | Starting file scan...
+[ DONE ] first_scan_filesystem
+
+verify_plugin: the dock is an EditorDock, and Paint and the seven brushes have shortcuts in the editor settings
+[   0% ] update_scripts_classes | Started Registering global classes... (99 steps)
+[   0% ] update_scripts_classes | 
+[   1% ] update_scripts_classes | 
+[   2% ] update_scripts_classes | 
+[   3% ] update_scripts_classes | 
+[   4% ] update_scripts_classes | 
+[   5% ] update_scripts_classes | 
+[   6% ] update_scripts_classes | 
+[   7% ] update_scripts_classes | WaveForgeStack
+[   8% ] update_scripts_classes | WaveForgeStackStage
+[   9% ] update_scripts_classes | 
+[  10% ] update_scripts_classes | 
+[  11% ] update_scripts_classes | 
+[  12% ] update_scripts_classes | 
+[  13% ] update_scripts_classes | 
+[  14% ] update_scripts_classes | 
+[  15% ] update_scripts_classes | 
+[  16% ] update_scripts_classes | 
+[  17% ] update_scripts_classes | 
+[  18% ] update_scripts_classes | 
+[  19% ] update_scripts_classes | 
+[  20% ] update_scripts_classes | 
+[  21% ] update_scripts_classes | 
+[  22% ] update_scripts_classes | 
+[  23% ] update_scripts_classes | 
+[  24% ] update_scripts_classes | 
+[  25% ] update_scripts_classes | 
+[  26% ] update_scripts_classes | 
+[  27% ] update_scripts_classes | 
+[  28% ] update_scripts_classes | 
+[  29% ] update_scripts_classes | 
+[  30% ] update_scripts_classes | 
+[  31% ] update_scripts_classes | 
+[  32% ] update_scripts_classes | 
+[  33% ] update_scripts_classes | 
+[  34% ] update_scripts_classes | 
+[  35% ] update_scripts_classes | 
+[  36% ] update_scripts_classes | 
+[  37% ] update_scripts_classes | 
+[  38% ] update_scripts_classes | 
+[  39% ] update_scripts_classes | 
+[  40% ] update_scripts_classes | 
+[  41% ] update_scripts_classes | 
+[  42% ] update_scripts_classes | 
+[  43% ] update_scripts_classes | 
+[  44% ] update_scripts_classes | 
+[  45% ] update_scripts_classes | 
+[  46% ] update_scripts_classes | 
+[  47% ] update_scripts_classes | 
+[  48% ] update_scripts_classes | 
+[  49% ] update_scripts_classes | 
+[  50% ] update_scripts_classes | 
+[  51% ] update_scripts_classes | 
+[  52% ] update_scripts_classes | 
+[  52% ] update_scripts_classes | 
+[  54% ] update_scripts_classes | 
+[  55% ] update_scripts_classes | 
+[  56% ] update_scripts_classes | 
+[  57% ] update_scripts_classes | 
+[  58% ] update_scripts_classes | 
+[  58% ] update_scripts_classes | 
+[  60% ] update_scripts_classes | 
+[  61% ] update_scripts_classes | 
+[  62% ] update_scripts_classes | 
+[  63% ] update_scripts_classes | 
+[  64% ] update_scripts_classes | 
+[  65% ] update_scripts_classes | 
+[  66% ] update_scripts_classes | 
+[  67% ] update_scripts_classes | 
+[  68% ] update_scripts_classes | 
+[  69% ] update_scripts_classes | 
+[  70% ] update_scripts_classes | 
+[  71% ] update_scripts_classes | 
+[  72% ] update_scripts_classes | 
+[  73% ] update_scripts_classes | 
+[  74% ] update_scripts_classes | 
+[  75% ] update_scripts_classes | 
+[  76% ] update_scripts_classes | 
+[  77% ] update_scripts_classes | 
+[  78% ] update_scripts_classes | 
+[  79% ] update_scripts_classes | 
+[  80% ] update_scripts_classes | 
+[  81% ] update_scripts_classes | 
+[  82% ] update_scripts_classes | 
+[  83% ] update_scripts_classes | 
+[  84% ] update_scripts_classes | 
+[  85% ] update_scripts_classes | 
+[  86% ] update_scripts_classes | 
+[  87% ] update_scripts_classes | 
+[  88% ] update_scripts_classes | 
+[  89% ] update_scripts_classes | 
+[  90% ] update_scripts_classes | 
+[  91% ] update_scripts_classes | 
+[  92% ] update_scripts_classes | 
+[  93% ] update_scripts_classes | 
+[  94% ] update_scripts_classes | 
+[  95% ] update_scripts_classes | 
+[  96% ] update_scripts_classes | 
+[  97% ] update_scripts_classes | 
+[  98% ] update_scripts_classes | 
+[ DONE ] update_scripts_classes
+
+[   0% ] _update_scan_actions | Started Scanning actions... (34 steps)
+[   0% ] _update_scan_actions | air.glb
+[   2% ] _update_scan_actions | building_arcade.glb
+[   5% ] _update_scan_actions | building_balcony.glb
+[   8% ] _update_scan_actions | building_base.glb
+[  11% ] _update_scan_actions | building_door.glb
+[  14% ] _update_scan_actions | building_floor.glb
+[  17% ] _update_scan_actions | building_passage.glb
+[  20% ] _update_scan_actions | grass.glb
+[  22% ] _update_scan_actions | pillar.glb
+[  25% ] _update_scan_actions | pillar_base.glb
+[  28% ] _update_scan_actions | plaza.glb
+[  31% ] _update_scan_actions | plaza_fountain.glb
+[  34% ] _update_scan_actions | plaza_lamp.glb
+[  37% ] _update_scan_actions | road_corner.glb
+[  40% ] _update_scan_actions | road_cross.glb
+[  42% ] _update_scan_actions | road_end.glb
+[  45% ] _update_scan_actions | road_straight.glb
+[  48% ] _update_scan_actions | road_t.glb
+[  51% ] _update_scan_actions | roof_flat.glb
+[  54% ] _update_scan_actions | roof_flat_corner.glb
+[  57% ] _update_scan_actions | roof_flat_edge.glb
+[  60% ] _update_scan_actions | roof_flat_end.glb
+[  62% ] _update_scan_actions | roof_flat_strip.glb
+[  65% ] _update_scan_actions | roof_pyramid.glb
+[  68% ] _update_scan_actions | roof_tower.glb
+[  71% ] _update_scan_actions | stair.glb
+[  74% ] _update_scan_actions | stair_head.glb
+[  77% ] _update_scan_actions | stair_roof.glb
+[  80% ] _update_scan_actions | stair_wall.glb
+[  82% ] _update_scan_actions | stair_wall_street.glb
+[  85% ] _update_scan_actions | walkway_corner.glb
+[  88% ] _update_scan_actions | walkway_on_pillar.glb
+[  91% ] _update_scan_actions | walkway_straight.glb
+[  94% ] _update_scan_actions | wave_forge_world.svg
+[ DONE ] _update_scan_actions
+
+[   0% ] reimport | Started (Re)Importing Assets (34 steps)
+[   0% ] reimport | Preparing files to reimport...
+[   2% ] reimport | Preparing files to reimport...
+[   5% ] reimport | Preparing files to reimport...
+[   8% ] reimport | Preparing files to reimport...
+[  11% ] reimport | Preparing files to reimport...
+[  14% ] reimport | Preparing files to reimport...
+[  17% ] reimport | Preparing files to reimport...
+[  20% ] reimport | Preparing files to reimport...
+[  22% ] reimport | Preparing files to reimport...
+[  25% ] reimport | Preparing files to reimport...
+[  28% ] reimport | Preparing files to reimport...
+[  31% ] reimport | Preparing files to reimport...
+[  34% ] reimport | Preparing files to reimport...
+[  37% ] reimport | Preparing files to reimport...
+[  40% ] reimport | Preparing files to reimport...
+[  42% ] reimport | Preparing files to reimport...
+[  45% ] reimport | Preparing files to reimport...
+[  48% ] reimport | Preparing files to reimport...
+[  51% ] reimport | Preparing files to reimport...
+[  54% ] reimport | Preparing files to reimport...
+[  57% ] reimport | Preparing files to reimport...
+[  60% ] reimport | Preparing files to reimport...
+[  62% ] reimport | Preparing files to reimport...
+[  65% ] reimport | Preparing files to reimport...
+[  68% ] reimport | Preparing files to reimport...
+[  71% ] reimport | Preparing files to reimport...
+[  74% ] reimport | Preparing files to reimport...
+[  77% ] reimport | Preparing files to reimport...
+[  80% ] reimport | Preparing files to reimport...
+[  82% ] reimport | Preparing files to reimport...
+[  85% ] reimport | Preparing files to reimport...
+[  88% ] reimport | Preparing files to reimport...
+[  91% ] reimport | Preparing files to reimport...
+[  94% ] reimport | Preparing files to reimport...
+[   0% ] reimport | Executing pre-reimport operations...
+[   0% ] reimport | wave_forge_world.svg
+[   2% ] reimport | road_t.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[   5% ] reimport | roof_flat.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[   8% ] reimport | roof_flat_corner.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  11% ] reimport | roof_flat_edge.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  14% ] reimport | roof_flat_end.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  17% ] reimport | roof_flat_strip.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  20% ] reimport | roof_pyramid.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  22% ] reimport | roof_tower.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  25% ] reimport | stair.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  28% ] reimport | stair_head.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  31% ] reimport | stair_roof.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  34% ] reimport | stair_wall.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  37% ] reimport | stair_wall_street.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  40% ] reimport | walkway_corner.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  42% ] reimport | walkway_on_pillar.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  45% ] reimport | walkway_straight.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  48% ] reimport | air.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  51% ] reimport | building_arcade.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  54% ] reimport | building_balcony.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  57% ] reimport | building_base.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  60% ] reimport | building_door.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  62% ] reimport | building_floor.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  65% ] reimport | building_passage.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  68% ] reimport | grass.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  71% ] reimport | pillar.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  74% ] reimport | pillar_base.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  77% ] reimport | plaza.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  80% ] reimport | plaza_fountain.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  82% ] reimport | plaza_lamp.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  85% ] reimport | road_corner.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  88% ] reimport | road_cross.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  91% ] reimport | road_end.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  94% ] reimport | road_straight.glb
+[   0% ] import | Started Import Scene (104 steps)
+[   0% ] import | Importing Scene...
+[   1% ] import | Running Custom Script...
+[  99% ] import | Saving...
+[ DONE ] import
+
+[  97% ] reimport | Finalizing Asset Import...
+[ DONE ] reimport
+
+[   0% ] reimport | Started (Re)Importing Assets (34 steps)
+[   0% ] reimport | Executing post-reimport operations...
+[ DONE ] reimport
+
+[   0% ] savepack | Started Packing (102 steps)
+[   1% ] savepack | Storing File: res://.godot/exported/133200997/export-929a9a40089f015767d3251913577268-building_arcade.res
+[   1% ] savepack | Storing File: res://.godot/exported/133200997/export-c0d15ffb030c3f602da5ef32527ea4a7-building_arcade.scn
+[   1% ] savepack | Storing File: res://.godot/exported/133200997/export-544ec60588c7b2f1f756249b343bd4d2-building_balcony.res
+[   1% ] savepack | Storing File: res://.godot/exported/133200997/export-22bd05da6646021fa7d98094f82b6fb6-building_balcony.scn
+[   2% ] savepack | Storing File: res://.godot/exported/133200997/export-0e22d306a813e470b114cc2046020c1a-building_base.res
+[   2% ] savepack | Storing File: res://.godot/exported/133200997/export-aadef6be157738f2b8ea4041dfa548d0-building_base.scn
+[   2% ] savepack | Storing File: res://.godot/exported/133200997/export-1b55fd41e7f29b019f787700c79e7387-building_door.res
+[   2% ] savepack | Storing File: res://.godot/exported/133200997/export-025ce69dc69513130db79d630772645a-building_door.scn
+[   3% ] savepack | Storing File: res://.godot/exported/133200997/export-06d4f3a3f6a26b9373d5c4e6a2c86e34-building_floor.res
+[   3% ] savepack | Storing File: res://.godot/exported/133200997/export-04676778c0388438d02517be9ffe5ab1-building_floor.scn
+[   3% ] savepack | Storing File: res://.godot/exported/133200997/export-bf66bf99b56d11d09da8f69abd916e77-building_passage.res
+[   4% ] savepack | Storing File: res://.godot/exported/133200997/export-babc922c07a0a85be36a06ebb9175d9e-building_passage.scn
+[   4% ] savepack | Storing File: res://.godot/exported/133200997/export-52a699955d739ea0511473575b9d2080-grass.res
+[   4% ] savepack | Storing File: res://.godot/exported/133200997/export-04a2a06d1ab59a9f8cc54a593ef96a8f-grass.scn
+[   4% ] savepack | Storing File: res://.godot/exported/133200997/export-d289fcf5ea8a856ce3e212de2338ceb8-pillar.res
+[   5% ] savepack | Storing File: res://.godot/exported/133200997/export-cfc30881034cc4d9d821f67a9f1fdc85-pillar.scn
+[   5% ] savepack | Storing File: res://.godot/exported/133200997/export-2e6afa2cb13fd443e110848e12a519ca-pillar_base.res
+[   5% ] savepack | Storing File: res://.godot/exported/133200997/export-e7e460b04d556df9e7fd1cb6bfcf6423-pillar_base.scn
+[   6% ] savepack | Storing File: res://.godot/exported/133200997/export-768d80ecc378487aebe7f46b1b7391c1-plaza.res
+[   6% ] savepack | Storing File: res://.godot/exported/133200997/export-68d80c8f519a3abbed65e3e067d0a582-plaza.scn
+[   6% ] savepack | Storing File: res://.godot/exported/133200997/export-8dd46ae6efd9aec86c303b81a3ccf031-plaza_fountain.res
+[   6% ] savepack | Storing File: res://.godot/exported/133200997/export-70f9a6273931c3094bf6f11431869614-plaza_fountain.scn
+[   7% ] savepack | Storing File: res://.godot/exported/133200997/export-52136bbe370d95a93ac9589fd2e05ab0-plaza_lamp.res
+[   7% ] savepack | Storing File: res://.godot/exported/133200997/export-8eba20b37058f82519d281669c3d4f61-plaza_lamp.scn
+[   7% ] savepack | Storing File: res://.godot/exported/133200997/export-0cfa51e06b8860dcf31f63ede7ce4b30-road_corner.res
+[   8% ] savepack | Storing File: res://.godot/exported/133200997/export-56f9dcf43bdea3ac32822faef8abfe98-road_corner.scn
+[   8% ] savepack | Storing File: res://.godot/exported/133200997/export-dc8613c033b2ec373c00f47b29997d28-road_cross.res
+[   8% ] savepack | Storing File: res://.godot/exported/133200997/export-1b8ddef90bc2bf2329bea623ea0e8cbe-road_cross.scn
+[   8% ] savepack | Storing File: res://.godot/exported/133200997/export-f245154888c4419a65c68b2f0dcbc9bb-road_end.res
+[   9% ] savepack | Storing File: res://.godot/exported/133200997/export-13377d17e05722e533db576600b6d96f-road_end.scn
+[   9% ] savepack | Storing File: res://.godot/exported/133200997/export-493085a175fbe2d6c7dbba8bb6c44630-road_straight.res
+[   9% ] savepack | Storing File: res://.godot/exported/133200997/export-2e6d2e321343d3332deca8606ee39add-road_straight.scn
+[  10% ] savepack | Storing File: res://.godot/exported/133200997/export-04a77259c4a82b7cfd7ca2699a6e82f7-road_t.res
+[  10% ] savepack | Storing File: res://.godot/exported/133200997/export-33e2ed80c82f86985148c1f5be00596b-road_t.scn
+[  10% ] savepack | Storing File: res://.godot/exported/133200997/export-bd6d6937ca9b8e9fec4561a2623d7b33-roof_flat.res
+[  10% ] savepack | Storing File: res://.godot/exported/133200997/export-e439f13136bba3ae74729daa272c5d39-roof_flat.scn
+[  11% ] savepack | Storing File: res://.godot/exported/133200997/export-f60f1794f6e16414cc7a08d411da9b70-roof_flat_corner.res
+[  11% ] savepack | Storing File: res://.godot/exported/133200997/export-3ba9586bc5ead2ab71d688eadef19348-roof_flat_corner.scn
+[  11% ] savepack | Storing File: res://.godot/exported/133200997/export-e4744f6ba98e8ab5803393c0322de151-roof_flat_edge.res
+[  12% ] savepack | Storing File: res://.godot/exported/133200997/export-50000888efe56868e0ad800e5ebf158b-roof_flat_edge.scn
+[  12% ] savepack | Storing File: res://.godot/exported/133200997/export-33116003f9a3f2e1d74e0189d46d0743-roof_flat_end.res
+[  12% ] savepack | Storing File: res://.godot/exported/133200997/export-4b4c9354aa5ee19560988c3716cf68a3-roof_flat_end.scn
+[  12% ] savepack | Storing File: res://.godot/exported/133200997/export-7a6ff4ae6786637adcedadbdced3afc9-roof_flat_strip.res
+[  13% ] savepack | Storing File: res://.godot/exported/133200997/export-04089c0873be5738116b7ad7bd3a1f54-roof_flat_strip.scn
+[  13% ] savepack | Storing File: res://.godot/exported/133200997/export-c23164bac25ef6095600d28b4dc10d62-roof_pyramid.res
+[  13% ] savepack | Storing File: res://.godot/exported/133200997/export-766fc70a688a69b2f288901748e8fe72-roof_pyramid.scn
+[  14% ] savepack | Storing File: res://.godot/exported/133200997/export-154b55533a3d2aa3e6580007ba03c72a-roof_tower.res
+[  14% ] savepack | Storing File: res://.godot/exported/133200997/export-38c9fe0f9454c44a2ee0cd610faca888-roof_tower.scn
+[  14% ] savepack | Storing File: res://.godot/exported/133200997/export-3577151da9f372120236d61922304314-stair.res
+[  14% ] savepack | Storing File: res://.godot/exported/133200997/export-e554045511450aed0464cc414880970a-stair.scn
+[  15% ] savepack | Storing File: res://.godot/exported/133200997/export-adc135d9351649830ac4f75af0d5b9e5-stair_roof.res
+[  15% ] savepack | Storing File: res://.godot/exported/133200997/export-17181de13477d40762ceda5f338a87d5-stair_roof.scn
+[  15% ] savepack | Storing File: res://.godot/exported/133200997/export-1461170224a8e23c909051951fab97d0-stair_wall.res
+[  16% ] savepack | Storing File: res://.godot/exported/133200997/export-684deca89496e3242755d7c0e6c65c00-stair_wall.scn
+[  16% ] savepack | Storing File: res://.godot/exported/133200997/export-c504d79a5c976c3625e5c6b4692b133c-stair_wall_street.res
+[  16% ] savepack | Storing File: res://.godot/exported/133200997/export-b46f97d26354f5236c5114c71576c0f4-stair_wall_street.scn
+[  16% ] savepack | Storing File: res://.godot/exported/133200997/export-32e5b8db7f9d90ebb073fb309fca8cc0-walkway_corner.res
+[  17% ] savepack | Storing File: res://.godot/exported/133200997/export-622bcee28809edbab91783a2097226db-walkway_corner.scn
+[  17% ] savepack | Storing File: res://.godot/exported/133200997/export-548fcf7315d2b193e20208aec6b84efd-walkway_on_pillar.res
+[  17% ] savepack | Storing File: res://.godot/exported/133200997/export-4e29180120ace1389c94757f8317d28b-walkway_on_pillar.scn
+[  18% ] savepack | Storing File: res://.godot/exported/133200997/export-ca4dd84b9cc1f974892ac0606c0acf00-walkway_straight.res
+[  18% ] savepack | Storing File: res://.godot/exported/133200997/export-7d220260ea774d1e81e5e45205884d99-walkway_straight.scn
+[  18% ] savepack | Storing File: res://.godot/exported/133200997/export-ed52b13fd9905d1606a8456e4b2e6f68-demo.scn
+[  18% ] savepack | Storing File: res://addons/wave_forge/demo/fly_camera.gdc
+[  19% ] savepack | Storing File: res://addons/wave_forge/ground_textures/0_grass_albedo_height.res
+[  19% ] savepack | Storing File: res://addons/wave_forge/ground_textures/0_grass_normal_roughness.res
+[  19% ] savepack | Storing File: res://addons/wave_forge/ground_textures/1_dirt_albedo_height.res
+[  20% ] savepack | Storing File: res://addons/wave_forge/ground_textures/1_dirt_normal_roughness.res
+[  20% ] savepack | Storing File: res://addons/wave_forge/ground_textures/2_gravel_albedo_height.res
+[  20% ] savepack | Storing File: res://addons/wave_forge/ground_textures/2_gravel_normal_roughness.res
+[  20% ] savepack | Storing File: res://addons/wave_forge/ground_textures/3_sand_albedo_height.res
+[  21% ] savepack | Storing File: res://addons/wave_forge/ground_textures/3_sand_normal_roughness.res
+[  21% ] savepack | Storing File: res://addons/wave_forge/ground_textures/4_rock_albedo_height.res
+[  21% ] savepack | Storing File: res://addons/wave_forge/ground_textures/4_rock_normal_roughness.res
+[  22% ] savepack | Storing File: res://addons/wave_forge/ground_textures/5_cliff_albedo_height.res
+[  22% ] savepack | Storing File: res://addons/wave_forge/ground_textures/5_cliff_normal_roughness.res
+[  22% ] savepack | Storing File: res://addons/wave_forge/ground_textures/6_snow_albedo_height.res
+[  22% ] savepack | Storing File: res://addons/wave_forge/ground_textures/6_snow_normal_roughness.res
+[  23% ] savepack | Storing File: res://addons/wave_forge/ground_textures/7_mud_albedo_height.res
+[  23% ] savepack | Storing File: res://addons/wave_forge/ground_textures/7_mud_normal_roughness.res
+[  23% ] savepack | Storing File: res://addons/wave_forge/nature/textures/bark_normal_tree.res
+[  24% ] savepack | Storing File: res://addons/wave_forge/nature/textures/flowers.res
+[  24% ] savepack | Storing File: res://addons/wave_forge/nature/textures/leaves.res
+[  24% ] savepack | Storing File: res://addons/wave_forge/nature/textures/leaves_normal_tree.res
+[  24% ] savepack | Storing File: res://addons/wave_forge/nature/textures/leaves_pine.res
+[  25% ] savepack | Storing File: res://addons/wave_forge/nature/textures/rocks.res
+[  25% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_1.res
+[  25% ] savepack | Storing File: res://.godot/exported/133200997/export-5e69d9e353119a065d65d2ac366dde19-broadleaf_1.scn
+[  26% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_2.res
+[  26% ] savepack | Storing File: res://.godot/exported/133200997/export-989566370477dafe5c7f991c7b2d83f7-broadleaf_2.scn
+[  26% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_3.res
+[  26% ] savepack | Storing File: res://.godot/exported/133200997/export-072c4b5601090becdd904f644b0459fb-broadleaf_3.scn
+[  27% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_4.res
+[  27% ] savepack | Storing File: res://.godot/exported/133200997/export-d2bc7ddcce82e9aee1bfbdb7e520fe50-broadleaf_4.scn
+[  27% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_5.res
+[  28% ] savepack | Storing File: res://.godot/exported/133200997/export-5a9bdff3cadaece705f5499f27c7cb63-broadleaf_5.scn
+[  28% ] savepack | Storing File: res://addons/wave_forge/nature/bush_1.res
+[  28% ] savepack | Storing File: res://.godot/exported/133200997/export-03befc1fe81a616d6696fd705a8eb4dc-bush_1.scn
+[  28% ] savepack | Storing File: res://addons/wave_forge/nature/bush_2.res
+[  29% ] savepack | Storing File: res://.godot/exported/133200997/export-cac761dbd2efa72684fa21e3bbbf4dda-bush_2.scn
+[  29% ] savepack | Storing File: res://addons/wave_forge/nature/fern_1.res
+[  29% ] savepack | Storing File: res://.godot/exported/133200997/export-70152eafdcb2643aa73c53be50626a7a-fern_1.scn
+[  30% ] savepack | Storing File: res://addons/wave_forge/nature/fern_2.res
+[  30% ] savepack | Storing File: res://.godot/exported/133200997/export-c02c9aacdcf38c924d674f94b64fcb8f-fern_2.scn
+[  30% ] savepack | Storing File: res://addons/wave_forge/nature/fern_3.res
+[  30% ] savepack | Storing File: res://.godot/exported/133200997/export-2c745b0fb530037ba49f54131db72df6-fern_3.scn
+[  31% ] savepack | Storing File: res://addons/wave_forge/nature/pine_1.res
+[  31% ] savepack | Storing File: res://.godot/exported/133200997/export-327bd913c44835f0543a2aeaff95e32d-pine_1.scn
+[  31% ] savepack | Storing File: res://addons/wave_forge/nature/pine_2.res
+[  32% ] savepack | Storing File: res://.godot/exported/133200997/export-a277b41fd19469bbbe6c1775a4245854-pine_2.scn
+[  32% ] savepack | Storing File: res://addons/wave_forge/nature/pine_3.res
+[  32% ] savepack | Storing File: res://.godot/exported/133200997/export-1cd7b7a60ed8011e1da693d2d539b748-pine_3.scn
+[  32% ] savepack | Storing File: res://addons/wave_forge/nature/pine_4.res
+[  33% ] savepack | Storing File: res://.godot/exported/133200997/export-6359bbe9ae0857dcc8222d9faf71be4c-pine_4.scn
+[  33% ] savepack | Storing File: res://addons/wave_forge/nature/pine_5.res
+[  33% ] savepack | Storing File: res://.godot/exported/133200997/export-e59554bff7ec7b22d8c619cb5dccd530-pine_5.scn
+[  33% ] savepack | Storing File: res://addons/wave_forge/nature/rock_1.res
+[  33% ] savepack | Storing File: res://.godot/exported/133200997/export-7ca7741a4a535081bded00f06be94a7f-rock_1.scn
+[  33% ] savepack | Storing File: res://addons/wave_forge/nature/rock_2.res
+[  33% ] savepack | Storing File: res://.godot/exported/133200997/export-be86735fd086670f33d3ca036f99ebb3-rock_2.scn
+[  34% ] savepack | Storing File: res://addons/wave_forge/nature/rock_3.res
+[  34% ] savepack | Storing File: res://.godot/exported/133200997/export-da28947be81758a76e221bc65706f46e-rock_3.scn
+[  34% ] savepack | Storing File: res://.godot/exported/133200997/export-ede65469b6892ef849f5eeae9075742a-archipelago.scn
+[  35% ] savepack | Storing File: res://.godot/exported/133200997/export-bd060041b77d4360c9d7d8b74b4026e1-canyon.scn
+[  35% ] savepack | Storing File: res://.godot/exported/133200997/export-1edd133f0abcad8cf55adc57343865c0-cave.scn
+[  35% ] savepack | Storing File: res://.godot/exported/133200997/export-6e2b549d9ab720d8c5367b867276cd42-city.scn
+[  35% ] savepack | Storing File: res://.godot/exported/133200997/export-934c73c3e971da6633168638095675d2-hills.scn
+[  36% ] savepack | Storing File: res://.godot/exported/133200997/export-c4e29a59385e3b6a3a4486be604d9471-islands.scn
+[  36% ] savepack | Storing File: res://.godot/exported/133200997/export-dcfe7c27157e2e5042e6c55806af17b6-mountains.scn
+[  36% ] savepack | Storing File: res://addons/wave_forge/shaders/fluid.gdshader
+[  37% ] savepack | Storing File: res://addons/wave_forge/shaders/grass.gdshader
+[  37% ] savepack | Storing File: res://addons/wave_forge/shaders/ground.gdshader
+[  37% ] savepack | Storing File: res://addons/wave_forge/shaders/vegetation.gdshader
+[  37% ] savepack | Storing File: res://addons/wave_forge/shaders/water.gdshader
+[  38% ] savepack | Storing File: res://addons/wave_forge/brush_cursor.gdc
+[  38% ] savepack | Storing File: res://.godot/exported/133200997/export-91ad85b256d5c21756b496210fe2a4d4-cactus.res
+[  38% ] savepack | Storing File: res://.godot/exported/133200997/export-92c717f020a39cc86b388f7475f29708-cactus.scn
+[  39% ] savepack | Storing File: res://addons/wave_forge/candidate_panel.gdc
+[  39% ] savepack | Storing File: res://addons/wave_forge/kit_import_panel.gdc
+[  39% ] savepack | Storing File: res://.godot/exported/133200997/export-0a992ddb2f31f252f2138c732caddec3-lagoon.res
+[  39% ] savepack | Storing File: res://.godot/exported/133200997/export-d786fd11904a16615db4f16f658d23f2-palm.res
+[  40% ] savepack | Storing File: res://.godot/exported/133200997/export-ff331b1c11bcb9e0c111a00294977b93-palm.scn
+[  40% ] savepack | Storing File: res://addons/wave_forge/plugin.gdc
+[  40% ] savepack | Storing File: res://addons/wave_forge/presets.gdc
+[  41% ] savepack | Storing File: res://addons/wave_forge/rule_drop.gdc
+[  41% ] savepack | Storing File: res://.godot/exported/133200997/export-50b37bbb778d38310621f6b0f9fe0da1-sea.res
+[  41% ] savepack | Storing File: res://addons/wave_forge/stack.gdc
+[  41% ] savepack | Storing File: res://addons/wave_forge/stack_stage.gdc
+[  42% ] savepack | Storing File: res://.godot/exported/133200997/export-c385e8ae9804969a316cb2dcffb3b43d-sun_and_sky.scn
+[  42% ] savepack | Storing File: res://addons/wave_forge/translation_keys.gdc
+[  42% ] savepack | Storing File: res://addons/wave_forge/translation_parser.gdc
+[  43% ] savepack | Storing File: res://.godot/exported/133200997/export-06301da6f3ed93e1b8035dc07432feaa-water.res
+[  43% ] savepack | Storing File: res://addons/wave_forge/world_run_panel.gdc
+[  43% ] savepack | Storing File: res://continent/history.json
+[  43% ] savepack | Storing File: res://.godot/imported/air.glb-08a3ed76bb68fb5202766aff35dcd3cd.scn
+[  43% ] savepack | Storing File: res://models/air.glb.import
+[  44% ] savepack | Storing File: res://.godot/imported/building_arcade.glb-77203c3cb994bc045624173ee5a6b5cd.scn
+[  44% ] savepack | Storing File: res://models/building_arcade.glb.import
+[  44% ] savepack | Storing File: res://.godot/imported/building_balcony.glb-c58e6f7e160fd833cef024498e8474ec.scn
+[  44% ] savepack | Storing File: res://models/building_balcony.glb.import
+[  44% ] savepack | Storing File: res://.godot/imported/building_base.glb-ce3b2eb34b9a5ae890dcd0831fe900fe.scn
+[  44% ] savepack | Storing File: res://models/building_base.glb.import
+[  45% ] savepack | Storing File: res://.godot/imported/building_door.glb-7dc20ed65389b7a522bb7f4445a13175.scn
+[  45% ] savepack | Storing File: res://models/building_door.glb.import
+[  45% ] savepack | Storing File: res://.godot/imported/building_floor.glb-e58aed40b691eecd0be0ce0d1f505af3.scn
+[  45% ] savepack | Storing File: res://models/building_floor.glb.import
+[  45% ] savepack | Storing File: res://.godot/imported/building_passage.glb-3c19117f3aa7704467143e25844df7ef.scn
+[  45% ] savepack | Storing File: res://models/building_passage.glb.import
+[  45% ] savepack | Storing File: res://.godot/imported/grass.glb-0ce858eae1c69c894a569863f13e24f1.scn
+[  45% ] savepack | Storing File: res://models/grass.glb.import
+[  46% ] savepack | Storing File: res://.godot/imported/pillar.glb-afde8944b6a8c7644b66747b3c6bb7f8.scn
+[  46% ] savepack | Storing File: res://models/pillar.glb.import
+[  46% ] savepack | Storing File: res://.godot/imported/pillar_base.glb-d0a9253c112dfe13fccdd26eb32248d7.scn
+[  46% ] savepack | Storing File: res://models/pillar_base.glb.import
+[  46% ] savepack | Storing File: res://.godot/imported/plaza.glb-2d6e1d223984e683252071a1dda2e93d.scn
+[  46% ] savepack | Storing File: res://models/plaza.glb.import
+[  47% ] savepack | Storing File: res://.godot/imported/plaza_fountain.glb-9e5ea5b9aee38c94ea9bab8e228148b6.scn
+[  47% ] savepack | Storing File: res://models/plaza_fountain.glb.import
+[  47% ] savepack | Storing File: res://.godot/imported/plaza_lamp.glb-da3016201f6fc52c6cfb3af67f218de5.scn
+[  47% ] savepack | Storing File: res://models/plaza_lamp.glb.import
+[  47% ] savepack | Storing File: res://.godot/imported/building_arcade_0.png-8660c0c24d74e74d8a3b6a6b40e863f0.ctex
+[  47% ] savepack | Storing File: res://models/building_arcade_0.png.import
+[  47% ] savepack | Storing File: res://.godot/imported/building_balcony_0.png-29679e5e0612be6f478b4548726f4103.ctex
+[  47% ] savepack | Storing File: res://models/building_balcony_0.png.import
+[  48% ] savepack | Storing File: res://.godot/imported/building_base_0.png-ca5773a35e4a9635a54df72fdf57b6b8.ctex
+[  48% ] savepack | Storing File: res://models/building_base_0.png.import
+[  48% ] savepack | Storing File: res://.godot/imported/building_door_0.png-593e87c58098b106ebdc15a179a52d86.ctex
+[  48% ] savepack | Storing File: res://models/building_door_0.png.import
+[  48% ] savepack | Storing File: res://.godot/imported/building_floor_0.png-5a106b0edea7621302cc8aca79e01e0c.ctex
+[  48% ] savepack | Storing File: res://models/building_floor_0.png.import
+[  49% ] savepack | Storing File: res://.godot/imported/building_passage_0.png-b2490becf88dd5934f7081679757e51f.ctex
+[  49% ] savepack | Storing File: res://models/building_passage_0.png.import
+[  49% ] savepack | Storing File: res://.godot/imported/grass_0.png-031862433cbba1fa74340c8d5c481b92.ctex
+[  49% ] savepack | Storing File: res://models/grass_0.png.import
+[  49% ] savepack | Storing File: res://.godot/imported/pillar_0.png-8b262f4fca5435d9e40c338c8bdf039c.ctex
+[  49% ] savepack | Storing File: res://models/pillar_0.png.import
+[  49% ] savepack | Storing File: res://.godot/imported/pillar_base_0.png-bb7f6f62db595d75f5ff9ae1cfaddc8a.ctex
+[  49% ] savepack | Storing File: res://models/pillar_base_0.png.import
+[  50% ] savepack | Storing File: res://.godot/imported/plaza_0.png-4b7f6bc54742721e642629da29a44175.ctex
+[  50% ] savepack | Storing File: res://models/plaza_0.png.import
+[  50% ] savepack | Storing File: res://.godot/imported/plaza_fountain_0.png-2f337e809c2ad85699748feaf16c1ebb.ctex
+[  50% ] savepack | Storing File: res://models/plaza_fountain_0.png.import
+[  50% ] savepack | Storing File: res://.godot/imported/plaza_lamp_0.png-c4a17edb16599eb62903f43d28a9e276.ctex
+[  50% ] savepack | Storing File: res://models/plaza_lamp_0.png.import
+[  50% ] savepack | Storing File: res://.godot/imported/road_straight_0.png-f06211ccdbd0d58fd2fa2237a7992176.ctex
+[  50% ] savepack | Storing File: res://models/road_straight_0.png.import
+[  51% ] savepack | Storing File: res://.godot/imported/road_end_0.png-bef6a5bd6fadd91ec7cb32161f353056.ctex
+[  51% ] savepack | Storing File: res://models/road_end_0.png.import
+[  51% ] savepack | Storing File: res://.godot/imported/road_cross_0.png-ae0a18c31e797d807f55a8f179b269c5.ctex
+[  51% ] savepack | Storing File: res://models/road_cross_0.png.import
+[  51% ] savepack | Storing File: res://.godot/imported/road_corner_0.png-ebb6ff467c5b9c359238b5fddc42c1e9.ctex
+[  51% ] savepack | Storing File: res://models/road_corner_0.png.import
+[  52% ] savepack | Storing File: res://.godot/imported/walkway_straight_0.png-80b6ea925bc32255b920b350bc59ea5a.ctex
+[  52% ] savepack | Storing File: res://models/walkway_straight_0.png.import
+[  52% ] savepack | Storing File: res://.godot/imported/walkway_on_pillar_0.png-da2778a2034852cdcccdd6ba32918a72.ctex
+[  52% ] savepack | Storing File: res://models/walkway_on_pillar_0.png.import
+[  52% ] savepack | Storing File: res://.godot/imported/walkway_corner_0.png-7e87798859746394a731b0c062f8b56d.ctex
+[  52% ] savepack | Storing File: res://models/walkway_corner_0.png.import
+[  52% ] savepack | Storing File: res://.godot/imported/stair_wall_street_0.png-862306e4b48d522336948d1d8b2da0a2.ctex
+[  52% ] savepack | Storing File: res://models/stair_wall_street_0.png.import
+[  53% ] savepack | Storing File: res://.godot/imported/stair_wall_0.png-03079e82e500f15f8d4f5fb41b9fb39b.ctex
+[  53% ] savepack | Storing File: res://models/stair_wall_0.png.import
+[  53% ] savepack | Storing File: res://.godot/imported/stair_roof_0.png-6ffcfb71611fcaa172db96c05da2366c.ctex
+[  53% ] savepack | Storing File: res://models/stair_roof_0.png.import
+[  53% ] savepack | Storing File: res://.godot/imported/stair_0.png-988df88d39a9fe33010a113215464c14.ctex
+[  53% ] savepack | Storing File: res://models/stair_0.png.import
+[  54% ] savepack | Storing File: res://.godot/imported/roof_tower_0.png-25a8c28839d214c870971b5e039f3ea7.ctex
+[  54% ] savepack | Storing File: res://models/roof_tower_0.png.import
+[  54% ] savepack | Storing File: res://.godot/imported/roof_pyramid_0.png-fd22180e67c01bcd4e3a2ba7ae24a95d.ctex
+[  54% ] savepack | Storing File: res://models/roof_pyramid_0.png.import
+[  54% ] savepack | Storing File: res://.godot/imported/roof_flat_strip_0.png-6c9b4b17d6aade74e05738ba2d275b16.ctex
+[  54% ] savepack | Storing File: res://models/roof_flat_strip_0.png.import
+[  54% ] savepack | Storing File: res://.godot/imported/roof_flat_end_0.png-49697287cc0534194bf56ba7f7dbef4a.ctex
+[  54% ] savepack | Storing File: res://models/roof_flat_end_0.png.import
+[  55% ] savepack | Storing File: res://.godot/imported/roof_flat_edge_0.png-577f1d7e89539b7fed760f78c020c41c.ctex
+[  55% ] savepack | Storing File: res://models/roof_flat_edge_0.png.import
+[  55% ] savepack | Storing File: res://.godot/imported/roof_flat_corner_0.png-a00afd852b1a55b7e410245342d0de85.ctex
+[  55% ] savepack | Storing File: res://models/roof_flat_corner_0.png.import
+[  55% ] savepack | Storing File: res://.godot/imported/roof_flat_0.png-06af79c18fefa60002e2217409534dff.ctex
+[  55% ] savepack | Storing File: res://models/roof_flat_0.png.import
+[  56% ] savepack | Storing File: res://.godot/imported/road_t_0.png-42407c3bb645d1441c2b54bb13b9485f.ctex
+[  56% ] savepack | Storing File: res://models/road_t_0.png.import
+[  56% ] savepack | Storing File: res://.godot/imported/road_corner.glb-94307a131048385da42bf042df503820.scn
+[  56% ] savepack | Storing File: res://models/road_corner.glb.import
+[  56% ] savepack | Storing File: res://.godot/imported/road_cross.glb-6bf56feaa9ef1869c1ea81f17360dc8c.scn
+[  56% ] savepack | Storing File: res://models/road_cross.glb.import
+[  56% ] savepack | Storing File: res://.godot/imported/road_end.glb-1ec24747e49687cf62e897e5342c2ff5.scn
+[  56% ] savepack | Storing File: res://models/road_end.glb.import
+[  57% ] savepack | Storing File: res://.godot/imported/road_straight.glb-1106859339209843456be8256c8b1904.scn
+[  57% ] savepack | Storing File: res://models/road_straight.glb.import
+[  57% ] savepack | Storing File: res://.godot/imported/road_t.glb-2a6a3d1cf778c2e2cc92e253a31b1439.scn
+[  57% ] savepack | Storing File: res://models/road_t.glb.import
+[  57% ] savepack | Storing File: res://.godot/imported/roof_flat.glb-ad51bf4a0e2edec26c48d488c54f6010.scn
+[  57% ] savepack | Storing File: res://models/roof_flat.glb.import
+[  58% ] savepack | Storing File: res://.godot/imported/roof_flat_corner.glb-f59c64f7d5b497e7483921e410f97405.scn
+[  58% ] savepack | Storing File: res://models/roof_flat_corner.glb.import
+[  58% ] savepack | Storing File: res://.godot/imported/roof_flat_edge.glb-60d4dcffe0c8079d307b79971f6f8997.scn
+[  58% ] savepack | Storing File: res://models/roof_flat_edge.glb.import
+[  58% ] savepack | Storing File: res://.godot/imported/roof_flat_end.glb-c644613e8a96c1b61904791104db4af1.scn
+[  58% ] savepack | Storing File: res://models/roof_flat_end.glb.import
+[  58% ] savepack | Storing File: res://.godot/imported/roof_flat_strip.glb-659e5448b476056a4e7aa4992e55a610.scn
+[  58% ] savepack | Storing File: res://models/roof_flat_strip.glb.import
+[  59% ] savepack | Storing File: res://.godot/imported/roof_pyramid.glb-7c0fbac587e16000fe991f2542b7d6ca.scn
+[  59% ] savepack | Storing File: res://models/roof_pyramid.glb.import
+[  59% ] savepack | Storing File: res://.godot/imported/roof_tower.glb-bfcc686c5750be9018b275dcf5ee6341.scn
+[  59% ] savepack | Storing File: res://models/roof_tower.glb.import
+[  59% ] savepack | Storing File: res://.godot/imported/stair.glb-847d60dd870676bc5bbbe357f918325f.scn
+[  59% ] savepack | Storing File: res://models/stair.glb.import
+[  60% ] savepack | Storing File: res://.godot/imported/stair_head.glb-5fcccbe8f09231e16793be7c13c85f62.scn
+[  60% ] savepack | Storing File: res://models/stair_head.glb.import
+[  60% ] savepack | Storing File: res://.godot/imported/stair_roof.glb-b87df2567992081770e67bed353fcdd0.scn
+[  60% ] savepack | Storing File: res://models/stair_roof.glb.import
+[  60% ] savepack | Storing File: res://.godot/imported/stair_wall.glb-f06f89163140a0a51ad6ec45baa9e733.scn
+[  60% ] savepack | Storing File: res://models/stair_wall.glb.import
+[  60% ] savepack | Storing File: res://.godot/imported/stair_wall_street.glb-b85090c8a38c4ccd323033e83af1dc0a.scn
+[  60% ] savepack | Storing File: res://models/stair_wall_street.glb.import
+[  61% ] savepack | Storing File: res://.godot/imported/walkway_corner.glb-1857bcd681309f7a4888f6bb3044a7d5.scn
+[  61% ] savepack | Storing File: res://models/walkway_corner.glb.import
+[  61% ] savepack | Storing File: res://.godot/imported/walkway_on_pillar.glb-bf87b9c34e7f492d99f2203e720aaf2b.scn
+[  61% ] savepack | Storing File: res://models/walkway_on_pillar.glb.import
+[  61% ] savepack | Storing File: res://.godot/imported/walkway_straight.glb-89ea3428c999404e509324526658150b.scn
+[  61% ] savepack | Storing File: res://models/walkway_straight.glb.import
+[  62% ] savepack | Storing File: res://tools/continent_kits.gdc
+[  62% ] savepack | Storing File: res://tools/level_nature_kit.gdc
+[  62% ] savepack | Storing File: res://tools/make_city_kit.gdc
+[  62% ] savepack | Storing File: res://tools/make_continent_kits.gdc
+[  63% ] savepack | Storing File: res://tools/make_ground_textures.gdc
+[  63% ] savepack | Storing File: res://tools/make_nature_kit.gdc
+[  63% ] savepack | Storing File: res://tools/make_props.gdc
+[  64% ] savepack | Storing File: res://continent.gdc
+[  64% ] savepack | Storing File: res://.godot/exported/133200997/export-ed98d138bcabe29692c15eb4c1a08d5e-continent.scn
+[  64% ] savepack | Storing File: res://far_levels.gdc
+[  64% ] savepack | Storing File: res://first_frames.gdc
+[  65% ] savepack | Storing File: res://.godot/exported/133200997/export-467e3d5449ed3732cf5459328718d13c-first_frames.scn
+[  65% ] savepack | Storing File: res://generated.gdc
+[  65% ] savepack | Storing File: res://measure_city.gdc
+[  66% ] savepack | Storing File: res://measure_city_preset.gdc
+[  66% ] savepack | Storing File: res://measure_far.gdc
+[  66% ] savepack | Storing File: res://measure_far_levels.gdc
+[  66% ] savepack | Storing File: res://measure_first_play.gdc
+[  66% ] savepack | Storing File: res://measure_grass.gdc
+[  66% ] savepack | Storing File: res://measure_memory.gdc
+[  66% ] savepack | Storing File: res://measure_playback.gdc
+[  67% ] savepack | Storing File: res://measure_preview.gdc
+[  67% ] savepack | Storing File: res://measure_view.gdc
+[  67% ] savepack | Storing File: res://measure_volume.gdc
+[  67% ] savepack | Storing File: res://measure_world_run.gdc
+[  68% ] savepack | Storing File: res://peak_memory.gdc
+[  68% ] savepack | Storing File: res://reference_look.gdc
+[  68% ] savepack | Storing File: res://render_city.gdc
+[  69% ] savepack | Storing File: res://render_continent_boulders.gdc
+[  69% ] savepack | Storing File: res://render_continent_far.gdc
+[  69% ] savepack | Storing File: res://render_curvature.gdc
+[  69% ] savepack | Storing File: res://render_decals.gdc
+[  70% ] savepack | Storing File: res://render_far.gdc
+[  70% ] savepack | Storing File: res://render_far_levels.gdc
+[  70% ] savepack | Storing File: res://render_ground.gdc
+[  71% ] savepack | Storing File: res://render_lods.gdc
+[  71% ] savepack | Storing File: res://render_occlusion.gdc
+[  71% ] savepack | Storing File: res://render_presets.gdc
+[  71% ] savepack | Storing File: res://render_proxies.gdc
+[  72% ] savepack | Storing File: res://render_tint.gdc
+[  72% ] savepack | Storing File: res://render_water.gdc
+[  72% ] savepack | Storing File: res://render_wind.gdc
+[  73% ] savepack | Storing File: res://verify.gdc
+[  73% ] savepack | Storing File: res://verify_ambience.gdc
+[  73% ] savepack | Storing File: res://verify_assemble.gdc
+[  73% ] savepack | Storing File: res://verify_bake.gdc
+[  74% ] savepack | Storing File: res://verify_blocks.gdc
+[  74% ] savepack | Storing File: res://verify_candidates.gdc
+[  74% ] savepack | Storing File: res://verify_cave_scenes.gdc
+[  75% ] savepack | Storing File: res://verify_continent.gdc
+[  75% ] savepack | Storing File: res://verify_continent_kits.gdc
+[  75% ] savepack | Storing File: res://verify_decals.gdc
+[  75% ] savepack | Storing File: res://verify_demo.gdc
+[  76% ] savepack | Storing File: res://verify_edits.gdc
+[  76% ] savepack | Storing File: res://verify_far.gdc
+[  76% ] savepack | Storing File: res://verify_far_levels.gdc
+[  77% ] savepack | Storing File: res://verify_follow.gdc
+[  77% ] savepack | Storing File: res://verify_frozen.gdc
+[  77% ] savepack | Storing File: res://verify_ground.gdc
+[  77% ] savepack | Storing File: res://verify_import.gdc
+[  78% ] savepack | Storing File: res://verify_inspector.gdc
+[  78% ] savepack | Storing File: res://verify_names.gdc
+[  78% ] savepack | Storing File: res://verify_noise.gdc
+[  79% ] savepack | Storing File: res://verify_occlusion.gdc
+[  79% ] savepack | Storing File: res://verify_pack_data.gdc
+[  79% ] savepack | Storing File: res://verify_paint.gdc
+[  79% ] savepack | Storing File: res://verify_painted.gdc
+[  80% ] savepack | Storing File: res://verify_paint_map.gdc
+[  80% ] savepack | Storing File: res://verify_params.gdc
+[  80% ] savepack | Storing File: res://verify_plugin.gdc
+[  81% ] savepack | Storing File: res://verify_pooling.gdc
+[  81% ] savepack | Storing File: res://verify_presets.gdc
+[  81% ] savepack | Storing File: res://verify_proxies.gdc
+[  81% ] savepack | Storing File: res://verify_run_exit.gdc
+[  82% ] savepack | Storing File: res://verify_scenes.gdc
+[  82% ] savepack | Storing File: res://verify_scene_paths.gdc
+[  82% ] savepack | Storing File: res://verify_signals.gdc
+[  83% ] savepack | Storing File: res://verify_sound.gdc
+[  83% ] savepack | Storing File: res://verify_stack.gdc
+[  83% ] savepack | Storing File: res://verify_stages.gdc
+[  83% ] savepack | Storing File: res://verify_tables.gdc
+[  84% ] savepack | Storing File: res://verify_typed_maps.gdc
+[  84% ] savepack | Storing File: res://verify_variants.gdc
+[  84% ] savepack | Storing File: res://verify_volume.gdc
+[  85% ] savepack | Storing File: res://verify_walk.gdc
+[  85% ] savepack | Storing File: res://verify_water.gdc
+[  85% ] savepack | Storing File: res://verify_wfc.gdc
+[  85% ] savepack | Storing File: res://verify_world.gdc
+[  86% ] savepack | Storing File: res://walker.gdc
+[  86% ] savepack | Storing File: res://.godot/exported/133200997/export-6e82d0a2721510fd5977a32591324ad3-walker.scn
+[  86% ] savepack | Storing File: res://wave_forge.gdextension
+[  87% ] savepack | Storing File: res://.godot/imported/wave_forge_world.svg-8a9763e4b055d9ec6274e1aa686587b4.ctex
+[  87% ] savepack | Storing File: res://wave_forge_world.svg.import
+[  87% ] savepack | Storing File: res://assemble.world.ron
+[  87% ] savepack | Storing File: res://bake.world.ron
+[  87% ] savepack | Storing File: res://blocks.world.ron
+[  88% ] savepack | Storing File: res://caves.world.ron
+[  88% ] savepack | Storing File: res://cave_rooms.world.ron
+[  88% ] savepack | Storing File: res://city.ron
+[  89% ] savepack | Storing File: res://curvature.world.ron
+[  89% ] savepack | Storing File: res://edits.world.ron
+[  89% ] savepack | Storing File: res://facts.world.ron
+[  89% ] savepack | Storing File: res://far.world.ron
+[  90% ] savepack | Storing File: res://far_50km.world.ron
+[  90% ] savepack | Storing File: res://far_levels.world.ron
+[  90% ] savepack | Storing File: res://ground.world.ron
+[  91% ] savepack | Storing File: res://names.world.ron
+[  91% ] savepack | Storing File: res://noise.world.ron
+[  91% ] savepack | Storing File: res://painted.world.ron
+[  91% ] savepack | Storing File: res://paint_map.world.ron
+[  92% ] savepack | Storing File: res://rules.ron
+[  92% ] savepack | Storing File: res://scenes.world.ron
+[  92% ] savepack | Storing File: res://valley.world.ron
+[  93% ] savepack | Storing File: res://variants.world.ron
+[  93% ] savepack | Storing File: res://volume.world.ron
+[  93% ] savepack | Storing File: res://wfc.world.ron
+[  93% ] savepack | Storing File: res://world.world.ron
+[  94% ] savepack | Storing File: res://addons/wave_forge/city/city.ron
+[  94% ] savepack | Storing File: res://addons/wave_forge/presets/archipelago.world.ron
+[  94% ] savepack | Storing File: res://addons/wave_forge/presets/canyon.world.ron
+[  95% ] savepack | Storing File: res://addons/wave_forge/presets/cave.world.ron
+[  95% ] savepack | Storing File: res://addons/wave_forge/presets/city.world.ron
+[  95% ] savepack | Storing File: res://addons/wave_forge/presets/hills.world.ron
+[  95% ] savepack | Storing File: res://addons/wave_forge/presets/islands.world.ron
+[  96% ] savepack | Storing File: res://addons/wave_forge/presets/mountains.world.ron
+[  96% ] savepack | Storing File: res://continent/continent.world.ron
+[  96% ] savepack | Storing File: res://continent/cultures/coastfolk.ron
+[  97% ] savepack | Storing File: res://continent/cultures/frostfolk.ron
+[  97% ] savepack | Storing File: res://continent/cultures/highlanders.ron
+[  97% ] savepack | Storing File: res://continent/cultures/jungle_folk.ron
+[  97% ] savepack | Storing File: res://continent/cultures/marsh_folk.ron
+[  98% ] savepack | Storing File: res://continent/cultures/sand_dwellers.ron
+[  98% ] savepack | Storing File: res://continent/cultures/steppe_riders.ron
+[  98% ] savepack | Storing File: res://continent/cultures/woodlanders.ron
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_arcade.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_arcade.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_balcony.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_balcony.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_base.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_base.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_door.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_door.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_floor.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_floor.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_passage.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/building_passage.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/grass.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/grass.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/pillar.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/pillar.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/pillar_base.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/pillar_base.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/plaza.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/plaza.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/plaza_fountain.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/plaza_fountain.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/plaza_lamp.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/plaza_lamp.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_corner.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_corner.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_cross.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_cross.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_end.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_end.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_straight.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_straight.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_t.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/road_t.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat_corner.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat_corner.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat_edge.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat_edge.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat_end.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat_end.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat_strip.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_flat_strip.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_pyramid.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_pyramid.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_tower.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/roof_tower.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/stair.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/stair.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/stair_roof.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/stair_roof.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/stair_wall.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/stair_wall.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/stair_wall_street.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/stair_wall_street.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/walkway_corner.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/walkway_corner.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/walkway_on_pillar.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/walkway_on_pillar.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/walkway_straight.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/city/walkway_straight.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/demo/demo.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/demo/fly_camera.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_1.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_2.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_3.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_4.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/broadleaf_5.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/bush_1.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/bush_2.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/fern_1.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/fern_2.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/fern_3.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/pine_1.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/pine_2.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/pine_3.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/pine_4.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/pine_5.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/rock_1.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/rock_2.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/nature/rock_3.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/presets/archipelago.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/presets/canyon.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/presets/cave.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/presets/city.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/presets/hills.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/presets/islands.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/presets/mountains.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/brush_cursor.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/cactus.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/cactus.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/candidate_panel.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/kit_import_panel.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/lagoon.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/palm.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/palm.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/plugin.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/presets.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/rule_drop.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/sea.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/stack.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/stack_stage.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/sun_and_sky.tscn.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/translation_keys.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/translation_parser.gd.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/water.tres.remap
+[  98% ] savepack | Storing File: res://addons/wave_forge/world_run_panel.gd.remap
+[  98% ] savepack | Storing File: res://tools/continent_kits.gd.remap
+[  98% ] savepack | Storing File: res://tools/level_nature_kit.gd.remap
+[  98% ] savepack | Storing File: res://tools/make_city_kit.gd.remap
+[  98% ] savepack | Storing File: res://tools/make_continent_kits.gd.remap
+[  98% ] savepack | Storing File: res://tools/make_ground_textures.gd.remap
+[  98% ] savepack | Storing File: res://tools/make_nature_kit.gd.remap
+[  98% ] savepack | Storing File: res://tools/make_props.gd.remap
+[  98% ] savepack | Storing File: res://continent.gd.remap
+[  98% ] savepack | Storing File: res://continent.tscn.remap
+[  98% ] savepack | Storing File: res://far_levels.gd.remap
+[  98% ] savepack | Storing File: res://first_frames.gd.remap
+[  98% ] savepack | Storing File: res://first_frames.tscn.remap
+[  98% ] savepack | Storing File: res://generated.gd.remap
+[  98% ] savepack | Storing File: res://measure_city.gd.remap
+[  98% ] savepack | Storing File: res://measure_city_preset.gd.remap
+[  98% ] savepack | Storing File: res://measure_far.gd.remap
+[  98% ] savepack | Storing File: res://measure_far_levels.gd.remap
+[  98% ] savepack | Storing File: res://measure_first_play.gd.remap
+[  98% ] savepack | Storing File: res://measure_grass.gd.remap
+[  98% ] savepack | Storing File: res://measure_memory.gd.remap
+[  98% ] savepack | Storing File: res://measure_playback.gd.remap
+[  98% ] savepack | Storing File: res://measure_preview.gd.remap
+[  98% ] savepack | Storing File: res://measure_view.gd.remap
+[  98% ] savepack | Storing File: res://measure_volume.gd.remap
+[  98% ] savepack | Storing File: res://measure_world_run.gd.remap
+[  98% ] savepack | Storing File: res://peak_memory.gd.remap
+[  98% ] savepack | Storing File: res://reference_look.gd.remap
+[  98% ] savepack | Storing File: res://render_city.gd.remap
+[  98% ] savepack | Storing File: res://render_continent_boulders.gd.remap
+[  98% ] savepack | Storing File: res://render_continent_far.gd.remap
+[  98% ] savepack | Storing File: res://render_curvature.gd.remap
+[  98% ] savepack | Storing File: res://render_decals.gd.remap
+[  98% ] savepack | Storing File: res://render_far.gd.remap
+[  98% ] savepack | Storing File: res://render_far_levels.gd.remap
+[  98% ] savepack | Storing File: res://render_ground.gd.remap
+[  98% ] savepack | Storing File: res://render_lods.gd.remap
+[  98% ] savepack | Storing File: res://render_occlusion.gd.remap
+[  98% ] savepack | Storing File: res://render_presets.gd.remap
+[  98% ] savepack | Storing File: res://render_proxies.gd.remap
+[  98% ] savepack | Storing File: res://render_tint.gd.remap
+[  98% ] savepack | Storing File: res://render_water.gd.remap
+[  98% ] savepack | Storing File: res://render_wind.gd.remap
+[  98% ] savepack | Storing File: res://verify.gd.remap
+[  98% ] savepack | Storing File: res://verify_ambience.gd.remap
+[  98% ] savepack | Storing File: res://verify_assemble.gd.remap
+[  98% ] savepack | Storing File: res://verify_bake.gd.remap
+[  98% ] savepack | Storing File: res://verify_blocks.gd.remap
+[  98% ] savepack | Storing File: res://verify_candidates.gd.remap
+[  98% ] savepack | Storing File: res://verify_cave_scenes.gd.remap
+[  98% ] savepack | Storing File: res://verify_continent.gd.remap
+[  98% ] savepack | Storing File: res://verify_continent_kits.gd.remap
+[  98% ] savepack | Storing File: res://verify_decals.gd.remap
+[  98% ] savepack | Storing File: res://verify_demo.gd.remap
+[  98% ] savepack | Storing File: res://verify_edits.gd.remap
+[  98% ] savepack | Storing File: res://verify_far.gd.remap
+[  98% ] savepack | Storing File: res://verify_far_levels.gd.remap
+[  98% ] savepack | Storing File: res://verify_follow.gd.remap
+[  98% ] savepack | Storing File: res://verify_frozen.gd.remap
+[  98% ] savepack | Storing File: res://verify_ground.gd.remap
+[  98% ] savepack | Storing File: res://verify_import.gd.remap
+[  98% ] savepack | Storing File: res://verify_inspector.gd.remap
+[  98% ] savepack | Storing File: res://verify_names.gd.remap
+[  98% ] savepack | Storing File: res://verify_noise.gd.remap
+[  98% ] savepack | Storing File: res://verify_occlusion.gd.remap
+[  98% ] savepack | Storing File: res://verify_pack_data.gd.remap
+[  98% ] savepack | Storing File: res://verify_paint.gd.remap
+[  98% ] savepack | Storing File: res://verify_painted.gd.remap
+[  98% ] savepack | Storing File: res://verify_paint_map.gd.remap
+[  98% ] savepack | Storing File: res://verify_params.gd.remap
+[  98% ] savepack | Storing File: res://verify_plugin.gd.remap
+[  98% ] savepack | Storing File: res://verify_pooling.gd.remap
+[  98% ] savepack | Storing File: res://verify_presets.gd.remap
+[  98% ] savepack | Storing File: res://verify_proxies.gd.remap
+[  98% ] savepack | Storing File: res://verify_run_exit.gd.remap
+[  98% ] savepack | Storing File: res://verify_scenes.gd.remap
+[  98% ] savepack | Storing File: res://verify_scene_paths.gd.remap
+[  98% ] savepack | Storing File: res://verify_signals.gd.remap
+[  98% ] savepack | Storing File: res://verify_sound.gd.remap
+[  98% ] savepack | Storing File: res://verify_stack.gd.remap
+[  98% ] savepack | Storing File: res://verify_stages.gd.remap
+[  98% ] savepack | Storing File: res://verify_tables.gd.remap
+[  98% ] savepack | Storing File: res://verify_typed_maps.gd.remap
+[  98% ] savepack | Storing File: res://verify_variants.gd.remap
+[  98% ] savepack | Storing File: res://verify_volume.gd.remap
+[  98% ] savepack | Storing File: res://verify_walk.gd.remap
+[  98% ] savepack | Storing File: res://verify_water.gd.remap
+[  98% ] savepack | Storing File: res://verify_wfc.gd.remap
+[  98% ] savepack | Storing File: res://verify_world.gd.remap
+[  98% ] savepack | Storing File: res://walker.gd.remap
+[  98% ] savepack | Storing File: res://walker.tscn.remap
+[  98% ] savepack | Storing File: res://.godot/global_script_class_cache.cfg
+[  98% ] savepack | Storing File: res://.godot/extension_list.cfg
+[  98% ] savepack | Storing File: res://.godot/uid_cache.bin
+[  98% ] savepack | Storing File: res://project.binary
+[ DONE ] savepack
+

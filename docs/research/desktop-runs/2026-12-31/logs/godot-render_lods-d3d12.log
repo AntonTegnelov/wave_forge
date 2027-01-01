@@ -1,0 +1,5 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+render_lods: 289 chunks; 0.0 px: 10944 primitives, 0 gap pixels; 1.0 px: 8472 primitives, 0 gap pixels; 4.0 px: 1624 primitives, 0 gap pixels; 16.0 px: 570 primitives, 0 gap pixels; saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/lods.png

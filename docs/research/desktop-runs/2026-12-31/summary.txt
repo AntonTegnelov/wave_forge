@@ -1,0 +1,123 @@
+date: 2026-12-31T14:21:56.3983077+01:00
+commit: 6b7e98fb88fde89706728b6a585d27b6b83d1682
+uncommitted changes: 0
+rustc: rustc 1.98.1 (48a229cea 2026-09-01)
+os: Microsoft Windows 11 Home 10.0.26300
+cpu: AMD Ryzen 9 5900X 12-Core Processor            
+memory: 15.9 GB
+gpu: NVIDIA GeForce RTX 3070, driver 32.0.16.2124 (11/07/2026 01:00:00)
+godot: 4.8.stable.official.6b1d9928d
+
+first_frames label=unbaked renderer=forward_plus frames=3179 first_ms=129.9 max_ms=1569.9 max_at_frame=273 over_33ms=2 first_120_ms=634.6 ground_s=0.84
+first_frames label=baked renderer=forward_plus frames=3554 first_ms=28.7 max_ms=83.0 max_at_frame=297 over_33ms=1 first_120_ms=533.1 ground_s=0.84
+first_frames label=unbaked renderer=forward_plus frames=3560 first_ms=26.1 max_ms=73.1 max_at_frame=298 over_33ms=1 first_120_ms=528.9 ground_s=0.83
+first_frames label=baked renderer=forward_plus frames=3562 first_ms=27.6 max_ms=75.2 max_at_frame=299 over_33ms=1 first_120_ms=533.0 ground_s=0.83
+first_frames label=unbaked renderer=forward_plus frames=3559 first_ms=24.5 max_ms=82.4 max_at_frame=299 over_33ms=1 first_120_ms=527.4 ground_s=0.84
+first_frames label=baked renderer=forward_plus frames=3557 first_ms=27.0 max_ms=74.4 max_at_frame=299 over_33ms=1 first_120_ms=533.4 ground_s=0.84
+
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=default speed=4.2 phase=idle frames=9180 p50_ms=2.14 p99_ms=2.66 max_ms=5.09 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=default speed=4.2 phase=streaming frames=9087 p50_ms=2.17 p99_ms=3.01 max_ms=6.64 chunks=112
+frame_times adapter="NVIDIA GeForce RTX 3070" device=own max_batch=default speed=4.2 phase=idle frames=9356 p50_ms=2.11 p99_ms=2.63 max_ms=6.09 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=own max_batch=default speed=4.2 phase=streaming frames=9255 p50_ms=2.12 p99_ms=2.91 max_ms=6.22 chunks=112
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=default speed=30 phase=idle frames=9158 p50_ms=2.12 p99_ms=3.05 max_ms=5.14 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=default speed=30 phase=streaming frames=8721 p50_ms=2.21 p99_ms=4.21 max_ms=8.41 chunks=748
+frame_times adapter="NVIDIA GeForce RTX 3070" device=own max_batch=default speed=30 phase=idle frames=9213 p50_ms=2.13 p99_ms=2.59 max_ms=6.69 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=own max_batch=default speed=30 phase=streaming frames=8417 p50_ms=2.30 p99_ms=4.31 max_ms=7.40 chunks=748
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=16 speed=30 phase=idle frames=9347 p50_ms=2.11 p99_ms=2.53 max_ms=4.66 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=16 speed=30 phase=streaming frames=8816 p50_ms=2.19 p99_ms=4.11 max_ms=7.95 chunks=748
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=4 speed=30 phase=idle frames=9089 p50_ms=2.16 p99_ms=2.67 max_ms=5.06 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=4 speed=30 phase=streaming frames=8790 p50_ms=2.19 p99_ms=4.02 max_ms=7.47 chunks=740
+frame_times adapter="NVIDIA GeForce RTX 3070" device=bare max_batch=none speed=0 phase=bare frames=145297 p50_ms=0.13 p99_ms=0.41 max_ms=2.57 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=default speed=4.2 phase=idle frames=4586 p50_ms=3.31 p99_ms=24.91 max_ms=131.58 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=default speed=4.2 phase=streaming frames=4525 p50_ms=3.52 p99_ms=26.57 max_ms=151.31 chunks=34
+frame_times adapter="NVIDIA GeForce RTX 3070" device=own max_batch=default speed=4.2 phase=idle frames=4564 p50_ms=3.93 p99_ms=14.18 max_ms=39.64 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=own max_batch=default speed=4.2 phase=streaming frames=4261 p50_ms=4.68 p99_ms=7.50 max_ms=27.93 chunks=112
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=default speed=30 phase=idle frames=4565 p50_ms=4.16 p99_ms=12.83 max_ms=40.06 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=default speed=30 phase=streaming frames=5844 p50_ms=2.91 p99_ms=9.88 max_ms=36.28 chunks=261
+frame_times adapter="NVIDIA GeForce RTX 3070" device=own max_batch=default speed=30 phase=idle frames=4592 p50_ms=4.05 p99_ms=13.11 max_ms=31.00 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=own max_batch=default speed=30 phase=streaming frames=3952 p50_ms=4.05 p99_ms=25.10 max_ms=710.56 chunks=748
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=16 speed=30 phase=idle frames=4592 p50_ms=4.02 p99_ms=13.19 max_ms=43.10 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=16 speed=30 phase=streaming frames=6324 p50_ms=2.81 p99_ms=6.63 max_ms=31.61 chunks=200
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=4 speed=30 phase=idle frames=4498 p50_ms=3.97 p99_ms=24.16 max_ms=113.00 chunks=0
+frame_times adapter="NVIDIA GeForce RTX 3070" device=shared max_batch=4 speed=30 phase=streaming frames=6451 p50_ms=2.79 p99_ms=5.75 max_ms=94.74 chunks=202
+frame_times adapter="NVIDIA GeForce RTX 3070" device=bare max_batch=none speed=0 phase=bare frames=142071 p50_ms=0.13 p99_ms=0.29 max_ms=2.42 chunks=0
+
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus speed=4.2 phase=idle frames=6236 p50_ms=2.97 p99_ms=4.22 max_ms=79.69 chunks=0 node_p50_ms=0.013 node_p99_ms=0.02 node_max_ms=0.05 draw_p50_ms=0.000 draw_max_ms=0.000
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus speed=4.2 phase=streaming frames=6786 p50_ms=2.73 p99_ms=4.20 max_ms=21.58 chunks=77 node_p50_ms=0.013 node_p99_ms=0.03 node_max_ms=3.45 draw_p50_ms=0.240 draw_max_ms=0.540
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus speed=30.0 phase=idle frames=6168 p50_ms=2.99 p99_ms=4.31 max_ms=5.90 chunks=0 node_p50_ms=0.013 node_p99_ms=0.02 node_max_ms=0.11 draw_p50_ms=0.000 draw_max_ms=0.000
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus speed=30.0 phase=streaming frames=5943 p50_ms=2.88 p99_ms=13.00 max_ms=47.01 chunks=729 node_p50_ms=0.013 node_p99_ms=2.08 node_max_ms=6.61 draw_p50_ms=0.303 draw_max_ms=0.595
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus speed=4.2 phase=idle frames=6478 p50_ms=2.87 p99_ms=4.03 max_ms=6.01 chunks=0 node_p50_ms=0.013 node_p99_ms=0.02 node_max_ms=0.07 draw_p50_ms=0.000 draw_max_ms=0.000
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus speed=4.2 phase=streaming frames=6985 p50_ms=2.65 p99_ms=3.86 max_ms=20.00 chunks=77 node_p50_ms=0.012 node_p99_ms=0.02 node_max_ms=4.26 draw_p50_ms=0.406 draw_max_ms=0.701
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus speed=30.0 phase=idle frames=6486 p50_ms=2.85 p99_ms=4.11 max_ms=6.08 chunks=0 node_p50_ms=0.013 node_p99_ms=0.02 node_max_ms=0.11 draw_p50_ms=0.000 draw_max_ms=0.000
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus speed=30.0 phase=streaming frames=6186 p50_ms=2.73 p99_ms=13.14 max_ms=33.42 chunks=729 node_p50_ms=0.013 node_p99_ms=3.21 node_max_ms=8.99 draw_p50_ms=0.449 draw_max_ms=2.939
+
+measure_world_run seconds=638.7 done=65536 total=65536 peak_mb=3380
+measure_playback adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus size=1920x1061 phase=walk speed=4.2 frames=16729 p50_ms=1.12 p99_ms=1.75 max_ms=7.78 node_p99_ms=0.10 node_max_ms=6.94 node_at_max_ms=6.94 peak_mb=1834 stages_ran=0
+measure_playback adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus size=1920x1061 phase=fly speed=30.0 frames=16622 p50_ms=1.19 p99_ms=1.90 max_ms=278.44 node_p99_ms=0.13 node_max_ms=5.96 node_at_max_ms=3.24 peak_mb=1834 stages_ran=0
+measure_playback adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus size=1920x1061 phase=walk speed=4.2 frames=21918 p50_ms=0.82 p99_ms=1.42 max_ms=10.37 node_p99_ms=0.06 node_max_ms=9.26 node_at_max_ms=9.26 peak_mb=1570 stages_ran=0
+measure_playback adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus size=1920x1061 phase=fly speed=30.0 frames=21805 p50_ms=0.90 p99_ms=1.56 max_ms=388.15 node_p99_ms=0.06 node_max_ms=6.12 node_at_max_ms=3.01 peak_mb=1570 stages_ran=0
+
+measure_new_world history_s=2.1 started_s=2.3 seconds=595.4 settlements=39 peak_mb=3334
+
+measure_city_preset adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus size=1920x1061 reduced=false speed=4.2 frames=17038 p50_ms=1.17 p99_ms=1.65 max_ms=9.58 node_p50_ms=0.19 node_p99_ms=0.37 node_max_ms=7.52
+measure_view adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus size=1920x1061 reach_m=2000 speed=30.0 frames=6677 p50_ms=2.98 p99_ms=5.19 max_ms=7.76 node_p99_ms=3.76 node_max_ms=5.41 height_chunks=3182 height_per_s=159 height_per_own_s=169973 far_height_chunks=594 far_height_per_s=30 far_height_per_own_s=178266
+measure_preview far=false param=land changes=5 dropped=1161 p50_ms=190.8 max_ms=191.8
+measure_preview far=false param=roughness changes=5 dropped=1161 p50_ms=191.1 max_ms=191.6
+measure_preview far=false param=trees changes=5 dropped=34 p50_ms=8.2 max_ms=13.4
+measure_preview far=true param=land changes=5 dropped=5413 p50_ms=636.7 max_ms=642.2
+measure_preview far=true param=roughness changes=5 dropped=5413 p50_ms=636.8 max_ms=640.1
+measure_preview far=true param=trees changes=5 dropped=34 p50_ms=8.3 max_ms=13.7
+measure_city_preset adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus size=1920x1061 reduced=false speed=4.2 frames=16770 p50_ms=1.19 p99_ms=1.58 max_ms=12.05 node_p50_ms=0.20 node_p99_ms=0.38 node_max_ms=9.60
+measure_view adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus size=1920x1061 reach_m=2000 speed=30.0 frames=7110 p50_ms=2.73 p99_ms=5.74 max_ms=11.28 node_p99_ms=4.09 node_max_ms=8.52 height_chunks=3182 height_per_s=159 height_per_own_s=168667 far_height_chunks=594 far_height_per_s=30 far_height_per_own_s=180525
+measure_preview far=false param=land changes=5 dropped=1161 p50_ms=190.6 max_ms=191.8
+measure_preview far=false param=roughness changes=5 dropped=1161 p50_ms=191.1 max_ms=191.5
+measure_preview far=false param=trees changes=5 dropped=34 p50_ms=8.4 max_ms=10.7
+measure_preview far=true param=land changes=5 dropped=5413 p50_ms=645.5 max_ms=646.9
+measure_preview far=true param=roughness changes=5 dropped=5413 p50_ms=645.9 max_ms=649.5
+measure_preview far=true param=trees changes=5 dropped=34 p50_ms=8.4 max_ms=10.2
+
+measure_first_play kernels=cold playable_s=1.18 town_s=0.88
+measure_first_play kernels=cached playable_s=1.18 town_s=0.89
+godot-measure_far-oblique-d3d12: measure_far: oblique, 2.769 ms a frame on the GPU, 1623606 primitives, 1024 far chunks, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_far-oblique-vulkan: measure_far: oblique, 2.953 ms a frame on the GPU, 1623606 primitives, 1024 far chunks, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_far-top-d3d12: measure_far: top, 2.135 ms a frame on the GPU, 1085710 primitives, 1024 far chunks, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_far-top-d3d12: measure_far: at the near ground's edge the near ground's median luminance 0.384, the far ground's 0.419, over 800 points each
+godot-measure_far-top-vulkan: measure_far: top, 2.186 ms a frame on the GPU, 1085710 primitives, 1024 far chunks, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_far-top-vulkan: measure_far: at the near ground's edge the near ground's median luminance 0.384, the far ground's 0.419, over 800 points each
+godot-measure_grass-2-24-full-d3d12: measure_grass: radius 2, 24 blades a column, full: the grass 16896 primitives a frame; -0.044 ms a frame on the GPU, from -0.047 to -0.040 over 4 rounds, the frame without it 2.295, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_grass-2-24-full-vulkan: measure_grass: radius 2, 24 blades a column, full: the grass 16896 primitives a frame; -0.122 ms a frame on the GPU, from -0.205 to -0.039 over 4 rounds, the frame without it 2.390, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_grass-3-24-thin-d3d12: measure_grass: radius 3, 24 blades a column, thin: the grass 12864 primitives a frame; -0.055 ms a frame on the GPU, from -0.056 to -0.052 over 4 rounds, the frame without it 2.283, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_grass-3-24-thin-vulkan: measure_grass: radius 3, 24 blades a column, thin: the grass 12864 primitives a frame; -0.116 ms a frame on the GPU, from -0.187 to -0.062 over 4 rounds, the frame without it 2.368, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_grass-4-24-thin-d3d12: measure_grass: radius 4, 24 blades a column, thin: the grass 14976 primitives a frame; -0.045 ms a frame on the GPU, from -0.074 to -0.021 over 4 rounds, the frame without it 2.460, on NVIDIA GeForce RTX 3070, forward_plus
+godot-measure_grass-4-24-thin-vulkan: measure_grass: radius 4, 24 blades a column, thin: the grass 14976 primitives a frame; -0.085 ms a frame on the GPU, from -0.167 to -0.025 over 4 rounds, the frame without it 2.383, on NVIDIA GeForce RTX 3070, forward_plus
+godot-render_far-d3d12: render_far: 49 near grounds, 81 far grounds; view 0: 9676 primitives, 1 gap pixels; view 1: 4829 primitives, 0 gap pixels; view 2: 9732 primitives, 0 gap pixels; height: 81 chunks in 1.2 ms, 65747 a second; far: 121 chunks in 1.8 ms, 67829 a second; pictures in <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/
+godot-render_far-d3d12: render_far: FAILED
+godot-render_far-vulkan: render_far: 49 near grounds, 81 far grounds; view 0: 9676 primitives, 1 gap pixels; view 1: 4829 primitives, 0 gap pixels; view 2: 9732 primitives, 0 gap pixels; height: 81 chunks in 1.2 ms, 67382 a second; far: 121 chunks in 1.8 ms, 66502 a second; pictures in <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/
+godot-render_far-vulkan: render_far: FAILED
+godot-render_ground-d3d12: render_ground: saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/ground.png, 49 chunks of ground, 25 with grass
+godot-render_ground-d3d12: render_ground: saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/grass.png, grass close up
+godot-render_ground-d3d12: render_ground: 0.57 ms a frame with grass (25 chunks, 12800 blades drawn, most collapsed where there is no cover), 0.43 ms without, on NVIDIA GeForce RTX 3070
+godot-render_ground-d3d12: render_ground: the viewport's GPU time, 0.331 ms a frame with grass, 0.312 ms without
+godot-render_ground-vulkan: render_ground: saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/ground.png, 49 chunks of ground, 25 with grass
+godot-render_ground-vulkan: render_ground: saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/grass.png, grass close up
+godot-render_ground-vulkan: render_ground: 0.73 ms a frame with grass (25 chunks, 12800 blades drawn, most collapsed where there is no cover), 0.66 ms without, on NVIDIA GeForce RTX 3070
+godot-render_ground-vulkan: render_ground: the viewport's GPU time, 0.337 ms a frame with grass, 0.323 ms without
+godot-render_lods-d3d12: render_lods: 289 chunks; 0.0 px: 10944 primitives, 0 gap pixels; 1.0 px: 8472 primitives, 0 gap pixels; 4.0 px: 1624 primitives, 0 gap pixels; 16.0 px: 570 primitives, 0 gap pixels; saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/lods.png
+godot-render_lods-vulkan: render_lods: 289 chunks; 0.0 px: 10944 primitives, 0 gap pixels; 1.0 px: 8472 primitives, 0 gap pixels; 4.0 px: 1624 primitives, 0 gap pixels; 16.0 px: 570 primitives, 0 gap pixels; saved <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/lods.png
+history-first: check: the history took 4 ms: 112 river stretches, 8 villages, 6 roads
+history-first: check: the standing village at (-7, -26, 0) has its site and its town, after 0.7 s
+history-first: check: the burned village at (12, -23, 0) has its site and its town, after 0.8 s
+history-first: check: a road levels the ground by the village at (12, -23, 0)
+history-first: check: the history restored from its save gives the same ground
+history-second: check: the history took 4 ms: 112 river stretches, 8 villages, 6 roads
+history-second: check: the standing village at (-7, -26, 0) has its site and its town, after 0.7 s
+history-second: check: the burned village at (12, -23, 0) has its site and its town, after 0.7 s
+history-second: check: a road levels the ground by the village at (12, -23, 0)
+history-second: check: the history restored from its save gives the same ground
+volume-1: measure_volume: load_s=0.31 chunks=126 volume_ms_per_chunk=3.524 volume_slowest_ms=4.638 surfaces=84 surface_ms_per_chunk=0.253 walk_surfaces=35 walk_surface_ms_per_chunk=0.232 frames=2899 frame_p50_ms=6.90 frame_p99_ms=6.92 frame_max_ms=7.17 walk_node_p50_ms=0.015 walk_node_p99_ms=0.062 walk_node_max_ms=3.520 slowest_frame_ms=4.706 slowest_frame_grounds=2 slowest_frame_grounds_ms=1.319 slowest_frame_bodies=1 slowest_frame_bodies_ms=3.380
+volume-2: measure_volume: load_s=0.31 chunks=126 volume_ms_per_chunk=3.554 volume_slowest_ms=4.391 surfaces=84 surface_ms_per_chunk=0.268 walk_surfaces=35 walk_surface_ms_per_chunk=0.247 frames=2899 frame_p50_ms=6.90 frame_p99_ms=6.95 frame_max_ms=7.04 walk_node_p50_ms=0.015 walk_node_p99_ms=0.117 walk_node_max_ms=3.473 slowest_frame_ms=4.849 slowest_frame_grounds=2 slowest_frame_grounds_ms=1.454 slowest_frame_bodies=1 slowest_frame_bodies_ms=3.386
+volume-3: measure_volume: load_s=0.32 chunks=126 volume_ms_per_chunk=3.611 volume_slowest_ms=3.793 surfaces=84 surface_ms_per_chunk=0.261 walk_surfaces=35 walk_surface_ms_per_chunk=0.235 frames=2899 frame_p50_ms=6.90 frame_p99_ms=6.93 frame_max_ms=8.48 walk_node_p50_ms=0.014 walk_node_p99_ms=0.055 walk_node_max_ms=3.486 slowest_frame_ms=4.619 slowest_frame_grounds=2 slowest_frame_grounds_ms=1.306 slowest_frame_bodies=1 slowest_frame_bodies_ms=3.305
+
+failed:
+godot-render_far-vulkan (exit 1, see logs/godot-render_far-vulkan.log)
+godot-render_far-d3d12 (exit 1, see logs/godot-render_far-d3d12.log)

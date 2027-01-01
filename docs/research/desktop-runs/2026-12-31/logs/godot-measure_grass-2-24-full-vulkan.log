@@ -1,0 +1,37 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_grass.gd:70)
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_grass.gd:70)
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_grass.gd:70)
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_grass.gd:70)
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_grass.gd:70)
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_grass.gd:70)
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_grass.gd:70)
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_grass.gd:70)
+measure_grass: radius 2, 24 blades a column, full: the grass 16896 primitives a frame; -0.122 ms a frame on the GPU, from -0.205 to -0.039 over 4 rounds, the frame without it 2.390, on NVIDIA GeForce RTX 3070, forward_plus

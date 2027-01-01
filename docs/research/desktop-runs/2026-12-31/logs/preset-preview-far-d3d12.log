@@ -1,0 +1,9 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+WARNING: wave forge: the running scene has no sun and no sky, so the terrain is drawn dark and flat; the editor's preview sun and sky are not the game's. Add a DirectionalLight3D and a WorldEnvironment, or press "Add sun and sky" on the Wave Forge node.
+   at: wave_forge_godot::first_look::warn_if_unlit (src\first_look.rs:123)
+measure_preview far=true param=land changes=5 dropped=5413 p50_ms=645.5 max_ms=646.9
+measure_preview far=true param=roughness changes=5 dropped=5413 p50_ms=645.9 max_ms=649.5
+measure_preview far=true param=trees changes=5 dropped=34 p50_ms=8.4 max_ms=10.2

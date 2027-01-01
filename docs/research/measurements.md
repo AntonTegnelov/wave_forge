@@ -741,8 +741,8 @@ The third run (2026-12-31, at `6b7e98fb`, every part on both APIs, one run) kept
 Windows 11 Home 10.0.26300, NVIDIA driver 32.0.16.2124 (621.24) and Godot 4.8, with Firefox, Discord,
 Spotify, Steam and the Claude app open and the GPU 10 to 15 % busy before it started. The PC was used
 briefly around 15:50, during the volume runs. Its windowed runs drew 1920 by 1061 pixels again. Every
-part passed except `render_far.gd`, on both APIs (D36). The results are in the owner's
-`measurements/20261231-142156.zip`.
+part passed except `render_far.gd`, on both APIs (D36). The results, with every
+log and the pictures, are in [desktop-runs/2026-12-31](desktop-runs/2026-12-31/).
 
 | ID | What | Result | Source |
 |---|---|---|---|

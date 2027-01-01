@@ -1,0 +1,25 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+SCRIPT ERROR: Parse Error: Identifier "EditorInterface" not declared in the current scope.
+   at: GDScript::reload (res://verify_plugin.gd:26)
+SCRIPT ERROR: Parse Error: Cannot infer the type of "docks" variable because the value doesn't have a set type.
+   at: GDScript::reload (res://verify_plugin.gd:26)
+SCRIPT ERROR: Parse Error: Could not find type "EditorDock" in the current scope.
+   at: GDScript::reload (res://verify_plugin.gd:28)
+SCRIPT ERROR: Parse Error: Identifier "EditorInterface" not declared in the current scope.
+   at: GDScript::reload (res://verify_plugin.gd:31)
+SCRIPT ERROR: Parse Error: Cannot infer the type of "settings" variable because the value doesn't have a set type.
+   at: GDScript::reload (res://verify_plugin.gd:31)
+ERROR: Failed to load script "res://verify_plugin.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:50)
+ERROR: Failed to instantiate an autoload, script 'res://verify_plugin.gd' does not inherit from 'Node'.
+   at: start (main/main.cpp:4585)
+WARNING: Feature `register-docs` is enabled in an exported (non-editor) build.
+Doing so embeds plaintext documentation of your Rust #[class], #[func] etc. into the binary.
+This has no runtime benefit, but can bloat binary size and make reverse-engineering easier.
+Consider disabling `register-docs` for exported builds.
+(Suppress this warning with env-var `GDRUST_SUPPRESSED_WARNINGS=RegisterDocsInExport,...`)
+   at: godot_core::init (<home>\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\godot-core-0.5.6\src\init\mod.rs:738)
+first_frames label=unbaked renderer=forward_plus frames=3560 first_ms=26.1 max_ms=73.1 max_at_frame=298 over_33ms=1 first_120_ms=528.9 ground_s=0.83

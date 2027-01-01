@@ -1,0 +1,6 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus speed=30.0 phase=idle frames=6486 p50_ms=2.85 p99_ms=4.11 max_ms=6.08 chunks=0 node_p50_ms=0.013 node_p99_ms=0.02 node_max_ms=0.11 draw_p50_ms=0.000 draw_max_ms=0.000
+measure_city adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus speed=30.0 phase=streaming frames=6186 p50_ms=2.73 p99_ms=13.14 max_ms=33.42 chunks=729 node_p50_ms=0.013 node_p99_ms=3.21 node_max_ms=8.99 draw_p50_ms=0.449 draw_max_ms=2.939

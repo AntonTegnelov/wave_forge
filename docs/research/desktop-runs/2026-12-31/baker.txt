@@ -1,0 +1,6 @@
+first_frames label=unbaked renderer=forward_plus frames=3179 first_ms=129.9 max_ms=1569.9 max_at_frame=273 over_33ms=2 first_120_ms=634.6 ground_s=0.84
+first_frames label=baked renderer=forward_plus frames=3554 first_ms=28.7 max_ms=83.0 max_at_frame=297 over_33ms=1 first_120_ms=533.1 ground_s=0.84
+first_frames label=unbaked renderer=forward_plus frames=3560 first_ms=26.1 max_ms=73.1 max_at_frame=298 over_33ms=1 first_120_ms=528.9 ground_s=0.83
+first_frames label=baked renderer=forward_plus frames=3562 first_ms=27.6 max_ms=75.2 max_at_frame=299 over_33ms=1 first_120_ms=533.0 ground_s=0.83
+first_frames label=unbaked renderer=forward_plus frames=3559 first_ms=24.5 max_ms=82.4 max_at_frame=299 over_33ms=1 first_120_ms=527.4 ground_s=0.84
+first_frames label=baked renderer=forward_plus frames=3557 first_ms=27.0 max_ms=74.4 max_at_frame=299 over_33ms=1 first_120_ms=533.4 ground_s=0.84

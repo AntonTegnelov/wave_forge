@@ -1,0 +1,10 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+ERROR: Can't add child 'Hills' to 'root', already has a parent 'root'.
+   at: add_child (scene/main/node.cpp:1717)
+   GDScript backtrace (most recent call first):
+       [0] _process (res://measure_far.gd:57)
+measure_far: top, 2.135 ms a frame on the GPU, 1085710 primitives, 1024 far chunks, on NVIDIA GeForce RTX 3070, forward_plus
+measure_far: at the near ground's edge the near ground's median luminance 0.384, the far ground's 0.419, over 800 points each

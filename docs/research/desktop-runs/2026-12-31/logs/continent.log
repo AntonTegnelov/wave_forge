@@ -1,0 +1,248 @@
+   Compiling wfc-core v0.1.0 (C:\wave_forge-measure\wfc-core)
+   Compiling wfc-gpu v0.1.0 (C:\wave_forge-measure\wfc-gpu)
+   Compiling wave_forge v0.1.0 (C:\wave_forge-measure)
+   Compiling wfc-devtools v0.1.0 (C:\wave_forge-measure\wfc-devtools)
+    Finished `release` profile [optimized] target(s) in 2m 42s
+     Running tests\continent.rs (<home>\AppData\Local\wave_forge\target\wave_forge\release\deps\continent-b28610978f74f1c2.exe)
+
+running 8 tests
+continent: 64 chunks of ground in 52.9 s; 1933 river pieces, 83 lake columns
+continent: landmass: 36864 chunks, 0.009 ms each
+continent: falloff: 36864 chunks, 0.013 ms each
+continent: base: 36864 chunks, 0.010 ms each
+continent: ranges: 36864 chunks, 0.010 ms each
+continent: massif: 36864 chunks, 0.005 ms each
+continent: ridges: 152100 chunks, 0.028 ms each
+continent: hills: 152100 chunks, 0.011 ms each
+continent: plateaus: 36864 chunks, 0.011 ms each
+continent: uplift: 152100 chunks, 0.046 ms each
+continent: eroded: 150544 chunks, 0.046 ms each
+continent: height: 150544 chunks, 0.017 ms each
+continent: coarse_ridges: 36864 chunks, 0.026 ms each
+continent: coarse_uplift: 36864 chunks, 0.021 ms each
+continent: drained: 10000 chunks, 0.538 ms each
+continent: flow: 0 chunks, 0.000 ms each
+continent: coarse_eroded: 9604 chunks, 0.017 ms each
+continent: coarse_height: 9604 chunks, 0.017 ms each
+continent: far_height: 0 chunks, 0.000 ms each
+continent: temperature: 150544 chunks, 0.013 ms each
+continent: wet: 0 chunks, 0.000 ms each
+continent: moisture: 9604 chunks, 0.008 ms each
+continent: biome: 150544 chunks, 0.027 ms each
+continent: far_temperature: 0 chunks, 0.000 ms each
+continent: far_biome: 0 chunks, 0.000 ms each
+continent: dunes: 148996 chunks, 0.007 ms each
+continent: terrain: 148996 chunks, 0.039 ms each
+continent: lakes: 64 chunks, 0.573 ms each
+continent: rivers: 66564 chunks, 0.027 ms each
+continent: carved: 65536 chunks, 0.024 ms each
+continent: river_water: 64 chunks, 0.012 ms each
+continent: water: 64 chunks, 0.012 ms each
+continent: roughness: 65536 chunks, 0.010 ms each
+continent: biome_area: 65536 chunks, 0.024 ms each
+continent: places: 20736 chunks, 0.002 ms each
+continent: flattened: 20164 chunks, 0.004 ms each
+continent: settlements: 16900 chunks, 0.010 ms each
+continent: settled: 16384 chunks, 0.004 ms each
+continent: roads: 100 chunks, 2.224 ms each
+continent: ground: 64 chunks, 0.003 ms each
+continent: weathered: 0 chunks, 0.000 ms each
+continent: debris: 0 chunks, 0.000 ms each
+continent: boulder_density: 0 chunks, 0.000 ms each
+continent: boulders: 0 chunks, 0.000 ms each
+continent: stone_piles: 0 chunks, 0.000 ms each
+continent: tide_rocks: 0 chunks, 0.000 ms each
+continent: ice_blocks: 0 chunks, 0.000 ms each
+continent: oaks: 0 chunks, 0.000 ms each
+continent: beeches: 0 chunks, 0.000 ms each
+continent: birch_groves: 0 chunks, 0.000 ms each
+continent: pines: 0 chunks, 0.000 ms each
+continent: spruces: 0 chunks, 0.000 ms each
+continent: firs: 0 chunks, 0.000 ms each
+continent: larches: 0 chunks, 0.000 ms each
+continent: willows: 0 chunks, 0.000 ms each
+continent: cypresses: 0 chunks, 0.000 ms each
+continent: mangrove_trees: 0 chunks, 0.000 ms each
+continent: palms: 0 chunks, 0.000 ms each
+continent: date_palms: 0 chunks, 0.000 ms each
+continent: acacias: 0 chunks, 0.000 ms each
+continent: baobabs: 0 chunks, 0.000 ms each
+continent: jungle_giants: 0 chunks, 0.000 ms each
+continent: cloud_trees: 0 chunks, 0.000 ms each
+continent: tree_ferns: 0 chunks, 0.000 ms each
+continent: bamboo_stands: 0 chunks, 0.000 ms each
+continent: bottle_trees: 0 chunks, 0.000 ms each
+continent: hazels: 0 chunks, 0.000 ms each
+continent: brambles: 0 chunks, 0.000 ms each
+continent: junipers: 0 chunks, 0.000 ms each
+continent: heather_bushes: 0 chunks, 0.000 ms each
+continent: sagebrush: 0 chunks, 0.000 ms each
+continent: creosote_bushes: 0 chunks, 0.000 ms each
+continent: fern_clumps: 0 chunks, 0.000 ms each
+continent: bog_myrtles: 0 chunks, 0.000 ms each
+continent: dwarf_willows: 0 chunks, 0.000 ms each
+continent: thornbushes: 0 chunks, 0.000 ms each
+continent: berry_bushes: 0 chunks, 0.000 ms each
+continent: saltbushes: 0 chunks, 0.000 ms each
+continent: agaves: 0 chunks, 0.000 ms each
+continent: cacti: 0 chunks, 0.000 ms each
+continent: grass_tufts: 0 chunks, 0.000 ms each
+continent: tall_grass: 0 chunks, 0.000 ms each
+continent: wildflowers: 0 chunks, 0.000 ms each
+continent: poppies: 0 chunks, 0.000 ms each
+continent: lupines: 0 chunks, 0.000 ms each
+continent: cotton_grass: 0 chunks, 0.000 ms each
+continent: moss_patches: 0 chunks, 0.000 ms each
+continent: lichen_patches: 0 chunks, 0.000 ms each
+continent: mushrooms: 0 chunks, 0.000 ms each
+continent: dune_grass: 0 chunks, 0.000 ms each
+continent: fallen_logs: 0 chunks, 0.000 ms each
+continent: stumps: 0 chunks, 0.000 ms each
+continent: driftwood: 0 chunks, 0.000 ms each
+continent: shells: 0 chunks, 0.000 ms each
+continent: bones: 0 chunks, 0.000 ms each
+continent: termite_mounds: 0 chunks, 0.000 ms each
+continent: snow_drifts: 0 chunks, 0.000 ms each
+continent: reeds: 0 chunks, 0.000 ms each
+continent: cattails: 0 chunks, 0.000 ms each
+continent: lily_pads: 0 chunks, 0.000 ms each
+continent: kelp: 0 chunks, 0.000 ms each
+continent: coral: 0 chunks, 0.000 ms each
+continent: crypt_dungeon: 0 chunks, 0.000 ms each
+continent: mine_tunnels: 0 chunks, 0.000 ms each
+continent: castle_grounds: 0 chunks, 0.000 ms each
+continent: monastery_cloister: 0 chunks, 0.000 ms each
+continent: market_quarter: 0 chunks, 0.000 ms each
+continent: harbour_front: 0 chunks, 0.000 ms each
+continent: frost_hold: 0 chunks, 0.000 ms each
+continent: ziggurat_halls: 0 chunks, 0.000 ms each
+continent: ruined_courts: 0 chunks, 0.000 ms each
+continent: drowned_halls: 0 chunks, 0.000 ms each
+continent: cliff_rooms: 0 chunks, 0.000 ms each
+continent: towns: 0 chunks, 0.000 ms each
+continent: cliffs: 0 chunks, 0.000 ms each
+continent: rock: 0 chunks, 0.000 ms each
+continent: coal: 0 chunks, 0.000 ms each
+continent: iron: 0 chunks, 0.000 ms each
+continent: copper: 0 chunks, 0.000 ms each
+continent: gold: 0 chunks, 0.000 ms each
+test a_part_of_the_continent_generates_with_rivers_and_lakes ... ok
+continent: a region's 59 vegetation and clutter stages in 76.9 s, 152522 points; none from ["acacias", "baobabs", "bones", "bottle_trees", "cotton_grass", "creosote_bushes", "date_palms", "dwarf_willows", "heather_bushes", "larches", "lichen_patches", "pines", "poppies", "sagebrush", "snow_drifts", "tall_grass", "termite_mounds"]; the slowest 0.016 ms a chunk (reeds); {"acacias": 0, "agaves": 3, "bamboo_stands": 253, "baobabs": 0, "beeches": 47, "berry_bushes": 152, "birch_groves": 19, "bog_myrtles": 5657, "bones": 0, "bottle_trees": 0, "boulders": 514, "brambles": 782, "cacti": 2, "cattails": 10344, "cloud_trees": 297, "coral": 6, "cotton_grass": 0, "creosote_bushes": 0, "cypresses": 795, "date_palms": 0, "driftwood": 5, "dune_grass": 82, "dwarf_willows": 0, "fallen_logs": 24, "fern_clumps": 818, "firs": 197, "grass_tufts": 3702, "hazels": 362, "heather_bushes": 0, "ice_blocks": 54, "jungle_giants": 124, "junipers": 613, "kelp": 72, "larches": 0, "lichen_patches": 0, "lily_pads": 553, "lupines": 6141, "mangrove_trees": 392, "moss_patches": 5766, "mushrooms": 749, "oaks": 218, "palms": 68, "pines": 0, "poppies": 0, "reeds": 104296, "sagebrush": 0, "saltbushes": 25, "shells": 43, "snow_drifts": 0, "spruces": 3, "stone_piles": 11, "stumps": 63, "tall_grass": 0, "termite_mounds": 0, "thornbushes": 637, "tide_rocks": 9, "tree_ferns": 716, "wildflowers": 6411, "willows": 1497}
+test a_region_grows_its_vegetation_and_clutter ... ok
+continent: a region of 64x64 chunks in 44.7 s: 25 places of 18 kinds, 24 roads, 8 settlements; {"bandit_camp": 1, "castle": 1, "crypt": 3, "farmstead": 3, "fishing_village": 1, "hamlet": 1, "hot_spring": 1, "ice_shrine": 1, "jungle_ziggurat": 1, "market_town": 1, "mill": 2, "monastery": 1, "ruined_keep": 2, "stilt_village": 2, "sunken_temple": 1, "watchtower": 1, "witch_hut": 1, "woodcutter_camp": 1}
+test a_region_places_its_locations_and_joins_them_by_roads ... ok
+continent: a town of each of 8 cultures in 41.7 s
+test a_settlement_of_every_culture_gets_a_town_of_its_module_set ... ok
+continent: four regions' assemblies in 43.9 s, places and pieces by stage: {"castle_grounds": (3, 88), "cliff_rooms": (2, 42), "crypt_dungeon": (12, 237), "drowned_halls": (2, 47), "frost_hold": (2, 53), "harbour_front": (0, 0), "market_quarter": (3, 93), "mine_tunnels": (6, 146), "monastery_cloister": (3, 75), "ruined_courts": (0, 0), "ziggurat_halls": (1, 29)}
+test every_larger_place_of_four_regions_grows_its_pieces ... ok
+continent: 18 river emitters in 36 chunks
+test the_continents_rivers_sound_along_their_courses_as_loud_as_they_flow ... ok
+continent: 5x5 chunks of rock under cliffs in 41.3 s: 8694 cave voxels, 239 overhanging voxels, ores ["coal", "iron", "copper", "gold"] [59, 29, 16, 5]; rock 1.8 ms a chunk
+test the_rock_under_cliffs_holds_caves_overhangs_and_ore ... ok
+continent: 0 of 65536 chunks after 9 s, 1536 held
+continent: 0 of 65536 chunks after 10 s, 374784 held
+continent: 0 of 65536 chunks after 14 s, 708096 held
+continent: 0 of 65536 chunks after 17 s, 720384 held
+continent: 0 of 65536 chunks after 18 s, 912384 held
+continent: 0 of 65536 chunks after 19 s, 1144320 held
+continent: 0 of 65536 chunks after 21 s, 1336320 held
+continent: 0 of 65536 chunks after 22 s, 1681920 held
+continent: 0 of 65536 chunks after 23 s, 2065920 held
+continent: 0 of 65536 chunks after 24 s, 2198016 held
+continent: 0 of 65536 chunks after 26 s, 2234880 held
+continent: 0 of 65536 chunks after 27 s, 2300928 held
+continent: 0 of 65536 chunks after 28 s, 2664960 held
+continent: 0 of 65536 chunks after 29 s, 2987520 held
+continent: 2048 of 65536 chunks after 38 s, 3109524 held
+continent: 4096 of 65536 chunks after 38 s, 3109524 held
+continent: 4096 of 65536 chunks after 42 s, 526916 held
+continent: 4096 of 65536 chunks after 43 s, 806468 held
+continent: 4096 of 65536 chunks after 44 s, 1003076 held
+continent: 4096 of 65536 chunks after 45 s, 1258052 held
+continent: 6144 of 65536 chunks after 59 s, 1273732 held
+continent: 8192 of 65536 chunks after 59 s, 1273732 held
+continent: 8192 of 65536 chunks after 62 s, 504070 held
+continent: 8192 of 65536 chunks after 63 s, 794374 held
+continent: 8192 of 65536 chunks after 64 s, 1017094 held
+continent: 8192 of 65536 chunks after 65 s, 1258246 held
+continent: 10240 of 65536 chunks after 86 s, 1273732 held
+continent: 12288 of 65536 chunks after 86 s, 1273732 held
+continent: 12288 of 65536 chunks after 89 s, 511398 held
+continent: 12288 of 65536 chunks after 91 s, 697254 held
+continent: 12288 of 65536 chunks after 92 s, 901542 held
+continent: 12288 of 65536 chunks after 93 s, 1287078 held
+continent: 14336 of 65536 chunks after 122 s, 1306020 held
+continent: 16384 of 65536 chunks after 122 s, 1306020 held
+continent: 16384 of 65536 chunks after 127 s, 1544 held
+continent: 16384 of 65536 chunks after 128 s, 276488 held
+continent: 16384 of 65536 chunks after 129 s, 586760 held
+continent: 16384 of 65536 chunks after 130 s, 768008 held
+continent: 16384 of 65536 chunks after 131 s, 1102856 held
+continent: 18432 of 65536 chunks after 153 s, 1273732 held
+continent: 20480 of 65536 chunks after 153 s, 1273732 held
+continent: 20480 of 65536 chunks after 155 s, 86729 held
+continent: 20480 of 65536 chunks after 156 s, 327881 held
+continent: 20480 of 65536 chunks after 157 s, 661193 held
+continent: 22528 of 65536 chunks after 175 s, 680457 held
+continent: 24576 of 65536 chunks after 175 s, 680457 held
+continent: 24576 of 65536 chunks after 177 s, 86729 held
+continent: 24576 of 65536 chunks after 178 s, 346313 held
+continent: 24576 of 65536 chunks after 179 s, 662729 held
+continent: 26624 of 65536 chunks after 194 s, 680457 held
+continent: 28672 of 65536 chunks after 194 s, 680457 held
+continent: 28672 of 65536 chunks after 197 s, 86729 held
+continent: 28672 of 65536 chunks after 198 s, 372425 held
+continent: 28672 of 65536 chunks after 199 s, 664265 held
+continent: 30720 of 65536 chunks after 223 s, 680457 held
+continent: 32768 of 65536 chunks after 223 s, 680457 held
+continent: 32768 of 65536 chunks after 227 s, 1536 held
+continent: 32768 of 65536 chunks after 228 s, 274944 held
+continent: 32768 of 65536 chunks after 229 s, 626688 held
+continent: 32768 of 65536 chunks after 230 s, 801792 held
+continent: 32768 of 65536 chunks after 231 s, 1176576 held
+continent: 34816 of 65536 chunks after 256 s, 1273732 held
+continent: 36864 of 65536 chunks after 256 s, 1273732 held
+continent: 36864 of 65536 chunks after 258 s, 86729 held
+continent: 36864 of 65536 chunks after 259 s, 346313 held
+continent: 36864 of 65536 chunks after 260 s, 662729 held
+continent: 38912 of 65536 chunks after 280 s, 680457 held
+continent: 40960 of 65536 chunks after 280 s, 680457 held
+continent: 40960 of 65536 chunks after 282 s, 86729 held
+continent: 40960 of 65536 chunks after 283 s, 352457 held
+continent: 40960 of 65536 chunks after 284 s, 662729 held
+continent: 43008 of 65536 chunks after 308 s, 680457 held
+continent: 45056 of 65536 chunks after 308 s, 680457 held
+continent: 45056 of 65536 chunks after 310 s, 86729 held
+continent: 45056 of 65536 chunks after 311 s, 364745 held
+continent: 45056 of 65536 chunks after 312 s, 662729 held
+continent: 47104 of 65536 chunks after 337 s, 680457 held
+continent: 49152 of 65536 chunks after 337 s, 680457 held
+continent: 49152 of 65536 chunks after 341 s, 1608 held
+continent: 49152 of 65536 chunks after 342 s, 290376 held
+continent: 49152 of 65536 chunks after 344 s, 443976 held
+continent: 49152 of 65536 chunks after 345 s, 752712 held
+continent: 49152 of 65536 chunks after 346 s, 980040 held
+continent: 49152 of 65536 chunks after 347 s, 1288776 held
+continent: 51200 of 65536 chunks after 385 s, 1306020 held
+continent: 53248 of 65536 chunks after 385 s, 1306020 held
+continent: 53248 of 65536 chunks after 388 s, 90569 held
+continent: 53248 of 65536 chunks after 389 s, 356297 held
+continent: 53248 of 65536 chunks after 390 s, 663497 held
+continent: 55296 of 65536 chunks after 420 s, 680457 held
+continent: 57344 of 65536 chunks after 420 s, 680457 held
+continent: 57344 of 65536 chunks after 422 s, 86729 held
+continent: 57344 of 65536 chunks after 423 s, 353993 held
+continent: 57344 of 65536 chunks after 425 s, 662729 held
+continent: 59392 of 65536 chunks after 452 s, 680457 held
+continent: 61440 of 65536 chunks after 452 s, 680457 held
+continent: 61440 of 65536 chunks after 454 s, 90457 held
+continent: 61440 of 65536 chunks after 455 s, 208729 held
+continent: 61440 of 65536 chunks after 456 s, 534361 held
+continent: 63488 of 65536 chunks after 496 s, 705313 held
+continent: 65536 of 65536 chunks after 496 s, 705313 held
+continent: 65536 chunks of 81 targets in 496 s, 65536 entries, 0.59 GB
+continent: the costliest stages in seconds [(215.40910420000327, "rock"), (56.935530699998075, "uplift"), (42.97856599998599, "terrain"), (39.79733750003089, "eroded"), (27.970018099993254, "ridges"), (21.291602199989704, "biome"), (19.288577200000585, "height"), (15.605790600004344, "biome_area")]
+test the_whole_continent_runs_ahead_of_time ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 834.72s
+

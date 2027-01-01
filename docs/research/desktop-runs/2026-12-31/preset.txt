@@ -1,0 +1,16 @@
+measure_city_preset adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus size=1920x1061 reduced=false speed=4.2 frames=17038 p50_ms=1.17 p99_ms=1.65 max_ms=9.58 node_p50_ms=0.19 node_p99_ms=0.37 node_max_ms=7.52
+measure_view adapter="NVIDIA GeForce RTX 3070" driver=vulkan method=forward_plus size=1920x1061 reach_m=2000 speed=30.0 frames=6677 p50_ms=2.98 p99_ms=5.19 max_ms=7.76 node_p99_ms=3.76 node_max_ms=5.41 height_chunks=3182 height_per_s=159 height_per_own_s=169973 far_height_chunks=594 far_height_per_s=30 far_height_per_own_s=178266
+measure_preview far=false param=land changes=5 dropped=1161 p50_ms=190.8 max_ms=191.8
+measure_preview far=false param=roughness changes=5 dropped=1161 p50_ms=191.1 max_ms=191.6
+measure_preview far=false param=trees changes=5 dropped=34 p50_ms=8.2 max_ms=13.4
+measure_preview far=true param=land changes=5 dropped=5413 p50_ms=636.7 max_ms=642.2
+measure_preview far=true param=roughness changes=5 dropped=5413 p50_ms=636.8 max_ms=640.1
+measure_preview far=true param=trees changes=5 dropped=34 p50_ms=8.3 max_ms=13.7
+measure_city_preset adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus size=1920x1061 reduced=false speed=4.2 frames=16770 p50_ms=1.19 p99_ms=1.58 max_ms=12.05 node_p50_ms=0.20 node_p99_ms=0.38 node_max_ms=9.60
+measure_view adapter="NVIDIA GeForce RTX 3070" driver=d3d12 method=forward_plus size=1920x1061 reach_m=2000 speed=30.0 frames=7110 p50_ms=2.73 p99_ms=5.74 max_ms=11.28 node_p99_ms=4.09 node_max_ms=8.52 height_chunks=3182 height_per_s=159 height_per_own_s=168667 far_height_chunks=594 far_height_per_s=30 far_height_per_own_s=180525
+measure_preview far=false param=land changes=5 dropped=1161 p50_ms=190.6 max_ms=191.8
+measure_preview far=false param=roughness changes=5 dropped=1161 p50_ms=191.1 max_ms=191.5
+measure_preview far=false param=trees changes=5 dropped=34 p50_ms=8.4 max_ms=10.7
+measure_preview far=true param=land changes=5 dropped=5413 p50_ms=645.5 max_ms=646.9
+measure_preview far=true param=roughness changes=5 dropped=5413 p50_ms=645.9 max_ms=649.5
+measure_preview far=true param=trees changes=5 dropped=34 p50_ms=8.4 max_ms=10.2

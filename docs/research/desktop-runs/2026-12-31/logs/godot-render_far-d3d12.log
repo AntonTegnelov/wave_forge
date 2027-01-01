@@ -1,0 +1,6 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 3070
+
+render_far: 49 near grounds, 81 far grounds; view 0: 9676 primitives, 1 gap pixels; view 1: 4829 primitives, 0 gap pixels; view 2: 9732 primitives, 0 gap pixels; height: 81 chunks in 1.2 ms, 65747 a second; far: 121 chunks in 1.8 ms, 67829 a second; pictures in <home>/AppData/Roaming/Godot/app_userdata/wave_forge_verify/
+render_far: FAILED

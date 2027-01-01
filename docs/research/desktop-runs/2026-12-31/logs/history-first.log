@@ -1,0 +1,8 @@
+Initialize godot-rust (API v4.7.stable.official, runtime v4.8.stable.official, safeguards balanced)
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+check: the history took 4 ms: 112 river stretches, 8 villages, 6 roads
+check: the standing village at (-7, -26, 0) has its site and its town, after 0.7 s
+check: the burned village at (12, -23, 0) has its site and its town, after 0.8 s
+check: a road levels the ground by the village at (12, -23, 0)
+check: the history restored from its save gives the same ground
