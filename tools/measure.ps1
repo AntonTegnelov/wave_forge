@@ -50,8 +50,9 @@ The Godot 4.8 executable. On Windows use the *_console.exe, which prints to the 
 it, the script downloads Godot 4.8 into the build directory once.
 
 .PARAMETER BuildDir
-Where Cargo builds and Godot is downloaded to. Several GB; keep it off a nearly full drive. Defaults
-to %LOCALAPPDATA%\wave_forge on Windows and ~/.cache/wave_forge elsewhere.
+Where Godot is downloaded to, worlds are baked and, unless CARGO_TARGET_DIR is set, Cargo builds.
+Several GB; keep it off a nearly full drive. Defaults to %LOCALAPPDATA%\wave_forge on Windows and
+~/.cache/wave_forge elsewhere.
 
 .PARAMETER Apis
 The graphics APIs to measure on: vulkan, d3d12 or both (the default on Windows).
@@ -253,10 +254,14 @@ $system | Set-Content (Join-Path $Results "system.txt")
 
 # --- Build -------------------------------------------------------------------------------------
 
-$Targets = @{
-    root  = Join-Path $BuildDir "target/wave_forge"
-    godot = Join-Path $BuildDir "target/wave_forge_godot"
-    bevy  = Join-Path $BuildDir "target/wave_forge_bevy"
+if ($env:CARGO_TARGET_DIR) {
+    $Targets = @{ root = $env:CARGO_TARGET_DIR; godot = $env:CARGO_TARGET_DIR; bevy = $env:CARGO_TARGET_DIR }
+} else {
+    $Targets = @{
+        root  = Join-Path $BuildDir "target/wave_forge"
+        godot = Join-Path $BuildDir "target/wave_forge_godot"
+        bevy  = Join-Path $BuildDir "target/wave_forge_bevy"
+    }
 }
 if ($OnWindows) {
     $Library = "wave_forge_godot.dll"; $FrameTimes = "frame_times.exe"; $WgpuFrameTimes = "wgpu_frame_times.exe"

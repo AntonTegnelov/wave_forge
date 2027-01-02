@@ -222,8 +222,8 @@ cargo test --manifest-path wave_forge_godot/Cargo.toml
 GODOT=/path/to/godot bash wave_forge_godot/verify.sh release
 ```
 
-Set `CARGO_TARGET_DIR` per workspace first when building from a worktree, and in the dev container
-start Godot with the `libd3d12core.so` preload ([environment.md](environment.md)).
+On the development machine, put `tools/heavy.sh` in front of each of these, and of every other command
+here that builds or runs tests ([environment.md](environment.md#memory)).
 
 **The workspace build does not test each crate's own feature set.** Cargo unifies features across a
 workspace build, so a crate can compile there with a feature it does not enable itself and still

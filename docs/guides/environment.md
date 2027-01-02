@@ -33,35 +33,52 @@ so `cargo test --workspace` never compiles an engine.
 
 ### Build output
 
-Each workspace builds into its own `target/`, which Git ignores. Three things keep that from
-hurting:
+`cargo` builds each workspace into its own `target/`, which Git ignores. On the development machine
+every build, test run and measurement goes through [`tools/heavy.sh`](../../tools/heavy.sh) instead,
+which builds on the SSD at `/root/.cache/build`; the mise tasks use it:
 
-- **A worktree shares the main checkout's build output.** A fresh `target/` per worktree is a cold
-  build of several GB each. Point Cargo at the main checkout's directories, one per workspace so
-  that builds of different workspaces do not wait on each other's build lock:
+```bash
+tools/heavy.sh cargo test --workspace
+tools/heavy.sh cargo test --manifest-path wave_forge_bevy/Cargo.toml
+tools/heavy.sh cargo test --manifest-path wave_forge_godot/Cargo.toml
+```
 
-  ```bash
-  CARGO_TARGET_DIR=/root/work/wave_forge/target cargo test --workspace
-  CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_bevy/target \
-    cargo test --manifest-path wave_forge_bevy/Cargo.toml
-  CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_godot/target \
-    cargo test --manifest-path wave_forge_godot/Cargo.toml
-  ```
+- **Each worktree builds into `target-<worktree>` there**, one folder for its three workspaces, which
+  then share the dependencies they have in common. The main checkout uses `cargo-target`,
+  `cargo-target-bevy` and `cargo-target-godot`. Worktrees never share a folder: Cargo tells a
+  changed source file by its time, and would take another worktree's build of it for its own.
+- **The host deletes what was used longest ago when the disk gets full.** Anything there can be gone
+  at the next build. Keep nothing there that cannot be rebuilt, and delete nothing there to make
+  room.
+- **Full debug info is most of a debug build's size.** `profile.dev.debug = "line-tables-only"` in
+  the machine's own `~/.cargo/config.toml` keeps file and line numbers in backtraces and took the
+  root workspace's test build from 23 GB to 9 GB.
 
-  `wave_forge_godot/prepare.sh` asks Cargo where the extension's target directory is, so it honours
-  `CARGO_TARGET_DIR`. It also builds `wfc-export-models` from the root workspace into that same
-  directory.
-- **Cargo never deletes build output.** Each change of features, flags, dependencies or toolchain
-  adds files under a new hash beside the old ones. On the development machine the three `target/`
-  directories are one disk of 55 GB shared with other projects, which has filled up
-  (`No space left on device` from `rustc`). Check `df -h` on it before a large build, and delete a
-  `target/debug` that is no longer needed: the next build makes it again. Full debug info is most
-  of a debug build's size; `profile.dev.debug = "line-tables-only"` in the machine's own
-  `~/.cargo/config.toml` keeps file and line numbers in backtraces and took the root workspace's
-  test build from 23 GB to 9 GB.
-- **One heavy build at a time.** The machine has 8 GB of memory. `mise.toml` sets
-  `CARGO_BUILD_JOBS=4`, which Bevy needs; run the root, Bevy and Godot checks one after another.
-  A linker killed by signal 9 is memory, not a test failure.
+### Memory
+
+The development container has 8 GB of memory for every session in it, and `/tmp` and `/dev/shm` are
+part of it. When it is full, it reads its own program files from the disk over and over, which slows
+every project on the host. Programs, `/tmp` and `/dev/shm` together stay under 5.5 GB:
+
+- **Four jobs at once.** [`.cargo/config.toml`](../../.cargo/config.toml) sets it for the three
+  workspaces; Cargo would start one per core, 28 here. `mise.toml` runs two tests at a time
+  (`RUST_TEST_THREADS`, [below](#the-development-machines-gpu)).
+- **One heavy run at a time.** `tools/heavy.sh` holds the lock `/var/lock/heavy-build` while its
+  command runs, and a second one waits for it. Run nothing heavy without it, a release binary or a
+  Godot check included.
+- **No build output and no large files in `/tmp`**, a session's scratch folder there included. Give
+  a throwaway crate a target directory under `/root/.cache/build` too. `tools/heavy.sh` points
+  `TMPDIR` at the build disk and empties that folder first.
+- **No dependency is compiled twice for a profile's sake.** No workspace gives its dependencies
+  settings of their own, so Cargo builds a crate once for the program and for build scripts alike.
+MEASURED
+This prints what counts towards the limit, during any run:
+
+```bash
+while sleep 5; do awk '/^(anon|shmem) /{s+=$2} END {printf "%.1f GB\n", s/1e9}' /sys/fs/cgroup/memory.stat; done
+```
+
+A linker killed by signal 9 is memory, not a test failure.
 
 ## The development machine's GPU
 
@@ -207,8 +224,7 @@ Then, from the repository root:
 
 ```bash
 GODOT="$HOME/.local/share/godot-bin/Godot_v4.8-stable_linux.x86_64" \
-CARGO_TARGET_DIR=/root/work/wave_forge/wave_forge_godot/target \
-  bash wave_forge_godot/verify.sh release
+  tools/heavy.sh bash wave_forge_godot/verify.sh release
 ```
 
 - `prepare.sh` builds the extension in the profile given (`debug` by default), copies it into

@@ -18,25 +18,24 @@ WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER = "1"
 # against vkFreeMemory); wfc-gpu's block_solver hung 3 runs in 5 at the default thread count and
 # not once in 20 at 2.
 RUST_TEST_THREADS = "2"
-# Bevy at 8 parallel rustc jobs thrashes the dev host's 4 GB container; 4 fits.
-CARGO_BUILD_JOBS = "4"
 
+# Every task that builds runs under tools/heavy.sh: one at a time, into the build disk.
 [tasks.build]
-run = "cargo build --workspace"
+run = "tools/heavy.sh cargo build --workspace"
 
 [tasks.test]
-run = "cargo test --workspace"
+run = "tools/heavy.sh cargo test --workspace"
 
 [tasks."test:godot"]
-run = "cargo test --manifest-path wave_forge_godot/Cargo.toml"
+run = "tools/heavy.sh cargo test --manifest-path wave_forge_godot/Cargo.toml"
 
 [tasks."test:bevy"]
-run = "cargo test --manifest-path wave_forge_bevy/Cargo.toml"
+run = "tools/heavy.sh cargo test --manifest-path wave_forge_bevy/Cargo.toml"
 
 # Every measurement on this machine, with its headless display on the GPU (docs/guides/measuring.md).
 # Arguments go to the script: `mise run measure -- -Only godot -SkipBuild`.
 [tasks.measure]
-run = ". /run/gpu-display/env && pwsh tools/measure.ps1 -Godot $HOME/.local/share/godot-bin/Godot_v4.8-stable_linux.x86_64"
+run = ". /run/gpu-display/env && tools/heavy.sh pwsh tools/measure.ps1 -Godot $HOME/.local/share/godot-bin/Godot_v4.8-stable_linux.x86_64"
 
 [tasks.run]
-run = "cargo run -p wfc-devtools --release --bin wave-forge --"
+run = "tools/heavy.sh cargo run -p wfc-devtools --release --bin wave-forge --"

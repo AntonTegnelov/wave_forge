@@ -21,7 +21,9 @@ mise run measure                                    # everything, one to two hou
 mise run measure -- -Only godot,preset -SkipBuild   # some parts, with what the last run built
 ```
 
-It builds into `~/.cache/wave_forge` (about 17 GB, `-BuildDir` moves it) and writes a folder
+It runs under `tools/heavy.sh`, so it waits for other heavy runs and they for it, and builds on the
+build disk ([environment.md](environment.md#build-output)). What it bakes and downloads goes to
+`~/.cache/wave_forge` (`-BuildDir` moves it), and the results to a folder
 `measurements/<date-time>/`, which Git ignores: `summary.txt` has the machine and one line per
 measured phase, `load.txt` what else used the machine around each run, `logs/` each run's full
 output. The script ends with `every run passed`, or lists the runs that failed and exits with a
@@ -36,7 +38,7 @@ everything it did not start as someone else's load.
 | `-WaitMinutes 10` | 10 | how long a run waits for others to leave the GPU, on Linux |
 | `-Apis vulkan` or `-Apis d3d12` | every API the system has | Linux has Vulkan only |
 | `-Only p5 -IntegratedGpu 1` | | P5 on an integrated GPU: the index Godot lists it under when started with `--verbose` |
-| `-BuildDir`, `-Godot` | | where builds go, and which Godot to use (`mise run measure` gives it) |
+| `-BuildDir`, `-Godot` | | where bakes and downloads go, and which Godot to use (`mise run measure` gives it) |
 
 ## Reading a number from a shared machine
 
