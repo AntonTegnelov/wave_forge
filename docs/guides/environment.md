@@ -75,8 +75,8 @@ every project on the host. Programs, `/tmp` and `/dev/shm` together stay under 5
   between programs and build scripts unless their features differ, which is so for a few small crates.
   Settings for all dependencies at once (`profile.dev.package."*"`) would end that sharing.
 
-The peaks on 2027-01-02, builds from nothing, sampled each second on this machine (the 4.27 GB run rebuilt only the extension and
-`godot-*`):
+The peaks on 2027-01-02, builds from nothing, sampled each second on this machine (the 4.27 GB run
+rebuilt only the extension and `godot-*`):
 
 | Run | Jobs | Peak |
 |---|---|---|
