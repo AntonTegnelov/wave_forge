@@ -2,4 +2,4 @@
 [build]
 # Cargo starts one compiler per core by itself: 28 on the development machine, whose container has
 # 8 GB of memory for everything (docs/guides/environment.md, "Memory").
-jobs = 4
+jobs = 3

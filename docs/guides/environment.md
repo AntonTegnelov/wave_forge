@@ -60,7 +60,7 @@ The development container has 8 GB of memory for every session in it, and `/tmp`
 part of it. When it is full, it reads its own program files from the disk over and over, which slows
 every project on the host. Programs, `/tmp` and `/dev/shm` together stay under 5.5 GB:
 
-- **Four jobs at once.** [`.cargo/config.toml`](../../.cargo/config.toml) sets it for the three
+- **Three jobs at once.** [`.cargo/config.toml`](../../.cargo/config.toml) sets it for the three
   workspaces; Cargo would start one per core, 28 here. `mise.toml` runs two tests at a time
   (`RUST_TEST_THREADS`, [below](#the-development-machines-gpu)).
 - **One heavy run at a time.** `tools/heavy.sh` holds the lock `/var/lock/heavy-build` while its
@@ -69,9 +69,31 @@ every project on the host. Programs, `/tmp` and `/dev/shm` together stay under 5
 - **No build output and no large files in `/tmp`**, a session's scratch folder there included. Give
   a throwaway crate a target directory under `/root/.cache/build` too. `tools/heavy.sh` points
   `TMPDIR` at the build disk and empties that folder first.
-- **No dependency is compiled twice for a profile's sake.** No workspace gives its dependencies
-  settings of their own, so Cargo builds a crate once for the program and for build scripts alike.
-MEASURED
+- **The largest crates are kept small in memory.** `godot-core` and `godot-ffi`, compiled side by
+  side, are the peak of every build here. `wave_forge_godot/Cargo.toml` optimises each in one unit.
+- **No dependency is compiled twice because of a profile.** In a debug build Cargo shares a crate
+  between programs and build scripts unless their features differ, which is so for a few small crates.
+  Settings for all dependencies at once (`profile.dev.package."*"`) would end that sharing.
+
+The peaks on 2027-01-02, builds from nothing, sampled each second on this machine (the 4.27 GB run rebuilt only the extension and
+`godot-*`):
+
+| Run | Jobs | Peak |
+|---|---|---|
+| Godot extension, release, and `verify.sh` | 4, `godot-*` in 16 units | 5.66 GB |
+| Godot extension, release | 3, `godot-*` in 16 units | 5.38 GB |
+| Godot extension, release | 2, `godot-*` in 16 units | 4.04 GB |
+| Godot extension, release, twice | 3, as now | 3.41 and 4.27 GB |
+| Godot extension, debug tests | 4 | 3.32 GB |
+| Bevy plugin, release tests | 3 | 2.46 GB |
+| Bevy plugin, debug tests | 4 | 2.39 GB |
+| Root workspace, release tests | 3 | 2.16 GB |
+| Root workspace, debug tests | 4 | 1.60 GB |
+| Largest test run, `verify.sh`'s checks without the build | | 2.05 GB |
+
+On 2026-12-27 the container filled up when three of these ran at once in two sessions: a release
+build, a Bevy test build, and a throwaway crate with Bevy whose `target/` lay in `/tmp`.
+
 This prints what counts towards the limit, during any run:
 
 ```bash
