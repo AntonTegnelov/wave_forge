@@ -119,8 +119,8 @@ Find out, before the first task, and record it in the progress notes:
 
 - **The owner's Proxmox container** (`/root/work/wave_forge` exists): NVIDIA GTX 1080 on NVIDIA's
   Vulkan and llvmpipe, 8 GB RAM, cargo and gh through `mise exec --`, Godot 4.8 under
-  `/root/.local/share/godot-bin/`, the build disk shared with other containers
-  ([environment.md](../guides/environment.md)). Everything can be verified here, performance included
+  `/root/.local/share/godot-bin/`, builds through `tools/heavy.sh`
+  ([environment.md](../guides/environment.md#memory)). Everything can be verified here, performance included
   ([measuring.md](../guides/measuring.md)), but Direct3D 12 and GPUs of other kinds.
 - **A cloud session:** probably no GPU. Check `vulkaninfo --summary`; with no device, GPU tests run on
   lavapipe if Mesa is installed, and otherwise wait for CI, which has lavapipe and Godot.

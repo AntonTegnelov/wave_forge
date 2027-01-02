@@ -28,3 +28,12 @@ wave_forge = { path = ".." }
 # A pack as plain data for GDScript goes through serde_json's values between Godot's Variants and
 # the library's serde types; the version the library already tests with.
 serde_json = "1.0.157"
+
+# The bindings generated from Godot's whole API are the largest crates any workspace compiles, and
+# Cargo compiles both at once. Optimised in one unit instead of sixteen, a build peaks
+# at least 1 GB lower (docs/guides/environment.md, "Memory").
+[profile.release.package.godot-core]
+codegen-units = 1
+
+[profile.release.package.godot-ffi]
+codegen-units = 1

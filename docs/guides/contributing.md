@@ -7,8 +7,9 @@ building and *why*, read [vision.md](../product/vision.md) and the
 
 ## Workflow
 
-1. Branch from `develop`, in a git worktree if you work on several things at once. Build a worktree
-   with `CARGO_TARGET_DIR` outside the checkout ([environment.md](environment.md)).
+1. Branch from `develop`, in a git worktree if you work on several things at once. On the
+   development machine, build and test through `tools/heavy.sh`
+   ([environment.md](environment.md#build-output)).
 2. Commit atomically: one logical change per commit, and every commit builds and passes the tests.
 3. Run the formatter, Clippy and the tests of every workspace the change touches before pushing
    ([testing.md](testing.md)).

@@ -70,6 +70,8 @@ godot_run() {
 	fi
 	return "$status"
 }
+logs="$(mktemp -d)"
+trap 'rm -rf "$logs"' EXIT
 "$here/prepare.sh" "${1:-debug}"
 godot_run verify.gd --headless --path "$here/godot" --script verify.gd
 godot_run verify_follow.gd --headless --path "$here/godot" --script verify_follow.gd
@@ -111,14 +113,14 @@ godot_run verify_typed_maps.gd --headless --path "$here/godot" --script verify_t
 # N1: a preset's first play, and walking it, print no error and no warning; the device's own
 # notices aside. So do many scenes bound by path loading at once (#465).
 for script in verify_presets.gd verify_walk.gd verify_demo.gd verify_scene_paths.gd; do
-	log="$(mktemp)"
+	log="$logs/$script.log"
 	godot_run "$script" --headless --path "$here/godot" --script "$script" 2>&1 | tee "$log"
 	if grep -E "^(ERROR|WARNING|SCRIPT ERROR)" "$log" | grep -v -E "dzn is not a conformant|XDG_RUNTIME_DIR"; then
 		echo "verify: $script printed an error or a warning" >&2
 		exit 1
 	fi
 done
-editor_log="$(mktemp)"
+editor_log="$logs/editor.log"
 godot_run "the editor" --headless --editor --path "$here/godot" --quit-after 300 >"$editor_log" 2>&1
 if grep -E "SCRIPT ERROR|Failed to load script|verify_plugin" "$editor_log" | grep -v "^verify_plugin: the dock"; then
 	echo "verify: the editor plugin does not load, or its dock or shortcuts are wrong" >&2
